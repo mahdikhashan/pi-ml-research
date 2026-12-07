@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { ChatPanel } from './components/ChatPanel'
 import { TopBar } from './components/TopBar'
+import { UpdateToast, WhatsNewModal } from './components/Updates'
 import { connectWs, initApi } from './lib/api'
 import { useStore } from './lib/store'
 import { Explorer } from './views/Explorer'
@@ -25,6 +26,9 @@ export function App() {
   return (
     <MantineProvider theme={theme}>
       <Notifications position="bottom-right" />
+      {/* Outside the boot gate: an update can still be installed when the backend fails to start. */}
+      <UpdateToast />
+      <WhatsNewModal />
       {boot.error ? (
         <Center h="100%"><Alert color="red" title="Backend not available" maw={520}>{boot.error}</Alert></Center>
       ) : !boot.ready ? (

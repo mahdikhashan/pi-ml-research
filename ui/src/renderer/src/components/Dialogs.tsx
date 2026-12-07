@@ -93,13 +93,14 @@ export function AddPapersDialog({ opened, onClose }: { opened: boolean; onClose:
 
 interface Seg { path: string; agent: string; source: string; override: string | null; enabled: boolean }
 
-export function PromptsDialog({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+// The prompt fragments editor (Settings → Prompts).
+export function PromptsPanel() {
   const [segs, setSegs] = useState<Seg[]>([])
   const [sel, setSel] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   useEffect(() => {
-    if (opened) api.get<Seg[]>('/api/prompts').then(setSegs)
-  }, [opened])
+    api.get<Seg[]>('/api/prompts').then(setSegs)
+  }, [])
   const cur = segs.find((s) => s.path === sel)
   useEffect(() => setDraft(cur ? cur.override ?? cur.source : ''), [sel, segs.length])
   const agents = [...new Set(segs.map((s) => s.agent))]
@@ -109,7 +110,7 @@ export function PromptsDialog({ opened, onClose }: { opened: boolean; onClose: (
     setSegs(await api.get<Seg[]>('/api/prompts'))
   }
   return (
-    <Modal opened={opened} onClose={onClose} title="Prompts" size="90%">
+    <>
       <Text size="xs" c="dimmed" mb="sm">Each agent's prompt is composed from the base, its own fragments, then the shared fragments, in filename order. An override is used only when its switch is on; turn it off to compare with the default.</Text>
       <Group align="flex-start" wrap="nowrap" gap="md">
         <ScrollArea h={520} w={260}>
@@ -126,7 +127,7 @@ export function PromptsDialog({ opened, onClose }: { opened: boolean; onClose: (
             ))}
           </Tabs>
         </ScrollArea>
-        <Stack style={{ flex: 1 }}>
+        <Stack style={{ flex: 1, minWidth: 0 }}>
           {cur ? (
             <>
               <Textarea value={draft} onChange={(e) => setDraft(e.currentTarget.value)} autosize minRows={18} maxRows={24} styles={{ input: { fontFamily: 'ui-monospace, monospace', fontSize: 12 } }} />
@@ -139,6 +140,6 @@ export function PromptsDialog({ opened, onClose }: { opened: boolean; onClose: (
           ) : <Text c="dimmed" size="sm">Pick a fragment.</Text>}
         </Stack>
       </Group>
-    </Modal>
+    </>
   )
 }

@@ -59,6 +59,39 @@ See [pipeline.md](pipeline.md).
 
 Implement `LLMBackend.complete_json(agent, content, schema, model, tools)` from `pi_ml_research/llm/base.py`: compose the system prompt with `pi_ml_research.prompting.compose(agent)`, return JSON matching the Pydantic `schema`. Pass the backend into `ingest(..., backend=...)` / `analyze(..., backend=...)`. That is for the pipelines. The chat already takes any pi-ai provider: set `chat_provider` / `models.chat` in settings. A provider pi-ai does not ship is added in `agent/src/index.ts` with pi-ai's `createProvider()` (see `agent/src/claude-code/provider.ts` for a full example: a provider whose stream function drives a CLI instead of an HTTP API).
 
+## Updates
+
+The installed macOS app updates itself; users do not re-download the dmg. Code: `ui/src/main/updater.ts` (main process), the **General** panel in Settings, the update toast and the *What's new* modal (`ui/src/renderer/src/components/Settings.tsx`, `Updates.tsx`).
+
+**Why not Squirrel.Mac / electron-updater.** The builds are not signed with an Apple Developer ID, and Squirrel.Mac (which electron-updater's `MacUpdater` uses) refuses to install into an unsigned app. So the app swaps its own bundle. Files the app downloads itself (Node/`net.fetch`) carry no quarantine flag, so Gatekeeper does not block the new bundle; the installer still runs `xattr -dr com.apple.quarantine` on it.
+
+**Release contract** (published by CI as a public GitHub Release of `mahdikhashan/pi-ml-research`, tag `v<version>`):
+
+- `latest-mac.yml` (electron-builder format: `version`, `files[].url|sha512|size`, `path`, `sha512`, `releaseDate`), read from `https://github.com/mahdikhashan/pi-ml-research/releases/latest/download/latest-mac.yml`. `sha512` is base64.
+- `pi-ml-research-<version>-arm64-mac.zip` with `pi-ml-research.app` at its root (`ditto -c -k --sequesterRsrc --keepParent`).
+- `release-notes.md` (Markdown, shown in *What's new*).
+- Versions are `MAJOR.MINOR.PATCH` and must equal the bundle's `CFBundleShortVersionString`.
+
+**Flow.** With *Automatic updates* on, the app checks 10 s after start and then once every 24 hours; *Check for updates* works always. If the feed's version is newer: download the zip to `userData/updates/<version>/` (streamed, progress in %), check size and sha512, extract with `ditto -x -k`, check that the bundle's `CFBundleShortVersionString` equals the version, fetch `release-notes.md`, state **ready**. Only the newest prepared update is kept. A prepared update survives a relaunch (no new download).
+
+**Install.** On quit (`before-quit`) or **Restart**, the app writes `userData/updates/install.sh` and runs it detached. The script waits for the app's PID to exit and for helper processes started from the bundle (Python backend, pi agent) to end, copies the new bundle next to the old one, swaps them with two renames (the old one is restored if the second fails), clears quarantine, deletes the old copy and, for Restart only, relaunches with `open -n`. It logs to `userData/updates/install.log`; on failure it writes `userData/updates/install-failed`, and the next launch shows that error. The running bundle is found from `app.getPath('exe')` (`…/X.app/Contents/MacOS/X`). If the app runs translocated (`/AppTranslocation/`), from a disk image, or from a folder it cannot write to, it does not try and shows *Move pi-ml-research to Applications to enable updates.*
+
+**State** (`userData/updater.json`): `{ auto, lastCheck, lastSeenVersion }`. *What's new* is shown once, when the app first runs a version newer than `lastSeenVersion`, from the cached `updates/<version>/release-notes.md` (fallback: fetch it, then a link to the GitHub release).
+
+**IPC** (`window.pmr.updates` in the preload): `updates:get-state`, `updates:check`, `updates:restart`, `updates:set-auto`, `updates:whats-new`, and `updates:state` events. State: `{ status: idle | disabled | checking | available | downloading | ready | up-to-date | error, current, latest?, progress?, error?, auto, lastCheck?, releaseNotesUrl }`. In a plain browser (`?api=`) there is no bridge: General shows *Version dev* and no update controls.
+
+**Testing without a release.** In dev the updater is off unless `PMR_UPDATE_FEED` is set, and it never replaces the dev app. Dev state lives in `userData/updater-dev/`.
+
+```sh
+# A feed folder holds latest-mac.yml, the zip and release-notes.md (assets sit next to latest-mac.yml).
+PMR_UPDATE_FEED=/path/to/feed            # folder or http(s) URL
+PMR_UPDATE_CURRENT_VERSION=0.1.0         # pretend to be this version
+PMR_UPDATE_TARGET=/tmp/fake-apps         # optional: install into /tmp/fake-apps/pi-ml-research.app
+cd ui && npx electron-vite build && npx electron .
+```
+
+Without `PMR_UPDATE_TARGET` the update stops at *ready* and the log says what the install would do. `updater.ts` imports no Electron code at runtime, so `node` (with type stripping) can import it and drive `Updater` directly.
+
 ## Where Rust goes next
 
 Rust is used where an incremental structure must stay fast as a research grows (the index). Candidates when measurements call for them: bulk PDF/section parsing, an ANN index for corpora far beyond 10k papers, and layout for very large graphs.

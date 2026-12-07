@@ -1,9 +1,11 @@
-// Electron main process: spawns the Python backend sidecar, opens the window, small IPC surface.
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron'
+// Electron main process: spawns the Python backend sidecar, opens the window, small IPC surface,
+// and runs the self-updater (updater.ts).
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, shell } from 'electron'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
+import { createUpdater, registerUpdaterIpc, type UpdateState } from './updater'
 
 let backend: ChildProcess | null = null
 let apiBase = ''
@@ -98,7 +100,16 @@ ipcMain.handle('pick-pdfs', async () => {
 })
 ipcMain.handle('open-external', (_e, url: string) => shell.openExternal(url))
 
+const updater = createUpdater(app, {
+  fetch: (url, init) => net.fetch(url, init),
+  onState: (s: UpdateState) => {
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('updates:state', s)
+  }
+})
+registerUpdaterIpc(ipcMain, updater)
+
 app.whenReady().then(async () => {
+  void updater.init()
   if (process.platform === 'darwin' && !app.isPackaged && existsSync(ICON)) app.dock?.setIcon(nativeImage.createFromPath(ICON))
   try {
     apiBase = await startBackend()
@@ -116,4 +127,8 @@ app.on('window-all-closed', () => {
 })
 app.on('before-quit', () => {
   backend?.kill()
+  // A prepared update is installed by a detached script that waits for this process and the
+  // backend/agent helpers to exit, then swaps the bundle (no relaunch).
+  updater.installOnQuit()
+  updater.dispose()
 })
