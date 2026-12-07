@@ -1,4 +1,4 @@
-# Minimal Research Harness
+# pi-ml-research
 
 A small desktop harness for finding **research gaps and opportunities** in machine-learning papers.
 
@@ -8,9 +8,9 @@ You feed it papers — one at a time or as a group, related or not. It reads eac
 - **Lineage** — methods are linked to the papers they originate in, so you can trace what a paper builds on and who builds on it.
 - **Gap matrix** — method × dataset (or × task) coverage; empty cells between well-used rows and columns are candidate gaps.
 - **Opportunities** — ranked, evidence-backed openings (combine, transfer, fix a limitation, new benchmark, formalize, resolve a conflict).
-- **Chat** on the left that sees and drives the workspace on the right: it selects papers, opens lineages, highlights gaps, adds or removes papers, and accepts pasted images (figures, tables, diagrams).
+- **Chat** on the left that sees and drives the workspace on the right: it selects papers, opens lineages, highlights gaps, adds or removes papers, and accepts pasted images (figures, tables, diagrams). The chat's agent loop runs on [pi](https://github.com/earendil-works/pi) (`pi-agent-core`), with Claude Code doing the model work in the background — or any other pi-ai provider (Anthropic API, OpenAI, Gemini, Ollama, …).
 
-It builds on the [NeurIPS 2026 explorer](https://jalammar.github.io/neurips_2026/) (its per-paper fields, research questions and checked-answer format; data via [neurips-2026-mcp-server](https://github.com/mahdikhashan/neurips-2026-mcp-server)) and borrows ideas — not code — from [learnharness](https://github.com/amosblomqvist/learnharness) (prompt composition from fragments; extractor → auditor → merger).
+It builds on the [NeurIPS 2026 explorer](https://jalammar.github.io/neurips_2026/) (its per-paper fields, research questions and checked-answer format; data via [neurips-2026-mcp-server](https://github.com/mahdikhashan/neurips-2026-mcp-server)), runs its chat agent on [pi](https://github.com/earendil-works/pi) (MIT: `pi-agent-core`, `pi-ai`, `pi-mcp`), and borrows ideas — not code — from [learnharness](https://github.com/amosblomqvist/learnharness) (prompt composition from fragments; extractor → auditor → merger; Claude Code as a pi provider).
 
 ## Layout of the app
 
@@ -25,7 +25,7 @@ Every change (a paper finishing extraction, a removal, an analysis) arrives as a
 ## Requirements
 
 - macOS (the build script targets Apple Silicon; dev works wherever Electron runs)
-- [Claude Code](https://claude.com/claude-code) CLI, signed in — it is the LLM backend (`claude -p`)
+- [Claude Code](https://claude.com/claude-code) CLI, signed in — the default model backend for the pipelines and the chat (`claude -p`)
 - [uv](https://docs.astral.sh/uv/), Node 20+, Rust (`brew install rustup && rustup default stable`)
 
 ## Run
@@ -40,28 +40,39 @@ Headless / CLI:
 
 ```bash
 cd backend/python
-uv run mrh create "Transformers"                 # prints the slug
-uv run mrh add transformers 1706.03762 1810.04805 # arXiv ids, URLs, PDF paths or titles
-uv run mrh analyze transformers
-uv run mrh lineage transformers arxiv:1810.04805
-uv run mrh gaps transformers
+uv run pi-ml-research create "Transformers"                 # prints the slug
+uv run pi-ml-research add transformers 1706.03762 1810.04805 # arXiv ids, URLs, PDF paths or titles
+uv run pi-ml-research analyze transformers
+uv run pi-ml-research lineage transformers arxiv:1810.04805
+uv run pi-ml-research gaps transformers
 ```
 
-Data lives in `~/Library/Application Support/MRH` (override with `MRH_DATA_DIR`).
+Data lives in `~/Library/Application Support/pi-ml-research` (an older `MRH` folder is moved there on first start) (override with `PMR_DATA_DIR`).
+
+## Chat model
+
+The chat runs on pi, so its model is a setting (`settings.json` in the data folder):
+
+```json
+{ "chat_provider": "claude-code", "models": { "chat": "sonnet" } }
+```
+
+`claude-code` (default) uses your Claude Code login (`sonnet`, `opus`, `haiku`). Any pi-ai provider works instead, e.g. `"chat_provider": "anthropic"` with `"chat": "claude-sonnet-4-5"` and `ANTHROPIC_API_KEY` set; the tools and the UI stay the same.
 
 ## Build a Mac app
 
 ```bash
-scripts/build-mac.sh   # -> ui/dist/Research Harness-<version>-arm64.dmg (unsigned)
+scripts/build-mac.sh   # -> ui/dist/pi-ml-research-<version>-arm64.dmg (unsigned)
 ```
 
 ## Repository
 
 ```
-backend/python/mrh     Python: schema, pipelines (LangGraph), Claude Code backend, prompts, API, MCP server, chat
-backend/rust/mrh-index Rust (PyO3): incremental graph + vector + BM25 + coverage index with deltas
+agent/                 TypeScript: the chat agent — a pi Agent with a Claude Code provider, research tools, MCP tools
+backend/python/pi_ml_research     Python: schema, pipelines (LangGraph), Claude Code backend, prompts, API, MCP server, chat
+backend/rust/pi-ml-research-index Rust (PyO3): incremental graph + vector + BM25 + coverage index with deltas
 ui/                    Electron + React + Mantine; deck.gl map, React Flow lineage
-schema/                JSON Schema generated from the Pydantic models (source of truth: mrh/schema.py)
+schema/                JSON Schema generated from the Pydantic models (source of truth: pi_ml_research/schema.py)
 docs/                  architecture, data format, pipeline, prompts
 ```
 

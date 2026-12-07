@@ -56,7 +56,7 @@ export const ALL_KINDS = ['introduces', 'uses', 'extends', 'compares', 'originat
 export const useStore = create<State>((set, get) => ({
   connected: false,
   researches: [],
-  slug: localStorage.getItem('mrh.slug'),
+  slug: localStorage.getItem('pmr.slug'),
   papers: {},
   nodes: {},
   edges: [],
@@ -73,7 +73,7 @@ export const useStore = create<State>((set, get) => ({
   focusedQuestion: null,
   lineage: { seeds: [], depth: 2, direction: 'up', kinds: DEFAULT_KINDS, showMatrix: true },
   highlightGap: null,
-  chat: { open: localStorage.getItem('mrh.chatOpen') !== '0', id: null, messages: [], busy: false, draft: '' },
+  chat: { open: localStorage.getItem('pmr.chatOpen') !== '0', id: null, messages: [], busy: false, draft: '' },
   lastRemoved: null,
 
   set: (p) => set(p),
@@ -87,7 +87,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   openResearch: async (slug) => {
-    localStorage.setItem('mrh.slug', slug)
+    localStorage.setItem('pmr.slug', slug)
     set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null,
       focusedQuestion: null, chat: { ...get().chat, id: null, messages: [], busy: false } })
     const [g] = await Promise.all([
@@ -186,7 +186,10 @@ export const useStore = create<State>((set, get) => ({
         if (e.research === s.slug) runUiCommand(e.command)
         break
       case 'chat':
-        if (e.research === s.slug && e.chat === s.chat.id) applyChatEvent(e.event)
+        if (e.research !== s.slug) break
+        // A new chat's first events can arrive before its id comes back from POST /chat.
+        if (!s.chat.id && s.chat.busy) set({ chat: { ...s.chat, id: e.chat } })
+        if (e.chat === useStore.getState().chat.id) applyChatEvent(e.event)
         break
     }
   },

@@ -115,7 +115,7 @@ function PapersTab() {
         )}
       </div>
       <div className="list-pane">
-        <Stack gap={6} p="xs" style={{ borderBottom: '1px solid var(--mrh-border)' }}>
+        <Stack gap={6} p="xs" style={{ borderBottom: '1px solid var(--pmr-border)' }}>
           <TextInput size="xs" placeholder="Filter by title, keyword, author…" value={s.filter.text} onChange={(e) => s.set({ filter: { ...s.filter, text: e.currentTarget.value } })} />
           <Group gap={6} grow>
             <Select size="xs" placeholder="Category" clearable searchable data={categories} value={s.filter.category} onChange={(v) => s.set({ filter: { ...s.filter, category: v } })} />
@@ -167,7 +167,7 @@ function QuestionsTab() {
         )}
       </div>
       <div className="list-pane">
-        <Group p="xs" gap={6} style={{ borderBottom: '1px solid var(--mrh-border)' }}>
+        <Group p="xs" gap={6} style={{ borderBottom: '1px solid var(--pmr-border)' }}>
           <SegmentedControl size="xs" value={sort} onChange={(v) => setSort(v as any)} data={[{ value: 'most', label: 'Most asked' }, { value: 'checked', label: 'Checked answers' }]} />
         </Group>
         <ScrollArea style={{ flex: 1 }}>

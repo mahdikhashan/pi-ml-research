@@ -19,7 +19,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
-import mrh_index
+import pi_ml_research_index
 import numpy as np
 
 from . import library
@@ -125,7 +125,7 @@ class Workspace:
         snap = self.dir / "index" / "index.bin"
         if snap.exists():
             try:
-                idx = mrh_index.Index.load(str(snap))
+                idx = pi_ml_research_index.Index.load(str(snap))
                 if idx.rev == self.index_rev:
                     return idx
             except Exception:
@@ -134,7 +134,7 @@ class Workspace:
 
     def rebuild_index(self):
         """Rebuild the Rust index from the ledger-derived state and the library."""
-        self.index = mrh_index.Index()
+        self.index = pi_ml_research_index.Index()
         corpus = self.meta.data_source == neurips_corpus.NAME
         if corpus and neurips_corpus.is_downloaded():
             self._load_corpus_into_index()
@@ -527,7 +527,7 @@ class Workspace:
             (self.dir / "llms.txt").write_text(self.llms_txt(extracted, qs))
 
     def llms_txt(self, pids: list[str], qs: list[Question]) -> str:
-        L = [f"# {self.meta.name}", "", f"> Research workspace `{self.slug}` in the minimal research harness. "
+        L = [f"# {self.meta.name}", "", f"> Research workspace `{self.slug}` in the pi-ml-research. "
              f"{len(pids)} extracted papers, {len(qs)} research questions, {len(self.opportunities)} opportunities.",
              "", "Files: views/papers.jsonl (paper records), views/questions.jsonl, views/answers.jsonl, "
              "views/entities.jsonl (methods, datasets, tasks), views/edges.jsonl (graph), views/opportunities.jsonl. "

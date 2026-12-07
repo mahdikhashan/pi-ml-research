@@ -1,4 +1,4 @@
-//! `mrh_index`: the incremental index behind live updates in the research harness.
+//! `pi_ml_research_index`: the incremental index behind live updates in the research harness.
 //!
 //! One `Index` per open research. Python feeds it ledger operations through
 //! `apply()`, which returns a JSON delta (added/removed/changed nodes and edges)
@@ -42,7 +42,7 @@ struct State {
     bm25: bm25::Bm25,
 }
 
-#[pyclass(module = "mrh_index")]
+#[pyclass(module = "pi_ml_research_index")]
 struct Index {
     s: State,
 }
@@ -255,7 +255,7 @@ impl Index {
 }
 
 #[pymodule]
-fn mrh_index(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn pi_ml_research_index(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Index>()?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())

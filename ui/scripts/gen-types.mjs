@@ -1,4 +1,4 @@
-// Generate TS types from the JSON Schemas exported by `mrh export-schema` (one module per schema).
+// Generate TS types from the JSON Schemas exported by `pi-ml-research export-schema` (one module per schema).
 import { compileFromFile } from 'json-schema-to-typescript'
 import { readdirSync, writeFileSync, mkdirSync, rmSync } from 'node:fs'
 import { join, dirname } from 'node:path'

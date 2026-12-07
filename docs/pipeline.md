@@ -2,7 +2,7 @@
 
 Both are LangGraph `StateGraph`s. Nodes call the `LLMBackend` protocol; progress goes to the job list and the UI.
 
-## ingest_paper (`mrh/pipeline/ingest.py`)
+## ingest_paper (`pi_ml_research/pipeline/ingest.py`)
 
 ```
 fetch -> extract -> resolve_lineage -> embed -> audit -> merge
@@ -16,7 +16,7 @@ fetch -> extract -> resolve_lineage -> embed -> audit -> merge
 5. **audit** — identity. Each new method/dataset is compared with the research's entities (Rust vector top-k). ≥ `entity_link_auto` links; < `entity_link_floor` creates; in between, the *auditor* agent decides (it never sees the paper).
 6. **merge** — deterministic: ledger append, Rust index update, live delta, map placement (similarity-weighted neighbours) and category guess.
 
-## analyze_research (`mrh/pipeline/analyze.py`)
+## analyze_research (`pi_ml_research/pipeline/analyze.py`)
 
 ```
 questions -> name -> maps -> answer -> verify -> opportunities

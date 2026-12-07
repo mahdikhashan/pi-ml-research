@@ -8,7 +8,7 @@ import httpx
 
 from ..paths import library_dir, sha256_bytes
 
-UA = {"User-Agent": "minimal-research-harness/0.1 (+https://github.com/mahdikhashan/minimal-research-harness)"}
+UA = {"User-Agent": "pi-ml-research/0.1 (+https://github.com/mahdikhashan/pi-ml-research)"}
 _ID = re.compile(r"(?:arxiv[:/ ]|abs/|pdf/|html/)?(\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})(?:v\d+)?", re.I)
 ATOM = "{http://www.w3.org/2005/Atom}"
 

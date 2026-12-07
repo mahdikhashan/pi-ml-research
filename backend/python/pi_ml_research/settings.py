@@ -21,6 +21,9 @@ class ModelSettings(BaseModel):
 
 class Settings(BaseModel):
     models: ModelSettings = Field(default_factory=ModelSettings)
+    # Chat model: any pi-ai provider id. "claude-code" runs the Claude Code CLI (models: sonnet, opus,
+    # haiku); e.g. "anthropic" with models.chat = "claude-sonnet-4-5" uses ANTHROPIC_API_KEY instead.
+    chat_provider: str = "claude-code"
     # Prompt override switches: segment path -> enabled (an override applies only when on).
     prompts: dict[str, bool] = Field(default_factory=dict)
     min_papers_per_question: int = 2

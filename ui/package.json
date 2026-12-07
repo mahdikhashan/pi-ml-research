@@ -1,6 +1,6 @@
 {
-  "name": "minimal-research-harness",
-  "productName": "Research Harness",
+  "name": "pi-ml-research",
+  "productName": "pi-ml-research",
   "version": "0.1.0",
   "description": "Find research gaps in ML papers: explorer, lineage graph and a chat that drives the UI",
   "main": "./out/main/index.js",

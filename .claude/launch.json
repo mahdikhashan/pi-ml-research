@@ -3,7 +3,7 @@
   "configurations": [
     {
       "name": "backend",
-      "runtimeExecutable": "backend/python/.venv/bin/mrh",
+      "runtimeExecutable": "backend/python/.venv/bin/pi-ml-research",
       "runtimeArgs": ["serve", "--port", "8765"],
       "port": 8765
     },

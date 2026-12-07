@@ -90,7 +90,7 @@ export function Lineage() {
   return (
     <div className="lineage-wrap" onClick={() => setMenu(null)}>
       <div className="lineage-graph">
-        <Stack gap={6} p="xs" style={{ position: 'absolute', zIndex: 5, top: 0, left: 0, right: 0, background: 'rgba(255,255,255,.92)', borderBottom: '1px solid var(--mrh-border)' }}>
+        <Stack gap={6} p="xs" style={{ position: 'absolute', zIndex: 5, top: 0, left: 0, right: 0, background: 'rgba(255,255,255,.92)', borderBottom: '1px solid var(--pmr-border)' }}>
           <Group gap={8} wrap="wrap">
             <Text size="xs" fw={600}>{seeds.length ? `Seeds: ${seeds.length}` : `All your papers (${Math.min(extracted.length, 60)})`}</Text>
             {seeds.length > 0 && <Button size="compact-xs" variant="subtle" onClick={() => setL({ seeds: [] })}>Use all</Button>}

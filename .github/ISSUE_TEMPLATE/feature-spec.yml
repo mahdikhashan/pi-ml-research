@@ -29,13 +29,13 @@ body:
     id: schema
     attributes:
       label: Schema impact
-      description: New or changed fields in backend/python/mrh/schema.py. New fields must be optional (or go in `extensions`) so existing records stay valid. Bump `schema_version` only for breaking changes.
+      description: New or changed fields in backend/python/pi_ml_research/schema.py. New fields must be optional (or go in `extensions`) so existing records stay valid. Bump `schema_version` only for breaking changes.
       value: "None"
   - type: textarea
     id: prompts
     attributes:
       label: Prompt impact
-      description: Which agent fragments change (backend/python/mrh/prompts/<agent>/NN-*.md).
+      description: Which agent fragments change (backend/python/pi_ml_research/prompts/<agent>/NN-*.md).
       value: "None"
   - type: textarea
     id: acceptance

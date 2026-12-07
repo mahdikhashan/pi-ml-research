@@ -56,7 +56,7 @@ function JobRow({ job }: { job: Job }) {
   const color = job.status === 'error' ? 'red' : job.status === 'done' ? 'teal' : 'indigo'
   const detail = job.detail?.message || job.detail?.title || (job.detail?.total ? `${job.detail.done}/${job.detail.total}` : '')
   return (
-    <Group gap={8} p="xs" wrap="nowrap" style={{ borderBottom: '1px solid var(--mrh-border)' }}>
+    <Group gap={8} p="xs" wrap="nowrap" style={{ borderBottom: '1px solid var(--pmr-border)' }}>
       <Badge size="xs" color={color} variant="light" w={64}>{job.status === 'running' ? job.step || 'running' : job.status}</Badge>
       <div style={{ minWidth: 0 }}>
         <Text size="xs" truncate>{job.label}</Text>

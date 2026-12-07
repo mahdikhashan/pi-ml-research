@@ -3,10 +3,10 @@ requires = ["maturin>=1.5,<2"]
 build-backend = "maturin"
 
 [project]
-name = "mrh-index"
+name = "pi-ml-research-index"
 version = "0.1.0"
-description = "Rust index for the minimal research harness (PyO3)"
+description = "Rust index for the pi-ml-research (PyO3)"
 requires-python = ">=3.10"
 
 [tool.maturin]
-module-name = "mrh_index"
+module-name = "pi_ml_research_index"

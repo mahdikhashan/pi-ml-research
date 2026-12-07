@@ -21,33 +21,38 @@ function freePort(): Promise<number> {
 }
 
 function backendCommand(port: number): { cmd: string; args: string[]; cwd?: string } {
-  const override = process.env.MRH_BACKEND_CMD
+  const override = process.env.PMR_BACKEND_CMD
   if (override) {
     const [cmd, ...args] = override.split(' ')
     return { cmd, args: [...args, 'serve', '--port', String(port)] }
   }
   if (app.isPackaged) {
-    const bin = join(process.resourcesPath, 'backend', 'mrh-backend')
+    const bin = join(process.resourcesPath, 'backend', 'pi-ml-research-backend')
     return { cmd: bin, args: ['serve', '--port', String(port)] }
   }
   const py = resolve(__dirname, '../../../backend/python')
-  const venvMrh = join(py, '.venv', 'bin', 'mrh')
-  if (existsSync(venvMrh)) return { cmd: venvMrh, args: ['serve', '--port', String(port)], cwd: py }
-  return { cmd: 'uv', args: ['run', '--project', py, 'mrh', 'serve', '--port', String(port)], cwd: py }
+  const venvBin = join(py, '.venv', 'bin', 'pi-ml-research')
+  if (existsSync(venvBin)) return { cmd: venvBin, args: ['serve', '--port', String(port)], cwd: py }
+  return { cmd: 'uv', args: ['run', '--project', py, 'pi-ml-research', 'serve', '--port', String(port)], cwd: py }
 }
 
 async function startBackend(): Promise<string> {
-  if (process.env.MRH_API) return process.env.MRH_API
+  const preset = process.env.PMR_API || process.env.MRH_API
+  if (preset) return preset
   const port = await freePort()
   const { cmd, args, cwd } = backendCommand(port)
   const PATH = [process.env.PATH, `${process.env.HOME}/.local/bin`, '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(':')
   return new Promise((res, rej) => {
-    backend = spawn(cmd, args, { cwd, env: { ...process.env, PATH, PYTHONUNBUFFERED: '1' } })
+    // The chat agent (pi sidecar) runs on Node: packaged, that is Electron's own binary in Node mode.
+    const agentEnv: Record<string, string> = app.isPackaged
+      ? { PMR_NODE: process.execPath, PMR_NODE_IS_ELECTRON: '1', PMR_AGENT: join(process.resourcesPath, 'agent', 'agent.mjs') }
+      : {}
+    backend = spawn(cmd, args, { cwd, env: { ...process.env, ...agentEnv, PATH, PYTHONUNBUFFERED: '1' } })
     const timer = setTimeout(() => rej(new Error('backend did not start within 90 s')), 90_000)
     backend.stdout?.on('data', (b: Buffer) => {
       const s = b.toString()
       process.stdout.write(`[backend] ${s}`)
-      const m = s.match(/MRH_READY (\S+)/)
+      const m = s.match(/(?:PMR|PIR|MRH)_READY (\S+)/)
       if (m) {
         clearTimeout(timer)
         res(m[1])
@@ -68,7 +73,7 @@ function createWindow(): void {
     height: 900,
     minWidth: 640,
     minHeight: 480,
-    title: 'Research Harness',
+    title: 'pi-ml-research',
     titleBarStyle: 'hiddenInset',
     backgroundColor: '#f8f9fa',
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, contextIsolation: true }

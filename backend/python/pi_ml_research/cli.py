@@ -1,4 +1,4 @@
-"""`mrh` command line: serve the backend, run the MCP server, and drive pipelines headless."""
+"""`pi-ml-research` command line (alias `mrh`): serve the backend, run the MCP server, and drive pipelines headless."""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import typer
 
-app = typer.Typer(add_completion=False, help="Minimal research harness")
+app = typer.Typer(add_completion=False, help="pi-ml-research")
 
 
 @app.command()
@@ -22,13 +22,13 @@ def serve(port: int = 8765, host: str = "127.0.0.1") -> None:
 
     url = f"http://{host}:{port}"
     runner.api_url = jobs.api_url = url
-    print(f"MRH_READY {url}", flush=True)
+    print(f"PMR_READY {url}", flush=True)
     uvicorn.run(api, host=host, port=port, log_level="warning")
 
 
 @app.command()
 def mcp() -> None:
-    """Run the `mrh` MCP server on stdio (needs MRH_API and MRH_RESEARCH)."""
+    """Run the `pi-ml-research` MCP server on stdio (needs PMR_API and PMR_RESEARCH)."""
     from .mcp_server import main
 
     main()

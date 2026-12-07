@@ -1,6 +1,6 @@
 # Data format
 
-Records are JSON (one file per paper in the library) and JSONL (views), with the field names of the NeurIPS 2026 dataset, extended. Pydantic models in `backend/python/mrh/schema.py` are the source of truth; `mrh export-schema` writes `schema/*.schema.json`; `npm run types` turns those into TypeScript.
+Records are JSON (one file per paper in the library) and JSONL (views), with the field names of the NeurIPS 2026 dataset, extended. Pydantic models in `backend/python/pi_ml_research/schema.py` are the source of truth; `pi-ml-research export-schema` writes `schema/*.schema.json`; `npm run types` turns those into TypeScript.
 
 **Extensibility rules**: every record has `schema_version` and an open `extensions` object. New fields are optional. Breaking changes bump `schema_version`.
 

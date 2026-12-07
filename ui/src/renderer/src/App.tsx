@@ -43,7 +43,7 @@ function Shell() {
   const view = useStore((s) => s.view)
   const lastRemoved = useStore((s) => s.lastRemoved)
   const setChat = (open: boolean) => {
-    localStorage.setItem('mrh.chatOpen', open ? '1' : '0')
+    localStorage.setItem('pmr.chatOpen', open ? '1' : '0')
     useStore.setState((s) => ({ chat: { ...s.chat, open } }))
   }
   useEffect(() => {
@@ -71,7 +71,7 @@ function Shell() {
             </Drawer>
           </>
         ) : (
-          <PanelGroup direction="horizontal" autoSaveId="mrh.layout">
+          <PanelGroup direction="horizontal" autoSaveId="pmr.layout">
             {chatOpen && (
               <>
                 <Panel id="chat" order={1} defaultSize={30} minSize={18} maxSize={60}>

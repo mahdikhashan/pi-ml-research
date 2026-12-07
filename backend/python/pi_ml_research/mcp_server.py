@@ -1,6 +1,6 @@
-"""`mrh` MCP server: the research's data and the workspace UI, as tools for any MCP client.
+"""`pi-ml-research` MCP server: the research's data and the workspace UI, as tools for any MCP client.
 
-It is a thin client of the running backend (MRH_API, MRH_RESEARCH), so tool calls see the live
+It is a thin client of the running backend (PMR_API, PMR_RESEARCH), so tool calls see the live
 index and UI commands reach the open window. Tool names match the neurips-2026 MCP server where
 the meaning is the same (search_papers, get_paper, get_question, get_answer).
 """
@@ -12,14 +12,16 @@ from typing import Any, Literal
 import httpx
 from mcp.server.mcpserver import MCPServer
 
-API = os.environ.get("MRH_API", "http://127.0.0.1:8765")
-SLUG = os.environ.get("MRH_RESEARCH", "")
+from .paths import env
+
+API = env("API", "http://127.0.0.1:8765")
+SLUG = env("RESEARCH", "")
 
 mcp = MCPServer(
-    "mrh",
+    "pi-ml-research",
     version="0.1.0",
     instructions=(
-        "Tools over the researcher's current research workspace in the minimal research harness: papers with "
+        "Tools over the researcher's current research workspace in the pi-ml-research: papers with "
         "extracted methods, datasets and lineage; research questions with checked answers (convergence, contested, "
         "gaps); a method x dataset coverage matrix; saved opportunities. ui_* tools drive the workspace the "
         "researcher is looking at. Paper ids look like 'arxiv:1706.03762' or 'p156764'; method nodes 'm:<key>', "

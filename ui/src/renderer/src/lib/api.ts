@@ -7,15 +7,15 @@ export interface Bridge {
 }
 declare global {
   interface Window {
-    mrh?: Bridge
+    pmr?: Bridge
   }
 }
 
 let BASE = ''
 
 export async function initApi(): Promise<{ base: string; error?: string }> {
-  if (window.mrh) {
-    const r = await window.mrh.apiBase()
+  if (window.pmr) {
+    const r = await window.pmr.apiBase()
     BASE = r.apiBase
     return { base: BASE, error: r.error || undefined }
   }

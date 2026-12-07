@@ -2,7 +2,7 @@
 
 Field names follow the NeurIPS 2026 dataset (jalammar.github.io/neurips_2026, as packaged in
 mahdikhashan/neurips-2026-mcp-server) and extend it with methods, datasets, lineage and evidence.
-`mrh export-schema` writes JSON Schema to /schema, from which the UI's TS types are generated.
+`pi-ml-research export-schema` writes JSON Schema to /schema, from which the UI's TS types are generated.
 Every record carries `schema_version` and an open `extensions` object, so new fields are additive.
 """
 from __future__ import annotations

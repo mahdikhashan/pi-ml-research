@@ -1,5 +1,5 @@
-appId: com.mahdikhashan.research-harness
-productName: Research Harness
+appId: com.mahdikhashan.pi-ml-research
+productName: pi-ml-research
 directories:
   output: dist
   buildResources: build
@@ -8,8 +8,11 @@ files:
   - package.json
 extraResources:
   # PyInstaller one-folder backend produced by scripts/build-mac.sh
-  - from: ../backend/dist/mrh-backend
+  - from: ../backend/dist/pi-ml-research-backend
     to: backend
+  # pi agent sidecar (agent/dist/agent.mjs, one bundled file), run with ELECTRON_RUN_AS_NODE
+  - from: ../agent/dist/agent.mjs
+    to: agent/agent.mjs
 mac:
   target:
     - target: dmg
@@ -18,4 +21,4 @@ mac:
   identity: null
   hardenedRuntime: false
 dmg:
-  title: Research Harness
+  title: pi-ml-research

@@ -65,12 +65,12 @@ export function AddPapersDialog({ opened, onClose }: { opened: boolean; onClose:
     onClose()
   }
   const pick = async () => {
-    if (window.mrh) setPaths([...paths, ...(await window.mrh.pickPdfs())])
+    if (window.pmr) setPaths([...paths, ...(await window.pmr.pickPdfs())])
   }
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault(); setDrag(false)
     const pdfs = [...e.dataTransfer.files].filter((f) => f.name.toLowerCase().endsWith('.pdf'))
-    if (window.mrh) setPaths([...paths, ...pdfs.map((f) => window.mrh!.pathForFile(f))])
+    if (window.pmr) setPaths([...paths, ...pdfs.map((f) => window.pmr!.pathForFile(f))])
     else setFiles([...files, ...pdfs])
   }
   return (
@@ -80,7 +80,7 @@ export function AddPapersDialog({ opened, onClose }: { opened: boolean; onClose:
         <Textarea label="arXiv ids, URLs or titles — one per line" autosize minRows={5} value={text} data-autofocus
           placeholder={'1706.03762\n1810.04805\nhttps://arxiv.org/abs/2010.11929'} onChange={(e) => setText(e.currentTarget.value)} />
         <Group>
-          <Button variant="default" size="xs" onClick={pick} disabled={!window.mrh}>Choose PDFs…</Button>
+          <Button variant="default" size="xs" onClick={pick} disabled={!window.pmr}>Choose PDFs…</Button>
           <Text size="xs" c="dimmed">or drop PDF files here</Text>
         </Group>
         {[...paths, ...files.map((f) => f.name)].map((p) => <Badge key={p} variant="light" tt="none">{p.split('/').pop()}</Badge>)}

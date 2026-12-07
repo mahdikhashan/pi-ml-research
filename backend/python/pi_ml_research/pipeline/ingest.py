@@ -239,7 +239,7 @@ def audit(state: IngestState, config) -> IngestState:
         progress("audit", {"ambiguous": len(ambiguous)})
         tools = None
         if c.get("mcp_config"):
-            tools = ToolAccess(c["mcp_config"], ["mcp__mrh__search_entities", "mcp__mrh__get_node"])
+            tools = ToolAccess(c["mcp_config"], ["mcp__pi-research__search_entities", "mcp__pi-research__get_node"])
         content = ("Decide identity for each new entity. Existing entities are shown with similarity scores.\n\n"
                    + json.dumps(ambiguous, indent=1))
         try:

@@ -1,11 +1,11 @@
 [package]
-name = "mrh-index"
+name = "pi-ml-research-index"
 version = "0.1.0"
 edition = "2021"
-description = "Incremental graph, vector, BM25 and coverage index for the minimal research harness"
+description = "Incremental graph, vector, BM25 and coverage index for pi-ml-research"
 
 [lib]
-name = "mrh_index"
+name = "pi_ml_research_index"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]

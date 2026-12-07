@@ -27,7 +27,7 @@ export function GapMatrix({ paperIds }: { paperIds: string[] | null }) {
   const gaps = rows.flatMap((r) => cols.filter((c) => !cell.has(`${r.id}|${c.id}`) && r.total >= 2 && c.total >= 2).map((c) => [r, c]))
   return (
     <>
-      <Group p="xs" gap={6} justify="space-between" style={{ borderBottom: '1px solid var(--mrh-border)' }}>
+      <Group p="xs" gap={6} justify="space-between" style={{ borderBottom: '1px solid var(--pmr-border)' }}>
         <Text size="sm" fw={600}>Gap matrix</Text>
         <Group gap={4}>
           <SegmentedControl size="xs" value={rowKind} onChange={(v) => setRowKind(v as any)} data={['method', 'task']} />

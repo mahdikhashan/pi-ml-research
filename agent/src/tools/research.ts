@@ -1,0 +1,150 @@
+// Research tools for the pi agent: the current research's data and the workspace UI, over the backend
+// HTTP API. Same names and meaning as backend/python/pi_ml_research/mcp_server.py (which stays for
+// external MCP clients). pi validates arguments against these schemas before `execute` runs.
+import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
+import { StringEnum } from "@earendil-works/pi-ai";
+import { arr, int, obj, opt, str } from "@earendil-works/pi-schema";
+
+export interface ResearchContext {
+  api: string; // backend base URL, e.g. http://127.0.0.1:8765
+  slug: string; // research slug
+}
+
+type Run = (args: any, ctx: ResearchContext, signal?: AbortSignal) => Promise<unknown>;
+
+const MAX_CHARS = 60_000;
+
+async function call(ctx: ResearchContext, method: string, path: string, opts: { query?: Record<string, unknown>; body?: unknown; signal?: AbortSignal } = {}): Promise<unknown> {
+  const url = new URL(`${ctx.api}/api/r/${ctx.slug}${path}`);
+  for (const [k, v] of Object.entries(opts.query ?? {})) if (v !== undefined && v !== null && v !== "") url.searchParams.set(k, String(v));
+  const r = await fetch(url, {
+    method,
+    headers: opts.body !== undefined ? { "content-type": "application/json" } : undefined,
+    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    signal: opts.signal,
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`${method} ${path} → ${r.status}: ${text.slice(0, 300)}`);
+  return text ? JSON.parse(text) : {};
+}
+
+const get = (ctx: ResearchContext, path: string, query?: Record<string, unknown>, signal?: AbortSignal) => call(ctx, "GET", path, { query, signal });
+const ui = (ctx: ResearchContext, command: Record<string, unknown>, signal?: AbortSignal) => call(ctx, "POST", "/ui", { body: command, signal });
+const enc = encodeURIComponent;
+
+function tool(name: string, label: string, description: string, parameters: object, run: Run, getCtx: () => ResearchContext): AgentTool {
+  return {
+    name,
+    label,
+    description,
+    parameters,
+    executionMode: name.startsWith("ui_") || ["add_papers", "remove_node", "restore_node", "save_opportunity"].includes(name) ? "sequential" : "parallel",
+    async execute(_id, params, signal): Promise<AgentToolResult<any>> {
+      const result = await run(params ?? {}, getCtx(), signal);
+      let text = typeof result === "string" ? result : JSON.stringify(result);
+      if (text.length > MAX_CHARS) text = `${text.slice(0, MAX_CHARS)}\n… (truncated)`;
+      return { content: [{ type: "text", text }], details: { tool: name } };
+    },
+  };
+}
+
+const VIEW = StringEnum(["explorer", "lineage"]);
+const TAB = StringEnum(["papers", "questions", "categories", "opportunities"]);
+const MAP = StringEnum(["topic", "problem", "method"]);
+const DIR = StringEnum(["up", "down", "both"]);
+const AXIS = StringEnum(["method", "dataset", "task"]);
+const KIND = StringEnum(["combine", "transfer", "fix_limitation", "new_benchmark", "formalize", "resolve_conflict"]);
+
+export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
+  const t = (name: string, label: string, description: string, parameters: object, run: Run) => tool(name, label, description, parameters, run, getCtx);
+  return [
+    // ---- reading -------------------------------------------------------------------------------
+    t("list_papers", "list papers", "Every visible paper in the research: id, title, year, type, category, #methods, #datasets.",
+      obj({ limit: opt(int({ minimum: 1, maximum: 2000 })) }),
+      async (a, c, s) => {
+        const rows = ((await get(c, "/papers", undefined, s)) as any).papers as any[];
+        return rows.slice(0, a.limit ?? 200).map((r) => ({ id: r.id, title: r.title, year: r.year, paper_type: r.paper_type, category: r.category, n_methods: r.n_methods, n_datasets: r.n_datasets, origin: r.origin }));
+      }),
+    t("search_papers", "search papers", "BM25 keyword search over papers in this research (title, keywords, summary, problem, method, entity names).",
+      obj({ query: str(), limit: opt(int({ minimum: 1, maximum: 50 })) }),
+      async (a, c, s) => ((await get(c, "/search", { q: a.query, k: a.limit ?? 10, kind: "paper" }, s)) as any).hits),
+    t("search_entities", "search methods/datasets", "Keyword search over methods, datasets and tasks (node ids m:/d:/t:).",
+      obj({ query: str(), kind: opt(AXIS), limit: opt(int({ minimum: 1, maximum: 50 })) }),
+      async (a, c, s) => {
+        const kinds = a.kind ? [a.kind] : ["method", "dataset", "task"];
+        const hits = (await Promise.all(kinds.map((k: string) => get(c, "/search", { q: a.query, k: a.limit ?? 10, kind: k }, s)))).flatMap((r: any) => r.hits);
+        return hits.sort((x: any, y: any) => y.score - x.score).slice(0, a.limit ?? 10);
+      }),
+    t("get_paper", "read paper", "A paper record: summary, problem, methodology, results, methods (role, source/lineage, evidence), datasets, metrics, limitations, future work. detail=false returns short fields only.",
+      obj({ paper_id: str(), detail: opt(StringEnum(["true", "false"])) }),
+      async (a, c, s) => {
+        const p = (await get(c, `/papers/${enc(a.paper_id)}`, undefined, s)) as any;
+        delete p.references;
+        if (a.detail === "false") {
+          return { id: p.id, title: p.title, year: p.year, paper_type: p.paper_type, summary: p.summary, problem_statement: p.problem_statement, category: p.category, question_ids: p.question_ids, methods: (p.methods ?? []).map((m: any) => m.key), datasets: (p.datasets ?? []).map((d: any) => d.key) };
+        }
+        return p;
+      }),
+    t("get_node", "read node", "Any graph node (paper, method m:…, dataset d:…, task t:…, question q:…, cited ref) with its direct neighbours.",
+      obj({ node_id: str() }), async (a, c, s) => get(c, `/node/${enc(a.node_id)}`, undefined, s)),
+    t("lineage", "trace lineage", "Lineage subgraph from a node. up = ancestors (paper → methods it uses → papers they originate in), down = descendants (who builds on it), both.",
+      obj({ node_id: str(), depth: opt(int({ minimum: 1, maximum: 4 })), direction: opt(DIR) }),
+      async (a, c, s) => get(c, "/subgraph", { seeds: a.node_id, depth: a.depth ?? 3, direction: a.direction ?? "up" }, s)),
+    t("lineage_path", "lineage path", "Shortest path between two nodes in the research graph (how two papers connect).",
+      obj({ a: str(), b: str() }), async (a, c, s) => get(c, "/path", { a: a.a, b: a.b }, s)),
+    t("similar", "find similar", "Nearest papers by embedding: by topic (paper), by problem statement, or by methodology.",
+      obj({ paper_id: str(), k: opt(int({ minimum: 1, maximum: 50 })), by: opt(StringEnum(["paper", "problem", "method_text"])) }),
+      async (a, c, s) => ((await get(c, "/similar", { id: a.paper_id, k: a.k ?? 10, field: a.by ?? "paper" }, s)) as any).similar),
+    t("gap_matrix", "read gap matrix", "Co-occurrence matrix over visible papers (e.g. method × dataset). Empty cells inside well-filled rows and columns are candidate gaps. Filled cells list their papers.",
+      obj({ rows: opt(AXIS), cols: opt(AXIS), paper_ids: opt(arr(str())) }),
+      async (a, c, s) => get(c, "/coverage", { row: a.rows ?? "method", col: a.cols ?? "dataset", papers: a.paper_ids?.join(",") }, s)),
+    t("list_questions", "list questions", "Research questions in this research (shared problems), most papers first, with status and bottom line.",
+      obj({ limit: opt(int({ minimum: 1, maximum: 900 })) }),
+      async (a, c, s) => (((await get(c, "/questions", undefined, s)) as any).questions as any[]).slice(0, a.limit ?? 50).map((q) => ({ id: q.id, label: q.label, question: q.question, n_papers: q.n_papers, status: q.status, answered: q.answered, bottom_line: q.bottom_line, origin: q.origin }))),
+    t("get_question", "read question", "A research question, its papers and approaches, and its checked answer if any.",
+      obj({ question_id: str() }), async (a, c, s) => get(c, `/questions/${enc(a.question_id)}`, undefined, s)),
+    t("get_answer", "read answer", "The checked answer of a question: bottom_line, convergence, contested, isolated, gaps, verification.",
+      obj({ question_id: str() }),
+      async (a, c, s) => ((await get(c, `/questions/${enc(a.question_id)}`, undefined, s)) as any).answer ?? { error: "no answer yet; run_analysis first" }),
+    t("list_opportunities", "list opportunities", "Saved research opportunities with their evidence.",
+      obj({}), async (_a, c, s) => ((await get(c, "/opportunities", undefined, s)) as any).opportunities),
+
+    // ---- changing the research -------------------------------------------------------------------
+    t("add_papers", "add papers", "Add papers by arXiv id/URL, PDF path or title. The ingest pipeline runs in the background; the workspace updates live as each paper finishes.",
+      obj({ inputs: arr(str(), { minItems: 1 }) }),
+      async (a, c, s) => ({ queued: (((await call(c, "POST", "/papers", { body: { inputs: a.inputs }, signal: s })) as any).jobs as any[]).map((j) => j.label) })),
+    t("remove_node", "remove", "Remove a paper or entity from this research (undoable with restore_node). The library copy stays.",
+      obj({ node_id: str() }),
+      async (a, c, s) => ({ removed_nodes: ((await call(c, "DELETE", `/nodes/${enc(a.node_id)}`, { signal: s })) as any).removed_nodes })),
+    t("restore_node", "restore", "Undo remove_node.",
+      obj({ node_id: str() }),
+      async (a, c, s) => ({ added_nodes: (((await call(c, "POST", `/nodes/${enc(a.node_id)}/restore`, { signal: s })) as any).added_nodes as any[]).map((n) => n.id) })),
+    t("run_analysis", "start analysis", "Recompute research questions, checked answers, maps and opportunities (runs in the background for a few minutes).",
+      obj({}), async (_a, c, s) => {
+        const j = (await call(c, "POST", "/analyze", { signal: s })) as any;
+        return { job: j.id, status: j.status };
+      }),
+    t("save_opportunity", "save opportunity", "Save a research opportunity with its evidence.",
+      obj({
+        title: str(), kind: KIND, rationale: str(),
+        supporting_evidence: arr(obj({ paper: str(), evidence: str() })),
+        related_methods: opt(arr(str())), related_datasets: opt(arr(str())), novelty_check: opt(str()),
+      }),
+      async (a, c, s) => call(c, "POST", "/opportunities", { signal: s, body: { ...a, related_methods: a.related_methods ?? [], related_datasets: a.related_datasets ?? [], from: { saved_by: "chat" } } })),
+
+    // ---- driving the workspace ---------------------------------------------------------------------
+    t("ui_set_view", "switched view", "Switch the workspace view (Explorer tabs or Lineage) and the map layout.",
+      obj({ view: VIEW, tab: opt(TAB), map: opt(MAP) }), async (a, c, s) => ui(c, { action: "set_view", ...a }, s)),
+    t("ui_focus", "opened", "Open a paper, question or entity in the workspace and centre it.",
+      obj({ node_id: str() }), async (a, c, s) => ui(c, { action: "focus", id: a.node_id }, s)),
+    t("ui_select", "selected", "Select and highlight a set of papers/nodes on the map and in the list.",
+      obj({ ids: arr(str()) }), async (a, c, s) => ui(c, { action: "select", ids: a.ids }, s)),
+    t("ui_show_lineage", "opened lineage", "Open the Lineage view seeded with these nodes.",
+      obj({ ids: arr(str(), { minItems: 1 }), depth: opt(int({ minimum: 1, maximum: 4 })), direction: opt(DIR) }),
+      async (a, c, s) => ui(c, { action: "show_lineage", ids: a.ids, depth: a.depth ?? 2, direction: a.direction ?? "up" }, s)),
+    t("ui_filter", "filtered", "Filter the paper list and map. Empty arguments clear the filter.",
+      obj({ text: opt(str()), category: opt(str()), paper_type: opt(str()) }), async (a, c, s) => ui(c, { action: "filter", ...a }, s)),
+    t("ui_highlight_gap", "highlighted gap", "Open the gap matrix and highlight one cell (method node id, dataset node id).",
+      obj({ method: str(), dataset: str() }), async (a, c, s) => ui(c, { action: "highlight_gap", row: a.method, col: a.dataset }, s)),
+  ];
+}

@@ -15,9 +15,10 @@ const TOOL_LABEL: Record<string, string> = {
 }
 
 function toolLabel(name: string): string {
+  // pi tool names: research tools as-is, external MCP tools prefixed by server (neurips_…)
   const short = name.replace(/^mcp__[^_]+(?:-[^_]+)*__/, '')
-  const server = name.startsWith('mcp__neurips-2026') ? 'NeurIPS: ' : ''
-  return server + (TOOL_LABEL[short] || short.replace(/_/g, ' '))
+  if (short.startsWith('neurips_')) return 'NeurIPS: ' + short.slice(8).replace(/_/g, ' ')
+  return TOOL_LABEL[short] || short.replace(/_/g, ' ')
 }
 
 export function ChatPanel({ onClose }: { onClose: () => void }) {
@@ -58,7 +59,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="panel">
-      <Group justify="space-between" px="sm" h={40} style={{ borderBottom: '1px solid var(--mrh-border)' }} wrap="nowrap">
+      <Group justify="space-between" px="sm" h={40} style={{ borderBottom: '1px solid var(--pmr-border)' }} wrap="nowrap">
         <Text fw={600} size="sm">Chat</Text>
         <Group gap={4} wrap="nowrap">
           {s.chat.mcp && Object.entries(s.chat.mcp).map(([k, v]) => (
@@ -136,7 +137,7 @@ function Message({ m }: { m: ChatMsg }) {
         <Group gap={4} mb={6}>
           {m.tools.map((t) => (
             <Tooltip key={t.id} label={<pre style={{ margin: 0, fontSize: 11, maxWidth: 360, whiteSpace: 'pre-wrap' }}>{JSON.stringify(t.input, null, 1)}</pre>}>
-              <Badge size="xs" variant="light" tt="none" color={t.is_error ? 'red' : t.name?.includes('__ui_') ? 'indigo' : 'gray'}>
+              <Badge size="xs" variant="light" tt="none" color={t.is_error ? 'red' : t.name?.startsWith('ui_') || t.name?.includes('__ui_') ? 'indigo' : 'gray'}>
                 {toolLabel(t.name || '')}
               </Badge>
             </Tooltip>
