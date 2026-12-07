@@ -1,9 +1,27 @@
 // HTTP + WebSocket client for the Python backend.
+import type { UpdateState, WhatsNew } from '../../../main/updater'
+
+export type { UpdateState, WhatsNew }
+
+/** The self-updater in the main process (ui/src/main/updater.ts). */
+export interface UpdatesBridge {
+  getState: () => Promise<UpdateState>
+  /** Starts a check (and download); progress arrives through onState. */
+  check: () => Promise<UpdateState>
+  /** Installs the ready update and relaunches; false if it cannot (the state then holds the error). */
+  restart: () => Promise<boolean>
+  setAuto: (on: boolean) => Promise<UpdateState>
+  /** Release notes of the running version, once, after an update; else null. */
+  whatsNew: () => Promise<WhatsNew | null>
+  onState: (cb: (s: UpdateState) => void) => () => void
+}
+
 export interface Bridge {
   apiBase: () => Promise<{ apiBase: string; error: string }>
   pickPdfs: () => Promise<string[]>
   openExternal: (url: string) => Promise<void>
   pathForFile: (f: File) => string
+  updates?: UpdatesBridge
 }
 declare global {
   interface Window {
