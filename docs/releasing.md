@@ -2,7 +2,7 @@
 
 Every merge to `main` builds the macOS app (Apple Silicon, unsigned) and publishes a GitHub Release, if there is anything new since the last release. There are no manual steps: **to cut a release, merge to `main`.**
 
-- Workflow: [`.github/workflows/release.yml`](../.github/workflows/release.yml) (runs on `macos-14`). Pull requests and other branches run fast checks only: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
+- Workflow: [`.github/workflows/release.yml`](../.github/workflows/release.yml) (runs on `macos-latest`). Pull requests and other branches run fast checks only: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 - Scripts (Node, no dependencies): [`scripts/release/`](../scripts/release/).
 - Build: [`scripts/build-mac.sh`](../scripts/build-mac.sh).
 
