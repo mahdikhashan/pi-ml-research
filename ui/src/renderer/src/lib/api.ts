@@ -1,0 +1,76 @@
+// HTTP + WebSocket client for the Python backend.
+export interface Bridge {
+  apiBase: () => Promise<{ apiBase: string; error: string }>
+  pickPdfs: () => Promise<string[]>
+  openExternal: (url: string) => Promise<void>
+  pathForFile: (f: File) => string
+}
+declare global {
+  interface Window {
+    mrh?: Bridge
+  }
+}
+
+let BASE = ''
+
+export async function initApi(): Promise<{ base: string; error?: string }> {
+  if (window.mrh) {
+    const r = await window.mrh.apiBase()
+    BASE = r.apiBase
+    return { base: BASE, error: r.error || undefined }
+  }
+  // Plain browser (renderer dev / checks): ?api=http://127.0.0.1:8765
+  BASE = new URLSearchParams(location.search).get('api') || 'http://127.0.0.1:8765'
+  return { base: BASE }
+}
+
+export const apiBase = () => BASE
+
+async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const r = await fetch(`${BASE}${path}`, {
+    method,
+    headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined
+  })
+  if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 300)}`)
+  return r.json() as Promise<T>
+}
+
+export const api = {
+  get: <T>(p: string) => req<T>('GET', p),
+  post: <T>(p: string, b?: unknown) => req<T>('POST', p, b ?? {}),
+  put: <T>(p: string, b?: unknown) => req<T>('PUT', p, b ?? {}),
+  del: <T>(p: string) => req<T>('DELETE', p),
+  upload: async <T>(p: string, files: File[], field = 'files'): Promise<T> => {
+    const fd = new FormData()
+    for (const f of files) fd.append(field, f, f.name)
+    const r = await fetch(`${BASE}${p}`, { method: 'POST', body: fd })
+    if (!r.ok) throw new Error(`upload ${p}: ${r.status}`)
+    return r.json() as Promise<T>
+  }
+}
+
+export const enc = encodeURIComponent
+
+export function connectWs(onEvent: (e: any) => void, onStatus: (ok: boolean) => void): () => void {
+  let ws: WebSocket | null = null
+  let closed = false
+  let retry = 500
+  const open = () => {
+    ws = new WebSocket(BASE.replace(/^http/, 'ws') + '/ws')
+    ws.onopen = () => {
+      retry = 500
+      onStatus(true)
+    }
+    ws.onmessage = (m) => onEvent(JSON.parse(m.data))
+    ws.onclose = () => {
+      onStatus(false)
+      if (!closed) setTimeout(open, (retry = Math.min(retry * 2, 8000)))
+    }
+  }
+  open()
+  return () => {
+    closed = true
+    ws?.close()
+  }
+}

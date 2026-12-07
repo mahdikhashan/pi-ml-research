@@ -1,0 +1,366 @@
+"""HTTP + WebSocket API for the UI and the MCP server. Bound to 127.0.0.1 only."""
+from __future__ import annotations
+
+import asyncio
+import json
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+from . import library, prompting
+from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
+from .jobs import jobs
+from .live import bus
+from .paths import data_dir, library_dir
+from .research import LINEAGE_KINDS, get_workspace, list_researches
+from .schema import Opportunity
+from .settings import Settings, load_settings, save_settings
+from .sources import neurips_corpus
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    bus.attach(asyncio.get_running_loop())
+    yield
+
+
+app = FastAPI(title="minimal-research-harness", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+
+
+def ws_or_404(slug: str):
+    try:
+        return get_workspace(slug)
+    except KeyError:
+        raise HTTPException(404, f"research {slug!r} not found")
+
+
+# ---- system ----------------------------------------------------------------------------------------
+
+
+@app.get("/api/health")
+def health() -> dict:
+    from .llm.claude_code import claude_version, find_claude
+
+    info: dict[str, Any] = {"ok": True, "data_dir": str(data_dir())}
+    try:
+        info["claude"] = {"path": find_claude(), "version": ".".join(map(str, claude_version()))}
+    except Exception as e:
+        info["claude"] = {"error": str(e)}
+    info["neurips_corpus"] = neurips_corpus.is_downloaded()
+    return info
+
+
+@app.get("/api/settings")
+def get_settings() -> dict:
+    return load_settings().model_dump()
+
+
+@app.put("/api/settings")
+def put_settings(s: Settings) -> dict:
+    save_settings(s)
+    return s.model_dump()
+
+
+@app.get("/api/prompts")
+def prompts() -> list[dict]:
+    return [{"path": s.path, "agent": s.agent, "source": s.source, "override": s.override, "enabled": s.enabled}
+            for s in prompting.list_segments()]
+
+
+class PromptOverride(BaseModel):
+    text: str | None = None
+    enabled: bool
+
+
+@app.put("/api/prompts/{path:path}")
+def put_prompt(path: str, body: PromptOverride) -> dict:
+    if body.text is not None:
+        prompting.write_override(path, body.text)
+    s = load_settings()
+    s.prompts[path] = body.enabled
+    save_settings(s)
+    return {"ok": True}
+
+
+@app.get("/api/prompts-composed/{agent}")
+def composed(agent: str) -> dict:
+    return {"agent": agent, "text": prompting.compose(agent)}
+
+
+@app.get("/api/jobs")
+def list_jobs(research: str | None = None) -> list[dict]:
+    return jobs.list(research)
+
+
+# ---- researches --------------------------------------------------------------------------------------
+
+
+@app.get("/api/researches")
+def researches() -> list[dict]:
+    return list_researches()
+
+
+class NewResearch(BaseModel):
+    name: str
+    origin: str  # whole_graph | data | empty
+    data: dict | None = None  # {"kind": "neurips-2026"} or {"kind": "list", "inputs": [...]}
+
+
+@app.post("/api/researches")
+def create_research(body: NewResearch) -> dict:
+    if body.origin not in ("whole_graph", "data", "empty"):
+        raise HTTPException(400, "origin must be whole_graph, data or empty")
+    ws = jobs.create_research(body.name, body.origin, body.data)
+    return ws.meta.model_dump()
+
+
+@app.delete("/api/researches/{slug}")
+def delete_research(slug: str) -> dict:
+    ws_or_404(slug)
+    jobs.delete_research(slug)
+    return {"ok": True}
+
+
+@app.get("/api/r/{slug}")
+def research(slug: str) -> dict:
+    ws = ws_or_404(slug)
+    return {**ws.meta.model_dump(), "stats": json.loads(ws.index.stats()), "analysis": ws.analysis_meta}
+
+
+@app.get("/api/r/{slug}/papers")
+def papers(slug: str, ids: str | None = None) -> dict:
+    ws = ws_or_404(slug)
+    return {"rev": ws.index.rev, "papers": ws.paper_rows(ids.split(",") if ids else None)}
+
+
+@app.get("/api/r/{slug}/papers/{pid:path}")
+def paper(slug: str, pid: str) -> dict:
+    ws = ws_or_404(slug)
+    p = ws.record(pid)
+    if p is None:
+        raise HTTPException(404, f"paper {pid!r} not found")
+    return {**p.model_dump(by_alias=True), "removed": pid in ws.removed}
+
+
+class AddPapers(BaseModel):
+    inputs: list[str]
+
+
+@app.post("/api/r/{slug}/papers")
+def add_papers(slug: str, body: AddPapers) -> dict:
+    ws_or_404(slug)
+    inputs = [x.strip() for line in body.inputs for x in line.replace(",", "\n").splitlines() if x.strip()]
+    return {"jobs": jobs.ingest(slug, inputs)}
+
+
+@app.post("/api/r/{slug}/upload")
+async def upload_pdfs(slug: str, files: list[UploadFile] = File(...)) -> dict:
+    ws_or_404(slug)
+    paths = []
+    for f in files:
+        data = await f.read()
+        target = library_dir() / "pdf" / "uploads"
+        target.mkdir(parents=True, exist_ok=True)
+        p = target / (f.filename or "paper.pdf")
+        p.write_bytes(data)
+        paths.append(str(p))
+    return {"jobs": jobs.ingest(slug, paths)}
+
+
+@app.delete("/api/r/{slug}/nodes/{node_id:path}")
+def remove_node(slug: str, node_id: str) -> dict:
+    return ws_or_404(slug).remove_node(node_id)
+
+
+@app.post("/api/r/{slug}/nodes/{node_id:path}/restore")
+def restore_node(slug: str, node_id: str) -> dict:
+    return ws_or_404(slug).restore_node(node_id)
+
+
+@app.delete("/api/library/{pid:path}")
+def delete_from_library(pid: str) -> dict:
+    library.delete_paper(pid)
+    return {"ok": True}
+
+
+@app.get("/api/r/{slug}/graph")
+def graph(slug: str) -> dict:
+    return json.loads(ws_or_404(slug).index.snapshot())
+
+
+@app.get("/api/r/{slug}/node/{node_id:path}")
+def node(slug: str, node_id: str) -> dict:
+    ws = ws_or_404(slug)
+    n = ws.index.get_node(node_id)
+    if not n:
+        raise HTTPException(404, node_id)
+    sub = json.loads(ws.index.subgraph([node_id], 1, "both", None))
+    return {"node": json.loads(n), "neighbors": sub}
+
+
+@app.get("/api/r/{slug}/subgraph")
+def subgraph(slug: str, seeds: str, depth: int = 2, direction: str = "both", kinds: str | None = None) -> dict:
+    ws = ws_or_404(slug)
+    ks = kinds.split(",") if kinds else LINEAGE_KINDS
+    return json.loads(ws.index.subgraph([s for s in seeds.split(",") if s], depth, direction, ks))
+
+
+@app.get("/api/r/{slug}/path")
+def path(slug: str, a: str, b: str) -> dict:
+    return {"path": ws_or_404(slug).index.path(a, b)}
+
+
+@app.get("/api/r/{slug}/coverage")
+def coverage(slug: str, row: str = "method", col: str = "dataset", papers: str | None = None) -> dict:
+    ws = ws_or_404(slug)
+    return json.loads(ws.index.coverage(row, col, papers.split(",") if papers else None))
+
+
+@app.get("/api/r/{slug}/search")
+def search(slug: str, q: str, k: int = 20, kind: str | None = "paper") -> dict:
+    ws = ws_or_404(slug)
+    hits = ws.index.search(q, k, True, kind)
+    out = []
+    for i, score in hits:
+        n = json.loads(ws.index.get_node(i) or "{}")
+        out.append({"id": i, "score": round(score, 3), "kind": n.get("kind"), "label": n.get("label")})
+    return {"hits": out}
+
+
+@app.get("/api/r/{slug}/similar")
+def similar(slug: str, id: str, k: int = 10, field: str = "paper") -> dict:
+    ws = ws_or_404(slug)
+    kind = "paper" if field != "entity" else None
+    out = []
+    for i, s in ws.index.knn_id(field, id, k, True, kind):
+        n = json.loads(ws.index.get_node(i) or "{}")
+        out.append({"id": i, "score": round(s, 3), "label": n.get("label"), "kind": n.get("kind")})
+    return {"similar": out}
+
+
+@app.get("/api/r/{slug}/questions")
+def questions(slug: str) -> dict:
+    return {"questions": ws_or_404(slug).question_rows()}
+
+
+@app.get("/api/r/{slug}/questions/{qid}")
+def question(slug: str, qid: str) -> dict:
+    ws = ws_or_404(slug)
+    q = ws.all_questions().get(qid)
+    if not q:
+        raise HTTPException(404, qid)
+    a = ws.answer(qid)
+    vis = set(ws.visible_papers())
+    titles = {pid: (ws.record(pid).title if ws.record(pid) else pid) for pid in q.paper_ids if pid in vis}
+    return {"question": q.model_dump(), "answer": a.model_dump() if a else None, "papers": titles}
+
+
+@app.post("/api/r/{slug}/analyze")
+def run_analysis(slug: str) -> dict:
+    ws_or_404(slug)
+    return jobs.analyze(slug)
+
+
+@app.get("/api/r/{slug}/opportunities")
+def opportunities(slug: str) -> dict:
+    return {"opportunities": [o.model_dump(by_alias=True) for o in ws_or_404(slug).opportunities]}
+
+
+@app.post("/api/r/{slug}/opportunities")
+def save_opportunity(slug: str, body: dict) -> dict:
+    o = Opportunity.model_validate(body)
+    o.from_ = {**o.from_, "saved_by": o.from_.get("saved_by", "chat")}
+    return ws_or_404(slug).add_opportunity(o).model_dump(by_alias=True)
+
+
+@app.get("/api/r/{slug}/stats")
+def stats(slug: str) -> dict:
+    return json.loads(ws_or_404(slug).index.stats())
+
+
+# ---- UI commands (from the chat agent via MCP) ------------------------------------------------------
+
+
+@app.post("/api/r/{slug}/ui")
+def ui_command(slug: str, command: dict) -> dict:
+    ws_or_404(slug)
+    bus.publish({"type": "ui", "research": slug, "command": command})
+    return {"ok": True, "sent": command}
+
+
+# ---- chat ------------------------------------------------------------------------------------------------
+
+
+@app.get("/api/r/{slug}/chats")
+def chats(slug: str) -> dict:
+    ws_or_404(slug)
+    return {"chats": list_chats(slug)}
+
+
+@app.get("/api/r/{slug}/chats/{chat_id}")
+def chat(slug: str, chat_id: str) -> dict:
+    ws_or_404(slug)
+    return load_chat(slug, chat_id)
+
+
+class ChatMessage(BaseModel):
+    chat_id: str | None = None
+    text: str
+    images: list[str] = []
+    context: dict | None = None
+
+
+@app.post("/api/r/{slug}/chat")
+def chat_send(slug: str, body: ChatMessage) -> dict:
+    ws_or_404(slug)
+    cid = body.chat_id or new_chat_id()
+    runner.send(slug, cid, body.text, body.images, body.context)
+    return {"chat_id": cid}
+
+
+@app.post("/api/r/{slug}/chats/{chat_id}/stop")
+def chat_stop(slug: str, chat_id: str) -> dict:
+    runner.stop(chat_id)
+    return {"ok": True}
+
+
+@app.get("/api/r/{slug}/attachments/{name}")
+def attachment(slug: str, name: str):
+    from fastapi.responses import FileResponse
+
+    f = ws_or_404(slug).dir / "attachments" / Path(name).name
+    if not f.exists():
+        raise HTTPException(404, name)
+    return FileResponse(f)
+
+
+@app.post("/api/r/{slug}/attachments")
+async def attach(slug: str, file: UploadFile = File(...)) -> dict:
+    ws_or_404(slug)
+    data = await file.read()
+    if len(data) > 20 * 1024 * 1024:
+        raise HTTPException(413, "image larger than 20 MB")
+    return {"path": save_attachment(slug, data, file.filename or "image.png")}
+
+
+# ---- live --------------------------------------------------------------------------------------------------
+
+
+@app.websocket("/ws")
+async def websocket(ws: WebSocket) -> None:
+    await ws.accept()
+    q = bus.subscribe()
+    try:
+        await ws.send_json({"type": "hello", "researches": list_researches(), "jobs": jobs.list()})
+        while True:
+            event = await q.get()
+            await ws.send_json(event)
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        bus.unsubscribe(q)

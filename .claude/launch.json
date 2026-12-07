@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "backend/python/.venv/bin/mrh",
+      "runtimeArgs": ["serve", "--port", "8765"],
+      "port": 8765
+    },
+    {
+      "name": "renderer",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": ["--prefix", "ui", "vite", "--config", "ui/vite.renderer.config.ts"],
+      "port": 5173
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+# Prompts
+
+Prompts are Markdown fragments in `backend/python/mrh/prompts/`, composed per agent:
+
+```
+system.md                       what the harness is for (shared base)
+<agent>/NN-name.md              the agent's own doctrine, sorted by filename
+shared/NN-name.md               voice, accuracy contract, ids and citations, formatting
+```
+
+`compose(agent)` = base → agent fragments → shared fragments, each trimmed, joined with `\n\n---\n\n`. Filenames must match `^\d+-[\w.-]+\.md$`.
+
+Agents: `extractor`, `auditor`, `namer`, `synthesizer`, `verifier`, `strategist`, `chat`.
+
+**Overrides**: Settings → Prompts (⚙︎) edits a copy under `<data>/prompts/<same path>`. An override applies only while its switch is on (`settings.json → prompts[path]`), so you can keep an edit and flip back to compare. Composition is read fresh for every call.
+
+**Writing fragments**: put doctrine for one agent in its directory; use `shared/` only for rules every agent must follow. Keep tool names and field names identical to the schemas (`mrh/schema.py`) and MCP tools (`mrh/mcp_server.py`). Structure follows learnharness's approach (base purpose, then doctrine, then shared appendix); the text is this project's own.

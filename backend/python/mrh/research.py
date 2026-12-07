@@ -1,0 +1,611 @@
+"""A research: a workspace over a set of papers with its own ledger, index, analysis and chat.
+
+State on disk (researches/<slug>/):
+    research.json        metadata (name, origin: whole_graph | data | empty)
+    ledger.jsonl         append-only events; the source of truth for graph mutations
+    state.json           derived working state (papers in order, removed, aliases, per-paper overlay)
+    analysis.json        questions + answers from the last analysis
+    opportunities.jsonl  saved opportunities
+    index/index.bin      Rust index snapshot (rebuilt from ledger + library when missing or stale)
+    views/*.jsonl, q/*.md, llms.txt   agent-readable materialised views (written debounced)
+"""
+from __future__ import annotations
+
+import json
+import random
+import threading
+import time
+from collections import Counter
+from datetime import datetime, timezone
+from pathlib import Path
+
+import mrh_index
+import numpy as np
+
+from . import library
+from .live import bus
+from .paths import researches_dir, safe_name, slugify
+from .schema import DATASET_ROLE_EDGE, METHOD_ROLE_EDGE, Answer, Opportunity, Paper, Question, Research
+from .sources import neurips_corpus
+
+MAPS = {"topic": "paper", "problem": "problem", "method": "method_text"}  # map name -> vector field
+LINEAGE_KINDS = ["introduces", "uses", "extends", "compares", "originates_in", "evaluates_on", "cites"]
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def method_node(key: str) -> str:
+    return f"m:{key}"
+
+
+def dataset_node(key: str) -> str:
+    return f"d:{key}"
+
+
+def task_node(key: str) -> str:
+    return f"t:{key}"
+
+
+def question_node(qid: str) -> str:
+    return f"q:{qid}"
+
+
+class Workspace:
+    def __init__(self, slug: str):
+        self.slug = slug
+        self.dir: Path = researches_dir() / slug
+        self.lock = threading.RLock()
+        self.meta = Research.model_validate_json((self.dir / "research.json").read_text())
+        st = self._read_json("state.json", {})
+        self.papers: list[str] = st.get("papers", [])
+        self.removed: set[str] = set(st.get("removed", []))
+        self.aliases: dict[str, str] = st.get("aliases", {})
+        self.overlay: dict[str, dict] = st.get("overlay", {})
+        self.index_rev: int = st.get("index_rev", -1)
+        an = self._read_json("analysis.json", {})
+        self.questions: dict[str, Question] = {q["id"]: Question.model_validate(q) for q in an.get("questions", [])}
+        self.answers: dict[str, Answer] = {a["question_id"]: Answer.model_validate(a) for a in an.get("answers", [])}
+        self.analysis_meta: dict = an.get("meta", {})
+        self.opportunities: list[Opportunity] = []
+        op = self.dir / "opportunities.jsonl"
+        if op.exists():
+            self.opportunities = [Opportunity.model_validate_json(line) for line in op.read_text().splitlines() if line.strip()]
+        self._views_timer: threading.Timer | None = None
+        self.index = self._open_index()
+
+    # ---- creation ---------------------------------------------------------------------------
+
+    @staticmethod
+    def create(name: str, origin: str, data_source: str | None = None, description: str = "") -> "Workspace":
+        base = slugify(name)
+        slug, i = base, 2
+        while (researches_dir() / slug).exists():
+            slug, i = f"{base}-{i}", i + 1
+        d = researches_dir() / slug
+        for sub in ("views", "q", "index", "chat", "attachments"):
+            (d / sub).mkdir(parents=True, exist_ok=True)
+        meta = Research(slug=slug, name=name, origin=origin, data_source=data_source, created_at=now(), description=description)
+        (d / "research.json").write_text(meta.model_dump_json(indent=2))
+        (d / "ledger.jsonl").write_text(json.dumps({"type": "research_created", "at": now(), **meta.model_dump()}) + "\n")
+        (d / "state.json").write_text(json.dumps({"papers": [], "removed": [], "aliases": {}, "overlay": {}}))
+        return get_workspace(slug)  # one shared instance per research
+
+    # ---- persistence ------------------------------------------------------------------------
+
+    def _read_json(self, name: str, default):
+        p = self.dir / name
+        return json.loads(p.read_text()) if p.exists() else default
+
+    def _ledger(self, event: dict) -> None:
+        with (self.dir / "ledger.jsonl").open("a") as f:
+            f.write(json.dumps({"at": now(), **event}) + "\n")
+
+    def save_state(self) -> None:
+        with self.lock:
+            st = {"papers": self.papers, "removed": sorted(self.removed), "aliases": self.aliases,
+                  "overlay": self.overlay, "index_rev": self.index.rev}
+            tmp = self.dir / "state.json.tmp"
+            tmp.write_text(json.dumps(st))
+            tmp.replace(self.dir / "state.json")
+            self.index.save(str(self.dir / "index" / "index.bin"))
+            self.index_rev = self.index.rev
+
+    def save_analysis(self) -> None:
+        with self.lock:
+            data = {"meta": self.analysis_meta,
+                    "questions": [q.model_dump() for q in self.questions.values() if q.origin == "analysis"],
+                    "answers": [a.model_dump() for qid, a in self.answers.items() if not qid.startswith("nq")]}
+            (self.dir / "analysis.json").write_text(json.dumps(data))
+
+    # ---- index --------------------------------------------------------------------------------
+
+    def _open_index(self):
+        snap = self.dir / "index" / "index.bin"
+        if snap.exists():
+            try:
+                idx = mrh_index.Index.load(str(snap))
+                if idx.rev == self.index_rev:
+                    return idx
+            except Exception:
+                pass
+        return self.rebuild_index()
+
+    def rebuild_index(self):
+        """Rebuild the Rust index from the ledger-derived state and the library."""
+        self.index = mrh_index.Index()
+        corpus = self.meta.data_source == neurips_corpus.NAME
+        if corpus and neurips_corpus.is_downloaded():
+            self._load_corpus_into_index()
+        batch: list[dict] = []
+        for pid in self.papers:
+            if corpus and pid in neurips_corpus.papers():
+                continue
+            p = library.get_paper(pid)
+            if p is None:
+                continue
+            batch += self._paper_ops(p)
+            self._set_paper_vectors(p)
+            self._set_entity_vectors(p)
+        batch += self._question_ops()
+        batch += [{"op": "remove_node", "id": i} for i in self.removed]
+        self.index.apply(json.dumps(batch))
+        return self.index
+
+    def _load_corpus_into_index(self) -> None:
+        cps = neurips_corpus.papers()
+        ops: list[dict] = []
+        for p in cps.values():
+            ops.append({"op": "upsert_node", "id": p.id, "kind": "paper", "label": p.title,
+                        "attrs": {"year": p.year, "paper_type": p.paper_type, "origin": "corpus"}})
+            ops.append({"op": "set_text", "id": p.id, "text": self._paper_text(p)})
+        self.index.apply(json.dumps(ops))
+        emb = corpus_embeddings()
+        if emb:
+            ids = emb["ids"]
+            for field in ("paper", "problem", "method_text"):
+                mat = emb.get(field)
+                if mat is None:
+                    continue
+                for i, pid in enumerate(ids):
+                    self.index.set_vector(field, pid, mat[i].tolist())
+
+    @staticmethod
+    def _paper_text(p: Paper) -> str:
+        return " ".join(filter(None, [p.title, p.title, " ".join(p.keywords), p.summary, p.problem_statement,
+                                      p.methodology, " ".join(m.name for m in p.methods),
+                                      " ".join(d.name for d in p.datasets)]))
+
+    def canon(self, node_id: str) -> str:
+        seen = set()
+        while node_id in self.aliases and node_id not in seen:
+            seen.add(node_id)
+            node_id = self.aliases[node_id]
+        return node_id
+
+    def _paper_ops(self, p: Paper) -> list[dict]:
+        ops: list[dict] = [
+            {"op": "upsert_node", "id": p.id, "kind": "paper", "label": p.title,
+             "attrs": {"year": p.year, "paper_type": p.paper_type, "origin": p.origin}},
+            {"op": "set_text", "id": p.id, "text": self._paper_text(p)},
+        ]
+        for m in p.methods:
+            nid = self.canon(method_node(m.key))
+            ops += [{"op": "upsert_node", "id": nid, "kind": "method", "label": m.name,
+                     "attrs": {"description": m.description[:400]}},
+                    {"op": "set_text", "id": nid, "text": f"{m.name} {' '.join(m.aliases)} {m.description}"},
+                    {"op": "add_edge", "src": p.id, "dst": nid, "kind": METHOD_ROLE_EDGE[m.role]}]
+            if m.role == "introduced":
+                ops.append({"op": "add_edge", "src": nid, "dst": p.id, "kind": "originates_in"})
+            elif m.source and m.source.ref_id and m.source.ref_id != p.id:
+                ops += [{"op": "upsert_node", "id": m.source.ref_id, "kind": "ref", "label": m.source.title or m.source.ref_id,
+                         "attrs": {"year": m.source.year}},
+                        {"op": "add_edge", "src": nid, "dst": m.source.ref_id, "kind": "originates_in"}]
+        for d in p.datasets:
+            nid = self.canon(dataset_node(d.key))
+            ops += [{"op": "upsert_node", "id": nid, "kind": "dataset", "label": d.name,
+                     "attrs": {"description": d.description[:400]}},
+                    {"op": "set_text", "id": nid, "text": f"{d.name} {d.description}"},
+                    {"op": "add_edge", "src": p.id, "dst": nid, "kind": DATASET_ROLE_EDGE[d.role]}]
+            if d.role == "introduced":
+                ops.append({"op": "add_edge", "src": nid, "dst": p.id, "kind": "originates_in"})
+            elif d.source and d.source.ref_id and d.source.ref_id != p.id:
+                ops += [{"op": "upsert_node", "id": d.source.ref_id, "kind": "ref", "label": d.source.title or d.source.ref_id,
+                         "attrs": {"year": d.source.year}},
+                        {"op": "add_edge", "src": nid, "dst": d.source.ref_id, "kind": "originates_in"}]
+        for t in p.tasks:
+            ops += [{"op": "upsert_node", "id": task_node(t), "kind": "task", "label": t.replace("-", " ")},
+                    {"op": "add_edge", "src": p.id, "dst": task_node(t), "kind": "addresses"}]
+        # citations among papers of this research, both directions
+        members = set(self.papers) | {p.id}
+        for r in p.references:
+            if r.ref_id and r.ref_id in members and r.ref_id != p.id:
+                ops.append({"op": "add_edge", "src": p.id, "dst": r.ref_id, "kind": "cites"})
+        for other in self.papers:
+            if other == p.id:
+                continue
+            op_ = library.get_paper(other) if not other.startswith("p") else None
+            if op_ and any(r.ref_id == p.id for r in op_.references):
+                ops.append({"op": "add_edge", "src": other, "dst": p.id, "kind": "cites"})
+        return ops
+
+    def _set_paper_vectors(self, p: Paper) -> None:
+        emb = library.load_embeddings(p.id)
+        if not emb:
+            return
+        for field in MAPS.values():
+            if field in emb:
+                self.index.set_vector(field, p.id, emb[field].tolist())
+
+    def _set_entity_vectors(self, p: Paper) -> None:
+        emb = library.load_embeddings(p.id)
+        if not emb:
+            return
+        for kind, items, mk in (("method", p.methods, method_node), ("dataset", p.datasets, dataset_node)):
+            mat = emb.get(f"{kind}s")
+            if mat is None:
+                continue
+            for i, it in enumerate(items):
+                if i < len(mat):
+                    self.index.set_vector("entity", self.canon(mk(it.key)), mat[i].tolist())
+
+    def _question_ops(self) -> list[dict]:
+        ops = []
+        for q in self.all_questions().values():
+            nid = question_node(q.id)
+            ops.append({"op": "upsert_node", "id": nid, "kind": "question", "label": q.label,
+                        "attrs": {"n_papers": q.n_papers, "status": q.status, "origin": q.origin}})
+            ops += [{"op": "add_edge", "src": pid, "dst": nid, "kind": "asks"} for pid in q.paper_ids]
+        return ops
+
+    # ---- mutations ----------------------------------------------------------------------------
+
+    def apply(self, ops: list[dict]) -> dict:
+        delta = json.loads(self.index.apply(json.dumps(ops)))
+        if delta["added_nodes"] or delta["removed_nodes"] or delta["added_edges"] or delta["removed_edges"] or delta["changed_nodes"]:
+            bus.publish({"type": "delta", "research": self.slug, "delta": delta})
+        return delta
+
+    def add_paper(self, p: Paper, links: dict[str, str] | None = None) -> dict:
+        """Merge stage: deterministic ledger append + index update + live delta."""
+        with self.lock:
+            for alias, target in (links or {}).items():
+                if alias != target:
+                    self.aliases[alias] = target
+                    self._ledger({"type": "entity_linked", "alias": alias, "target": target})
+            new = p.id not in self.papers
+            if new:
+                self.papers.append(p.id)
+                self._ledger({"type": "paper_added", "id": p.id})
+            self.removed.discard(p.id)
+            self._set_paper_vectors(p)
+            self._set_entity_vectors(p)
+            delta = self.apply(self._paper_ops(p) + [{"op": "restore_node", "id": p.id}])
+            self.place(p.id)
+            self.save_state()
+        self.schedule_views()
+        bus.publish({"type": "records", "research": self.slug, "papers": [p.id]})
+        return delta
+
+    def remove_node(self, node_id: str) -> dict:
+        with self.lock:
+            self.removed.add(node_id)
+            self._ledger({"type": "node_removed", "id": node_id})
+            delta = self.apply([{"op": "remove_node", "id": node_id}])
+            self.save_state()
+        self.schedule_views()
+        return delta
+
+    def restore_node(self, node_id: str) -> dict:
+        with self.lock:
+            self.removed.discard(node_id)
+            self._ledger({"type": "node_restored", "id": node_id})
+            delta = self.apply([{"op": "restore_node", "id": node_id}])
+            self.save_state()
+        self.schedule_views()
+        return delta
+
+    def set_questions(self, questions: list[Question], answers: dict[str, Answer], meta: dict) -> None:
+        with self.lock:
+            old = [qid for qid, q in self.questions.items() if q.origin == "analysis"]
+            ops = [{"op": "remove_node", "id": question_node(q)} for q in old]
+            self.questions = {qid: q for qid, q in self.questions.items() if q.origin != "analysis"}
+            for q in questions:
+                self.questions[q.id] = q
+            self.answers.update(answers)
+            self.analysis_meta = meta
+            for pid, ov in self.overlay.items():
+                ov["question_ids"] = [x for x in ov.get("question_ids", []) if x.startswith("nq")]
+            for q in questions:
+                for pid in q.paper_ids:
+                    self.overlay.setdefault(pid, {}).setdefault("question_ids", []).append(q.id)
+            ops += self._question_ops()
+            ops += [{"op": "restore_node", "id": question_node(q.id)} for q in questions]
+            self.apply(ops)
+            self.save_analysis()
+            self.save_state()
+            self._ledger({"type": "analysis_completed", "questions": len(questions)})
+        self.schedule_views()
+        bus.publish({"type": "records", "research": self.slug, "questions": True})
+
+    def set_maps(self, positions: dict[str, dict[str, list[float]]], categories: dict[str, dict] | None = None) -> None:
+        with self.lock:
+            for pid, maps in positions.items():
+                self.overlay.setdefault(pid, {}).setdefault("maps", {}).update(maps)
+            for pid, cat in (categories or {}).items():
+                self.overlay.setdefault(pid, {}).update(cat)
+            self.save_state()
+        bus.publish({"type": "records", "research": self.slug, "maps": True})
+
+    def add_opportunity(self, o: Opportunity) -> Opportunity:
+        with self.lock:
+            if not o.id:
+                o.id = f"op{len(self.opportunities) + 1}-{int(time.time())}"
+            o.created_at = o.created_at or now()
+            self.opportunities.append(o)
+            with (self.dir / "opportunities.jsonl").open("a") as f:
+                f.write(o.model_dump_json(by_alias=True) + "\n")
+            self._ledger({"type": "opportunity_saved", "id": o.id})
+        bus.publish({"type": "records", "research": self.slug, "opportunities": True})
+        return o
+
+    def replace_opportunities(self, ops: list[Opportunity]) -> None:
+        with self.lock:
+            keep = [o for o in self.opportunities if o.from_.get("saved_by") == "chat"]
+            self.opportunities = keep
+            (self.dir / "opportunities.jsonl").write_text("".join(o.model_dump_json(by_alias=True) + "\n" for o in keep))
+        for o in ops:
+            self.add_opportunity(o)
+
+    # ---- map placement --------------------------------------------------------------------------
+
+    def place(self, pid: str) -> None:
+        """Place a new paper on each map at the similarity-weighted mean of its neighbours, so it
+        appears immediately; the next analysis refits the layout."""
+        ov = self.overlay.setdefault(pid, {})
+        maps = ov.setdefault("maps", {})
+        rng = random.Random(pid)
+        for name, field in MAPS.items():
+            nbrs = [(i, s) for i, s in self.index.knn_id(field, pid, 12, True, "paper") if self.pos(i, name)]
+            if nbrs:
+                w = np.array([max(s, 0.0) ** 4 + 1e-6 for _, s in nbrs[:6]])
+                xy = np.array([self.pos(i, name) for i, _ in nbrs[:6]])
+                c = (w[:, None] * xy).sum(0) / w.sum()
+                spread = float(np.std(xy)) if len(xy) > 1 else 0.5
+                maps[name] = [float(c[0] + rng.uniform(-0.15, 0.15) * spread), float(c[1] + rng.uniform(-0.15, 0.15) * spread)]
+            else:
+                maps[name] = [rng.uniform(-1, 1), rng.uniform(-1, 1)]
+        if not ov.get("category"):
+            nbrs = [i for i, _ in self.index.knn_id("paper", pid, 8, True, "paper")]
+            cats = Counter(c for c in (self.record_category(i) for i in nbrs) if c)
+            if cats:
+                ov["category"] = cats.most_common(1)[0][0]
+
+    def pos(self, pid: str, name: str) -> list[float] | None:
+        ov = self.overlay.get(pid)
+        if ov and name in ov.get("maps", {}):
+            return ov["maps"][name]
+        if name == "topic" and self.meta.data_source == neurips_corpus.NAME:
+            cp = neurips_corpus.papers().get(pid) if neurips_corpus.is_downloaded() else None
+            if cp and cp.map_x is not None:
+                return [cp.map_x, cp.map_y]
+        return None
+
+    def record_category(self, pid: str) -> str | None:
+        ov = self.overlay.get(pid, {})
+        if ov.get("category"):
+            return ov["category"]
+        p = library.get_paper(pid) if pid.startswith("p") else None
+        return p.category if p else None
+
+    # ---- reads --------------------------------------------------------------------------------
+
+    def all_questions(self) -> dict[str, Question]:
+        out = {}
+        if self.meta.data_source == neurips_corpus.NAME and neurips_corpus.is_downloaded():
+            out.update(neurips_corpus.questions())
+        out.update(self.questions)
+        return out
+
+    def answer(self, qid: str) -> Answer | None:
+        if qid in self.answers:
+            return self.answers[qid]
+        if qid.startswith("nq") and neurips_corpus.is_downloaded():
+            return neurips_corpus.answers().get(qid)
+        return None
+
+    def visible_papers(self) -> list[str]:
+        return self.index.node_ids("paper", True)
+
+    def record(self, pid: str) -> Paper | None:
+        p = library.get_paper(pid)
+        if p is None:
+            return None
+        ov = self.overlay.get(pid, {})
+        upd = {}
+        if ov.get("maps"):
+            upd["maps"] = {**p.maps, **ov["maps"]}
+            if "topic" in ov["maps"]:
+                upd["map_x"], upd["map_y"] = ov["maps"]["topic"]
+        for k in ("category", "group", "category_id", "group_id"):
+            if ov.get(k) is not None:
+                upd[k] = ov[k]
+        if "question_ids" in ov:
+            upd["question_ids"] = sorted(set(p.question_ids) | set(ov["question_ids"]))
+        return p.model_copy(update=upd) if upd else p
+
+    def paper_rows(self, only: list[str] | None = None) -> list[dict]:
+        rows = []
+        ids = self.visible_papers()
+        if only is not None:
+            want = set(only)
+            ids = [i for i in ids if i in want]
+        for pid in ids:
+            p = self.record(pid)
+            if p is None:
+                continue
+            maps = dict(p.maps)
+            for name in MAPS:
+                if name not in maps:
+                    xy = self.pos(pid, name)
+                    if xy:
+                        maps[name] = xy
+            rows.append({
+                "id": p.id, "title": p.title, "authors": p.authors[:4], "year": p.year, "paper_type": p.paper_type,
+                "category": p.category or "Unsorted", "group": p.group, "origin": p.origin, "maps": maps,
+                "summary": p.summary, "keywords": p.keywords[:6], "question_ids": p.question_ids,
+                "n_methods": len(p.methods), "n_datasets": len(p.datasets),
+            })
+        return rows
+
+    def question_rows(self) -> list[dict]:
+        vis = set(self.visible_papers())
+        rows = []
+        for q in self.all_questions().values():
+            pids = [p for p in q.paper_ids if p in vis]
+            if not pids:
+                continue
+            xs = [self.pos(p, "problem") or self.pos(p, "topic") for p in pids]
+            xs = [x for x in xs if x]
+            c = np.mean(np.array(xs), axis=0).tolist() if xs else [q.map_x or 0, q.map_y or 0]
+            if q.origin == "corpus" and q.map_x is not None:
+                c = [q.map_x, q.map_y]
+            rows.append({**q.model_dump(exclude={"paper_ids"}), "paper_ids": pids, "n_papers": len(pids),
+                         "map": c, "answered": q.id in self.answers or bool(self.answer(q.id))})
+        rows.sort(key=lambda r: -r["n_papers"])
+        return rows
+
+    def entity_digest(self, limit: int = 400) -> str:
+        """Compact list of existing method/dataset keys for the extractor."""
+        lines = []
+        for kind in ("method", "dataset"):
+            ids = self.index.node_ids(kind, True)[:limit]
+            if ids:
+                lines.append(f"{kind}s: " + ", ".join(i.split(":", 1)[1] for i in ids))
+        return "\n".join(lines)
+
+    # ---- views (agent-readable mirrors) --------------------------------------------------------
+
+    def schedule_views(self, delay: float = 2.5) -> None:
+        if self._views_timer:
+            self._views_timer.cancel()
+        self._views_timer = threading.Timer(delay, self.write_views)
+        self._views_timer.daemon = True
+        self._views_timer.start()
+
+    def write_views(self) -> None:
+        with self.lock:
+            vd = self.dir / "views"
+            vd.mkdir(exist_ok=True)
+            vis = self.visible_papers()
+            extracted = [pid for pid in vis if library.has_paper(pid)]
+            with (vd / "papers.jsonl").open("w") as f:
+                for pid in extracted:
+                    r = self.record(pid)
+                    if r:
+                        f.write(r.model_dump_json(by_alias=True) + "\n")
+            qs = [q for q in self.all_questions().values() if q.origin == "analysis"]
+            (vd / "questions.jsonl").write_text("".join(q.model_dump_json() + "\n" for q in qs))
+            (vd / "answers.jsonl").write_text("".join(a.model_dump_json() + "\n" for k, a in self.answers.items() if not k.startswith("nq")))
+            snap = json.loads(self.index.snapshot())
+            (vd / "edges.jsonl").write_text("".join(json.dumps(e) + "\n" for e in snap["edges"]))
+            ents = [n for n in snap["nodes"] if n["kind"] in ("method", "dataset", "task")]
+            (vd / "entities.jsonl").write_text("".join(json.dumps(n) + "\n" for n in ents))
+            cats: dict[str, list[str]] = {}
+            for pid in vis:
+                c = self.record_category(pid)
+                if c:
+                    cats.setdefault(c, []).append(pid)
+            (vd / "hierarchy.json").write_text(json.dumps({"paper_categories": [
+                {"name": c, "n_papers": len(v)} for c, v in sorted(cats.items(), key=lambda x: -len(x[1]))]}, indent=1))
+            (vd / "opportunities.jsonl").write_text("".join(o.model_dump_json(by_alias=True) + "\n" for o in self.opportunities))
+            qd = self.dir / "q"
+            qd.mkdir(exist_ok=True)
+            for q in qs:
+                (qd / f"{safe_name(q.id)}.md").write_text(render_question_md(q, self.answers.get(q.id)))
+            (self.dir / "llms.txt").write_text(self.llms_txt(extracted, qs))
+
+    def llms_txt(self, pids: list[str], qs: list[Question]) -> str:
+        L = [f"# {self.meta.name}", "", f"> Research workspace `{self.slug}` in the minimal research harness. "
+             f"{len(pids)} extracted papers, {len(qs)} research questions, {len(self.opportunities)} opportunities.",
+             "", "Files: views/papers.jsonl (paper records), views/questions.jsonl, views/answers.jsonl, "
+             "views/entities.jsonl (methods, datasets, tasks), views/edges.jsonl (graph), views/opportunities.jsonl. "
+             "Per-paper Markdown lives in the global library (library/p/<id>.md); per-question Markdown in q/<id>.md.",
+             "", "## Papers", ""]
+        for pid in pids:
+            p = self.record(pid)
+            if p:
+                L.append(f"- `{p.id}` {p.title} ({p.year or ''}) — {p.paper_type}; {p.summary or ''}")
+        if qs:
+            L += ["", "## Research questions", ""]
+            for q in qs:
+                L.append(f"- `{q.id}` {q.label} ({len(q.paper_ids)} papers, {q.status or 'unanswered'}): {q.question}")
+        return "\n".join(L) + "\n"
+
+
+def render_question_md(q: Question, a: Answer | None) -> str:
+    L = [f"# {q.label}", "", q.question, "", f"- id: `{q.id}`  papers: {', '.join(f'`{p}`' for p in q.paper_ids)}",
+         f"- status: {q.status or 'unanswered'}"]
+    if q.approaches:
+        L += ["", "## Approaches", ""] + [f"- {x}" for x in q.approaches]
+    if a:
+        b = a.answer
+        L += ["", "## Bottom line", "", b.bottom_line]
+        if b.convergence:
+            L += ["", "## Convergence", ""]
+            for c in b.convergence:
+                L.append(f"- {c.claim} — " + "; ".join(f"`{s.paper}`: \"{s.evidence}\"" for s in c.supports))
+        if b.contested:
+            L += ["", "## Contested", ""]
+            for c in b.contested:
+                L.append(f"- **{c.topic}** A: {c.side_a.position} ({', '.join(c.side_a.papers)}) / "
+                         f"B: {c.side_b.position} ({', '.join(c.side_b.papers)}). Why: {c.why_they_differ}")
+        if b.gaps:
+            L += ["", "## Gaps", ""] + [f"- {g}" for g in b.gaps]
+    return "\n".join(L) + "\n"
+
+
+# ---- corpus embeddings --------------------------------------------------------------------------
+
+
+def corpus_embeddings() -> dict | None:
+    d = neurips_corpus.corpus_dir()
+    f = d / "embeddings.npz"
+    if not f.exists():
+        return None
+    with np.load(f, allow_pickle=False) as z:
+        return {k: (z[k].tolist() if k == "ids" else z[k]) for k in z.files}
+
+
+# ---- registry of open workspaces ----------------------------------------------------------------
+
+_open: dict[str, Workspace] = {}
+_open_lock = threading.Lock()
+
+
+def get_workspace(slug: str) -> Workspace:
+    with _open_lock:
+        if slug not in _open:
+            if not (researches_dir() / slug / "research.json").exists():
+                raise KeyError(slug)
+            _open[slug] = Workspace(slug)
+        return _open[slug]
+
+
+def list_researches() -> list[dict]:
+    out = []
+    for d in sorted(researches_dir().iterdir()):
+        f = d / "research.json"
+        if f.exists():
+            meta = json.loads(f.read_text())
+            st = json.loads((d / "state.json").read_text()) if (d / "state.json").exists() else {}
+            meta["n_papers"] = len(set(st.get("papers", [])) - set(st.get("removed", [])))
+            out.append(meta)
+    out.sort(key=lambda r: r.get("created_at", ""), reverse=True)
+    return out
+
+
+def drop_workspace(slug: str) -> None:
+    with _open_lock:
+        _open.pop(slug, None)

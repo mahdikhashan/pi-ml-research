@@ -1,0 +1,466 @@
+{
+  "$defs": {
+    "Dataset": {
+      "properties": {
+        "key": {
+          "title": "Key",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "introduced",
+            "train",
+            "eval",
+            "benchmark"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "extensions": {
+          "additionalProperties": true,
+          "title": "Extensions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "role"
+      ],
+      "title": "Dataset",
+      "type": "object"
+    },
+    "Evidence": {
+      "properties": {
+        "section": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Section"
+        },
+        "quote": {
+          "description": "A short span copied from the paper (<= 30 words).",
+          "title": "Quote",
+          "type": "string"
+        }
+      },
+      "required": [
+        "quote"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "Method": {
+      "properties": {
+        "key": {
+          "description": "Lowercase hyphenated canonical name, e.g. 'multi-head-attention'.",
+          "title": "Key",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "aliases": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Aliases",
+          "type": "array"
+        },
+        "role": {
+          "enum": [
+            "introduced",
+            "used",
+            "extended",
+            "baseline",
+            "compared"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "description": {
+          "default": "",
+          "title": "Description",
+          "type": "string"
+        },
+        "formalization": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional LaTeX or pseudo-code of the core idea.",
+          "title": "Formalization"
+        },
+        "source": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SourceRef"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "extensions": {
+          "additionalProperties": true,
+          "title": "Extensions",
+          "type": "object"
+        }
+      },
+      "required": [
+        "key",
+        "name",
+        "role"
+      ],
+      "title": "Method",
+      "type": "object"
+    },
+    "MetricRow": {
+      "properties": {
+        "method_key": {
+          "title": "Method Key",
+          "type": "string"
+        },
+        "dataset_key": {
+          "title": "Dataset Key",
+          "type": "string"
+        },
+        "metric": {
+          "title": "Metric",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "string"
+        },
+        "is_sota_claim": {
+          "default": false,
+          "title": "Is Sota Claim",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "method_key",
+        "dataset_key",
+        "metric",
+        "value"
+      ],
+      "title": "MetricRow",
+      "type": "object"
+    },
+    "Note": {
+      "properties": {
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Note",
+      "type": "object"
+    },
+    "SourceRef": {
+      "description": "Where a method or dataset comes from.",
+      "properties": {
+        "ref": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Reference label from the provided list, e.g. 'R12'.",
+          "title": "Ref"
+        },
+        "citation": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The citation as written in the paper, e.g. 'Vaswani et al., 2017'.",
+          "title": "Citation"
+        },
+        "title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Title"
+        },
+        "year": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Year"
+        },
+        "ref_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Resolved id: arxiv:<id> or s2:<paperId>. Set by the pipeline.",
+          "title": "Ref Id"
+        },
+        "resolved": {
+          "default": false,
+          "title": "Resolved",
+          "type": "boolean"
+        }
+      },
+      "title": "SourceRef",
+      "type": "object"
+    }
+  },
+  "description": "What the extractor agent returns for one paper (validated by `claude --json-schema`).",
+  "properties": {
+    "paper_type": {
+      "enum": [
+        "new_method",
+        "dataset",
+        "benchmark",
+        "evaluation",
+        "analysis",
+        "survey",
+        "theory",
+        "system",
+        "application",
+        "position"
+      ],
+      "title": "Paper Type",
+      "type": "string"
+    },
+    "secondary_types": {
+      "items": {
+        "enum": [
+          "new_method",
+          "dataset",
+          "benchmark",
+          "evaluation",
+          "analysis",
+          "survey",
+          "theory",
+          "system",
+          "application",
+          "position"
+        ],
+        "type": "string"
+      },
+      "title": "Secondary Types",
+      "type": "array"
+    },
+    "research_area": {
+      "description": "1-3 broad areas, e.g. 'nlp', 'computer-vision', 'time-series'.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Research Area",
+      "type": "array"
+    },
+    "tasks": {
+      "description": "ML tasks addressed, lowercase hyphenated, e.g. 'machine-translation'.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Tasks",
+      "type": "array"
+    },
+    "keywords": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Keywords",
+      "type": "array"
+    },
+    "summary": {
+      "title": "Summary",
+      "type": "string"
+    },
+    "explain_to_a_5_year_old": {
+      "title": "Explain To A 5 Year Old",
+      "type": "string"
+    },
+    "explain_to_a_technical_audience": {
+      "title": "Explain To A Technical Audience",
+      "type": "string"
+    },
+    "problem_statement": {
+      "title": "Problem Statement",
+      "type": "string"
+    },
+    "methodology": {
+      "title": "Methodology",
+      "type": "string"
+    },
+    "results": {
+      "title": "Results",
+      "type": "string"
+    },
+    "contributions": {
+      "title": "Contributions",
+      "type": "string"
+    },
+    "limitations_assumptions": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Limitations Assumptions"
+    },
+    "practical_relevance": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Practical Relevance"
+    },
+    "methods": {
+      "items": {
+        "$ref": "#/$defs/Method"
+      },
+      "title": "Methods",
+      "type": "array"
+    },
+    "datasets": {
+      "items": {
+        "$ref": "#/$defs/Dataset"
+      },
+      "title": "Datasets",
+      "type": "array"
+    },
+    "metrics": {
+      "items": {
+        "$ref": "#/$defs/MetricRow"
+      },
+      "title": "Metrics",
+      "type": "array"
+    },
+    "limitations": {
+      "items": {
+        "$ref": "#/$defs/Note"
+      },
+      "title": "Limitations",
+      "type": "array"
+    },
+    "future_work": {
+      "items": {
+        "$ref": "#/$defs/Note"
+      },
+      "title": "Future Work",
+      "type": "array"
+    },
+    "assumptions": {
+      "items": {
+        "$ref": "#/$defs/Note"
+      },
+      "title": "Assumptions",
+      "type": "array"
+    }
+  },
+  "required": [
+    "paper_type",
+    "research_area",
+    "tasks",
+    "keywords",
+    "summary",
+    "explain_to_a_5_year_old",
+    "explain_to_a_technical_audience",
+    "problem_statement",
+    "methodology",
+    "results",
+    "contributions",
+    "methods",
+    "datasets"
+  ],
+  "title": "Extraction",
+  "type": "object"
+}

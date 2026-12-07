@@ -1,0 +1,21 @@
+appId: com.mahdikhashan.research-harness
+productName: Research Harness
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+extraResources:
+  # PyInstaller one-folder backend produced by scripts/build-mac.sh
+  - from: ../backend/dist/mrh-backend
+    to: backend
+mac:
+  target:
+    - target: dmg
+      arch: [arm64]
+  category: public.app-category.education
+  identity: null
+  hardenedRuntime: false
+dmg:
+  title: Research Harness

@@ -1,0 +1,246 @@
+{
+  "$defs": {
+    "AnswerBody": {
+      "properties": {
+        "bottom_line": {
+          "title": "Bottom Line",
+          "type": "string"
+        },
+        "convergence": {
+          "items": {
+            "$ref": "#/$defs/Convergence"
+          },
+          "title": "Convergence",
+          "type": "array"
+        },
+        "contested": {
+          "items": {
+            "$ref": "#/$defs/Contested"
+          },
+          "title": "Contested",
+          "type": "array"
+        },
+        "isolated": {
+          "items": {
+            "$ref": "#/$defs/Isolated"
+          },
+          "title": "Isolated",
+          "type": "array"
+        },
+        "gaps": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Gaps",
+          "type": "array"
+        },
+        "off_topic": {
+          "items": {
+            "$ref": "#/$defs/OffTopic"
+          },
+          "title": "Off Topic",
+          "type": "array"
+        },
+        "verification": {
+          "additionalProperties": true,
+          "title": "Verification",
+          "type": "object"
+        }
+      },
+      "required": [
+        "bottom_line"
+      ],
+      "title": "AnswerBody",
+      "type": "object"
+    },
+    "Contested": {
+      "properties": {
+        "topic": {
+          "title": "Topic",
+          "type": "string"
+        },
+        "kind": {
+          "default": "conflict",
+          "title": "Kind",
+          "type": "string"
+        },
+        "side_a": {
+          "$ref": "#/$defs/Side"
+        },
+        "side_b": {
+          "$ref": "#/$defs/Side"
+        },
+        "why_they_differ": {
+          "title": "Why They Differ",
+          "type": "string"
+        }
+      },
+      "required": [
+        "topic",
+        "side_a",
+        "side_b",
+        "why_they_differ"
+      ],
+      "title": "Contested",
+      "type": "object"
+    },
+    "Convergence": {
+      "properties": {
+        "claim": {
+          "title": "Claim",
+          "type": "string"
+        },
+        "supports": {
+          "items": {
+            "$ref": "#/$defs/Support"
+          },
+          "title": "Supports",
+          "type": "array"
+        },
+        "qualifies": {
+          "items": {
+            "$ref": "#/$defs/Qualify"
+          },
+          "title": "Qualifies",
+          "type": "array"
+        },
+        "n_supporting": {
+          "default": 0,
+          "title": "N Supporting",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "claim",
+        "supports"
+      ],
+      "title": "Convergence",
+      "type": "object"
+    },
+    "Isolated": {
+      "properties": {
+        "claim": {
+          "title": "Claim",
+          "type": "string"
+        },
+        "papers": {
+          "items": {
+            "$ref": "#/$defs/Support"
+          },
+          "title": "Papers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "claim",
+        "papers"
+      ],
+      "title": "Isolated",
+      "type": "object"
+    },
+    "OffTopic": {
+      "properties": {
+        "paper": {
+          "title": "Paper",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "paper",
+        "reason"
+      ],
+      "title": "OffTopic",
+      "type": "object"
+    },
+    "Qualify": {
+      "properties": {
+        "paper": {
+          "title": "Paper",
+          "type": "string"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        },
+        "flag": {
+          "default": "partial",
+          "enum": [
+            "partial",
+            "disputed"
+          ],
+          "title": "Flag",
+          "type": "string"
+        }
+      },
+      "required": [
+        "paper",
+        "note"
+      ],
+      "title": "Qualify",
+      "type": "object"
+    },
+    "Side": {
+      "properties": {
+        "position": {
+          "title": "Position",
+          "type": "string"
+        },
+        "papers": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Papers",
+          "type": "array"
+        }
+      },
+      "required": [
+        "position",
+        "papers"
+      ],
+      "title": "Side",
+      "type": "object"
+    },
+    "Support": {
+      "properties": {
+        "paper": {
+          "title": "Paper",
+          "type": "string"
+        },
+        "evidence": {
+          "title": "Evidence",
+          "type": "string"
+        }
+      },
+      "required": [
+        "paper",
+        "evidence"
+      ],
+      "title": "Support",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "question_id": {
+      "title": "Question Id",
+      "type": "string"
+    },
+    "status": {
+      "default": "unverified",
+      "title": "Status",
+      "type": "string"
+    },
+    "answer": {
+      "$ref": "#/$defs/AnswerBody"
+    }
+  },
+  "required": [
+    "question_id",
+    "answer"
+  ],
+  "title": "Answer",
+  "type": "object"
+}

@@ -1,0 +1,48 @@
+name: Feature spec
+description: A spec for spec-driven development. One issue = one reviewable change.
+title: "[spec] "
+labels: ["spec"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What the researcher cannot do today, and why it matters for finding gaps.
+    validations:
+      required: true
+  - type: textarea
+    id: behaviour
+    attributes:
+      label: Behaviour
+      description: What should happen, from the researcher's point of view (UI, chat, CLI).
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options: [schema / data format, ingest pipeline, analysis pipeline, prompts, Rust index, chat / MCP tools, Explorer UI, Lineage UI, packaging, backends (LLM / harness)]
+    validations:
+      required: true
+  - type: textarea
+    id: schema
+    attributes:
+      label: Schema impact
+      description: New or changed fields in backend/python/mrh/schema.py. New fields must be optional (or go in `extensions`) so existing records stay valid. Bump `schema_version` only for breaking changes.
+      value: "None"
+  - type: textarea
+    id: prompts
+    attributes:
+      label: Prompt impact
+      description: Which agent fragments change (backend/python/mrh/prompts/<agent>/NN-*.md).
+      value: "None"
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Checkable statements. Include how to verify by hand (no test suite yet).
+      value: |
+        - [ ]
+    validations:
+      required: true

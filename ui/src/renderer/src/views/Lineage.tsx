@@ -1,0 +1,142 @@
+// Lineage: a left-to-right DAG of papers, methods and datasets around a set of seeds
+// (the selection, a box-selected set, or one node plus depth). Right-click a node for actions.
+import dagre from '@dagrejs/dagre'
+import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from '@xyflow/react'
+import { ActionIcon, Badge, Button, Chip, Group, SegmentedControl, Slider, Stack, Text, Tooltip } from '@mantine/core'
+import { useEffect, useMemo, useState } from 'react'
+import { GapMatrix } from '../components/GapMatrix'
+import { PaperDrawer, askChat } from '../components/PaperDrawer'
+import { api, enc } from '../lib/api'
+import { EDGE_COLOR, KIND_COLOR } from '../lib/colors'
+import { ALL_KINDS, DEFAULT_KINDS, useStore } from '../lib/store'
+import type { GEdge, GNode } from '../lib/types'
+
+const MAX_NODES = 450
+const SIZE: Record<string, [number, number]> = { paper: [220, 54], method: [170, 30], dataset: [170, 30], task: [150, 28], ref: [190, 40], question: [200, 40] }
+
+function layout(nodes: GNode[], edges: GEdge[], seeds: Set<string>): { nodes: Node[]; edges: Edge[] } {
+  const g = new dagre.graphlib.Graph()
+  g.setGraph({ rankdir: 'RL', nodesep: 10, ranksep: 90, marginx: 20, marginy: 20, ranker: 'tight-tree' })
+  g.setDefaultEdgeLabel(() => ({}))
+  for (const n of nodes) { const [w, h] = SIZE[n.kind] || [160, 30]; g.setNode(n.id, { width: w, height: h }) }
+  for (const e of edges) if (e.kind !== 'originates_in' || e.src !== e.dst) g.setEdge(e.src, e.dst)
+  dagre.layout(g)
+  const rfNodes: Node[] = nodes.map((n) => {
+    const p = g.node(n.id)
+    const [w, h] = SIZE[n.kind] || [160, 30]
+    const c = KIND_COLOR[n.kind] || '#868e96'
+    const seed = seeds.has(n.id)
+    return {
+      id: n.id, position: { x: (p?.x ?? 0) - w / 2, y: (p?.y ?? 0) - h / 2 }, data: { label: n.label, node: n },
+      style: {
+        width: w, height: h, padding: '4px 8px', fontSize: n.kind === 'paper' ? 11.5 : 11, lineHeight: 1.25, overflow: 'hidden',
+        borderRadius: n.kind === 'paper' || n.kind === 'ref' ? 6 : 16, border: `${seed ? 2.5 : 1.2}px ${n.kind === 'ref' ? 'dashed' : 'solid'} ${c}`,
+        background: n.kind === 'paper' ? '#f4f6ff' : n.kind === 'ref' ? '#fff' : `${c}14`, fontWeight: n.kind === 'paper' ? 600 : 400,
+        color: '#212529', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center'
+      }
+    }
+  })
+  const rfEdges: Edge[] = edges.map((e) => ({
+    id: `${e.src}|${e.kind}|${e.dst}`, source: e.src, target: e.dst, label: e.kind === 'uses' || e.kind === 'originates_in' ? undefined : e.kind.replace('_', ' '),
+    labelStyle: { fontSize: 9, fill: '#868e96' }, labelBgStyle: { fill: '#fff', fillOpacity: 0.8 },
+    style: { stroke: EDGE_COLOR[e.kind] || '#adb5bd', strokeWidth: e.kind === 'extends' ? 2 : 1.1, strokeDasharray: e.kind === 'compares' ? '4 3' : undefined },
+    markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color: EDGE_COLOR[e.kind] || '#adb5bd' }
+  }))
+  return { nodes: rfNodes, edges: rfEdges }
+}
+
+export function Lineage() {
+  const s = useStore()
+  const { seeds, depth, direction, kinds, showMatrix } = s.lineage
+  const setL = (p: Partial<typeof s.lineage>) => s.set({ lineage: { ...s.lineage, ...p } })
+  const [sub, setSub] = useState<{ nodes: GNode[]; edges: GEdge[] } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; node: GNode } | null>(null)
+  const [sharedOnly, setSharedOnly] = useState(true)
+  const extracted = useMemo(() => Object.values(s.papers).filter((p) => p.origin === 'extracted').map((p) => p.id), [s.papers])
+  const effectiveSeeds = seeds.length ? seeds : extracted.slice(0, 60)
+
+  useEffect(() => {
+    if (!s.slug || !effectiveSeeds.length) return setSub(null)
+    api.get<{ nodes: GNode[]; edges: GEdge[] }>(`/api/r/${s.slug}/subgraph?seeds=${enc(effectiveSeeds.join(','))}&depth=${depth}&direction=${direction}&kinds=${kinds.join(',')}`).then(setSub)
+  }, [s.slug, s.rev, effectiveSeeds.join(','), depth, direction, kinds.join(',')])
+
+  const seedSet = useMemo(() => new Set(effectiveSeeds), [effectiveSeeds.join(',')])
+  const graph = useMemo(() => {
+    if (!sub) return null
+    let nodes = sub.nodes
+    let hidden = 0
+    if (sharedOnly && effectiveSeeds.length > 1) {
+      // Keep papers, seeds, entities linked to >= 2 papers, and the origins of kept entities.
+      const kind = new Map(sub.nodes.map((n) => [n.id, n.kind]))
+      const papersOf = new Map<string, Set<string>>()
+      for (const e of sub.edges) {
+        if (kind.get(e.src) === 'paper' && kind.get(e.dst) !== 'paper') papersOf.set(e.dst, (papersOf.get(e.dst) || new Set()).add(e.src))
+      }
+      const keep = new Set(sub.nodes.filter((n) => n.kind === 'paper' || seedSet.has(n.id) || (papersOf.get(n.id)?.size || 0) >= 2).map((n) => n.id))
+      for (const e of sub.edges) if (e.kind === 'originates_in' && keep.has(e.src)) keep.add(e.dst)
+      nodes = nodes.filter((n) => keep.has(n.id))
+      hidden = sub.nodes.length - nodes.length
+    }
+    const beforeCap = nodes.length
+    if (nodes.length > MAX_NODES) {
+      const keep = new Set([...seedSet, ...nodes.filter((n) => n.kind === 'paper').map((n) => n.id)])
+      nodes = nodes.filter((n) => keep.has(n.id)).concat(nodes.filter((n) => !keep.has(n.id)).slice(0, Math.max(0, MAX_NODES - keep.size)))
+    }
+    const ids = new Set(nodes.map((n) => n.id))
+    return { ...layout(nodes, sub.edges.filter((e) => ids.has(e.src) && ids.has(e.dst)), seedSet), capped: beforeCap - nodes.length, hidden }
+  }, [sub, seedSet, sharedOnly])
+  const subPapers = useMemo(() => (sub ? sub.nodes.filter((n) => n.kind === 'paper').map((n) => n.id) : null), [sub])
+
+  return (
+    <div className="lineage-wrap" onClick={() => setMenu(null)}>
+      <div className="lineage-graph">
+        <Stack gap={6} p="xs" style={{ position: 'absolute', zIndex: 5, top: 0, left: 0, right: 0, background: 'rgba(255,255,255,.92)', borderBottom: '1px solid var(--mrh-border)' }}>
+          <Group gap={8} wrap="wrap">
+            <Text size="xs" fw={600}>{seeds.length ? `Seeds: ${seeds.length}` : `All your papers (${Math.min(extracted.length, 60)})`}</Text>
+            {seeds.length > 0 && <Button size="compact-xs" variant="subtle" onClick={() => setL({ seeds: [] })}>Use all</Button>}
+            <SegmentedControl size="xs" value={direction} onChange={(v) => setL({ direction: v as any })}
+              data={[{ value: 'up', label: 'Ancestors' }, { value: 'down', label: 'Descendants' }, { value: 'both', label: 'Both' }]} />
+            <Group gap={4} w={150}><Text size="xs">Depth</Text><Slider style={{ flex: 1 }} size="xs" min={1} max={4} step={1} value={depth} onChange={(v) => setL({ depth: v })} /></Group>
+            <Tooltip label="Gap matrix"><ActionIcon variant={showMatrix ? 'light' : 'default'} onClick={() => setL({ showMatrix: !showMatrix })} aria-label="Gap matrix">▦</ActionIcon></Tooltip>
+            <Chip size="xs" checked={sharedOnly} onChange={setSharedOnly} disabled={effectiveSeeds.length < 2}>Shared only</Chip>
+            {graph && <Text size="xs" c="dimmed">{graph.nodes.length} nodes{graph.hidden ? ` · ${graph.hidden} used by one paper hidden` : ''}{graph.capped ? ` · ${graph.capped} more (reduce depth)` : ''}</Text>}
+          </Group>
+          <Chip.Group multiple value={kinds} onChange={(v) => setL({ kinds: v.length ? v : DEFAULT_KINDS })}>
+            <Group gap={4}>
+              {ALL_KINDS.map((k) => <Chip key={k} size="xs" value={k} color="gray" variant="outline">{k.replace('_', ' ')}</Chip>)}
+            </Group>
+          </Chip.Group>
+        </Stack>
+        {!graph ? (
+          <Stack align="center" justify="center" h="100%"><Text size="sm" c="dimmed">Add papers, or select papers in the Explorer and open their lineage.</Text></Stack>
+        ) : (
+          <ReactFlow nodes={graph.nodes} edges={graph.edges} fitView minZoom={0.05} maxZoom={2} nodesConnectable={false} proOptions={{ hideAttribution: true }}
+            onNodeClick={(_, n) => { const node = (n.data as any).node as GNode; s.select([node.id]); if (node.kind === 'paper') s.focus(node.id) }}
+            onNodeDoubleClick={(_, n) => setL({ seeds: [...new Set([...effectiveSeeds, n.id])] })}
+            onNodeContextMenu={(e, n) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, node: (n.data as any).node }) }}
+            onPaneClick={() => setMenu(null)}>
+            <Background gap={24} color="#f1f3f5" />
+            <Controls showInteractive={false} position="bottom-left" />
+          </ReactFlow>
+        )}
+        <Group gap={6} style={{ position: 'absolute', right: 8, bottom: 8, zIndex: 5 }}>
+          {Object.entries(KIND_COLOR).filter(([k]) => k !== 'question').map(([k, c]) => <Badge key={k} size="xs" variant="outline" color="gray" leftSection={<span style={{ width: 8, height: 8, borderRadius: 4, background: c, display: 'inline-block' }} />}>{k === 'ref' ? 'cited (not in research)' : k}</Badge>)}
+        </Group>
+      </div>
+      {showMatrix && <div className="matrix-pane"><GapMatrix paperIds={subPapers} /></div>}
+      {menu && (
+        <div className="ctx-menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
+          <Text size="xs" c="dimmed" px={10} py={4} truncate maw={240}>{menu.node.label}</Text>
+          {menu.node.kind === 'paper' && <button onClick={() => { s.focus(menu.node.id); setMenu(null) }}>Open paper</button>}
+          <button onClick={() => { s.showLineage([menu.node.id], 2, 'up'); setMenu(null) }}>Lineage from here (ancestors)</button>
+          <button onClick={() => { s.showLineage([menu.node.id], 2, 'down'); setMenu(null) }}>Who builds on this (descendants)</button>
+          <button onClick={() => { setL({ seeds: [...new Set([...effectiveSeeds, menu.node.id])] }); setMenu(null) }}>Add to seeds</button>
+          <button onClick={() => { askChat(`About ${menu.node.kind} “${menu.node.label}” (${menu.node.id}) in this lineage: what builds on it here, and what has not been tried?`); setMenu(null) }}>Ask chat about this</button>
+          {menu.node.kind === 'ref' && <button onClick={() => { api.post(`/api/r/${s.slug}/papers`, { inputs: [menu.node.id.replace(/^arxiv:/, '')] }); setMenu(null) }}>Add this paper to the research</button>}
+          <button style={{ color: '#e03131' }} onClick={() => { s.removeNode(menu.node.id); setMenu(null) }}>Remove from research</button>
+        </div>
+      )}
+      <PaperDrawer />
+    </div>
+  )
+}

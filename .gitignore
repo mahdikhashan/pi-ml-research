@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+backend/build/
+backend/dist/
+# Rust
+target/
+# Node / Electron
+node_modules/
+ui/out/
+ui/dist/
+# Local
+.DS_Store
+*.log
+.claude/settings.local.json
