@@ -38,6 +38,15 @@ export interface UpdateState {
   auto: boolean
   lastCheck?: number // ms since epoch
   releaseNotesUrl: string
+  /** Counts of release-note items of the prepared update (`latest`), when its notes have any. */
+  summary?: ReleaseSummary
+}
+
+/** Number of top-level items per section of a release-notes.md (scripts/release/notes.mjs). */
+export interface ReleaseSummary {
+  features: number
+  fixes: number
+  other: number
 }
 
 export interface WhatsNew {
@@ -47,6 +56,31 @@ export interface WhatsNew {
 }
 
 // ---------------------------------------------------------------- pure helpers
+
+/**
+ * Count the top-level `- ` items under each `## ` heading of release notes: `## Features`,
+ * `## Fixes` (or "Bug fixes"), and anything else as other changes. Nested bullets, items before
+ * the first heading and fenced code are ignored. Null when there is nothing to count.
+ */
+export function summarizeNotes(md: string | null | undefined): ReleaseSummary | null {
+  if (!md) return null
+  const sum: ReleaseSummary = { features: 0, fixes: 0, other: 0 }
+  let section: keyof ReleaseSummary | null = null
+  let fence = false
+  for (const line of md.split(/\r?\n/)) {
+    if (/^\s{0,3}(```|~~~)/.test(line)) fence = !fence
+    if (fence) continue
+    const h = line.match(/^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/)
+    if (h) {
+      if (h[1].length > 2) continue // ### sub-headings stay in their section
+      const t = h[2].toLowerCase()
+      section = h[1].length === 1 ? null : /feature/.test(t) ? 'features' : /fix/.test(t) ? 'fixes' : 'other'
+      continue
+    }
+    if (section && /^ ?[-*+]\s+\S/.test(line)) sum[section]++
+  }
+  return sum.features + sum.fixes + sum.other > 0 ? sum : null
+}
 
 /** Compare MAJOR.MINOR.PATCH versions (a leading "v" and prerelease tags are tolerated). */
 export function compareVersions(a: string, b: string): number {
@@ -302,7 +336,8 @@ export class Updater {
     const prepared = failed ? null : await this.findPrepared()
     if (prepared) {
       this.ready = prepared
-      this.set({ status: 'ready', latest: prepared.version, releaseNotesUrl: this.releaseUrl(prepared.version) })
+      const summary = summarizeNotes(await this.cachedNotes(prepared.version)) ?? undefined
+      this.set({ status: 'ready', latest: prepared.version, releaseNotesUrl: this.releaseUrl(prepared.version), summary })
     } else if (failed) {
       this.set({ status: 'error', error: `The last update could not be installed: ${failed}. Details: ${join(this.updatesDir, 'install.log')}` })
     }
@@ -348,9 +383,12 @@ export class Updater {
         this.set({ status: 'up-to-date', latest: v, releaseNotesUrl: this.releaseUrl(this.o.current) })
         return this.getState()
       }
+      if (this.ready?.version !== v) this.set({ summary: undefined }) // the summary belongs to the prepared version
       this.set({ latest: v, releaseNotesUrl: this.releaseUrl(v) })
       if (this.ready?.version === v) {
-        this.set({ status: 'ready' })
+        // Notes that could not be fetched when the update was prepared: try once more.
+        const summary = this.state.summary ?? summarizeNotes((await this.cachedNotes(v)) ?? (await this.fetchNotes(v))) ?? undefined
+        this.set({ status: 'ready', summary })
         return this.getState()
       }
       const blocker = this.o.target ? installBlocker(this.o.target) : null
@@ -363,10 +401,10 @@ export class Updater {
         this.set({ status: 'available' })
         prepared = await this.prepare(feed)
       }
-      await this.fetchNotes(v)
+      const notes = (await this.fetchNotes(v)) ?? (await this.cachedNotes(v))
       this.ready = prepared
       await this.cleanup(v).catch((e) => this.log(`cleanup: ${errMsg(e)}`))
-      this.set({ status: 'ready', progress: undefined })
+      this.set({ status: 'ready', progress: undefined, summary: summarizeNotes(notes) ?? undefined })
       this.log(`update ${v} is ready: ${prepared.app}`)
     } catch (e) {
       this.log(`update check failed: ${errMsg(e)}`)
@@ -409,7 +447,23 @@ export class Updater {
     return { version: cur, notes: notes?.trim() ? notes : null, url: this.releaseUrl(cur) }
   }
 
+  /** Release notes of the prepared update (for the update bar), or null when none is prepared. */
+  async pendingNotes(): Promise<WhatsNew | null> {
+    const r = this.ready
+    if (!r) return null
+    const notes = (await this.cachedNotes(r.version)) ?? (await this.fetchNotes(r.version))
+    return { version: r.version, notes: notes?.trim() ? notes : null, url: this.releaseUrl(r.version) }
+  }
+
   // ------------------------------------------------------------ internals
+
+  private async cachedNotes(version: string): Promise<string | null> {
+    try {
+      return await readFile(join(this.updatesDir, version, 'release-notes.md'), 'utf8')
+    } catch {
+      return null
+    }
+  }
 
   private set(p: Partial<UpdateState>): void {
     this.state = { ...this.state, ...p }
@@ -690,4 +744,5 @@ export function registerUpdaterIpc(ipcMain: IpcMain, u: Updater): void {
   ipcMain.handle('updates:restart', () => u.restart())
   ipcMain.handle('updates:set-auto', (_e, on: boolean) => u.setAuto(!!on))
   ipcMain.handle('updates:whats-new', () => u.whatsNew())
+  ipcMain.handle('updates:notes', () => u.pendingNotes())
 }

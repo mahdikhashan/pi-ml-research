@@ -1,39 +1,25 @@
-// Update UI outside the settings: the "ready" toast and the "What's new" modal after an update.
-import { Anchor, Button, CloseButton, Group, Modal, Paper, ScrollArea, Text } from '@mantine/core'
+// Update UI outside the settings: the release-notes modal, shown as "What's new" once after an
+// update and as a preview of the prepared update from the update bar (UpdateBar.tsx).
+import { Anchor, Button, Group, Modal, ScrollArea, Text } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import type { WhatsNew } from '../lib/api'
-import { initUpdates, openExternal, restartToUpdate, updatesBridge, useUpdates } from '../lib/updates'
-
-export function UpdateToast() {
-  const u = useUpdates((s) => s.state)
-  const dismissed = useUpdates((s) => s.dismissed)
-  useEffect(initUpdates, [])
-  if (!u || u.status !== 'ready' || !u.latest || dismissed === u.latest) return null
-  return (
-    <Paper className="update-toast" shadow="md" withBorder radius="md" px="md" py={8}>
-      <Group gap="sm" wrap="nowrap">
-        <Text size="sm">pi-ml-research {u.latest} is ready — restart to finish installing.</Text>
-        <Button size="xs" onClick={restartToUpdate}>Restart</Button>
-        <CloseButton size="sm" aria-label="Close" onClick={() => useUpdates.setState({ dismissed: u.latest! })} />
-      </Group>
-    </Paper>
-  )
-}
+import { openExternal, updatesBridge } from '../lib/updates'
 
 // Links in release notes open in the browser, never inside the app window.
 function ExternalLink({ href, children }: { href?: string; children?: React.ReactNode }) {
   return <a href={href} onClick={(e) => { e.preventDefault(); if (href) openExternal(href) }}>{children}</a>
 }
 
-export function WhatsNewModal() {
-  const [info, setInfo] = useState<WhatsNew | null>(null)
-  useEffect(() => {
-    updatesBridge()?.whatsNew().then(setInfo, () => undefined)
-  }, [])
+/**
+ * Release notes of one version. mode "whats-new": the version now running (after an update);
+ * "preview": the prepared update, opened from the update bar.
+ */
+export function ReleaseNotesModal({ info, onClose, mode = 'whats-new' }: { info: WhatsNew | null; onClose: () => void; mode?: 'whats-new' | 'preview' }) {
+  const title = mode === 'preview' ? `Release notes for pi-ml-research ${info?.version ?? ''}` : `What's new in pi-ml-research ${info?.version ?? ''}`
   return (
-    <Modal opened={!!info} onClose={() => setInfo(null)} title={<Text fw={600}>What's new in pi-ml-research {info?.version}</Text>} size="lg">
+    <Modal opened={!!info} onClose={onClose} title={<Text fw={600}>{title}</Text>} size="lg">
       {info && (
         <>
           <ScrollArea.Autosize mah="60vh">
@@ -45,9 +31,17 @@ export function WhatsNewModal() {
               </Text>
             )}
           </ScrollArea.Autosize>
-          <Group justify="flex-end" mt="md"><Button onClick={() => setInfo(null)}>Close</Button></Group>
+          <Group justify="flex-end" mt="md"><Button onClick={onClose}>Close</Button></Group>
         </>
       )}
     </Modal>
   )
+}
+
+export function WhatsNewModal() {
+  const [info, setInfo] = useState<WhatsNew | null>(null)
+  useEffect(() => {
+    updatesBridge()?.whatsNew().then(setInfo, () => undefined)
+  }, [])
+  return <ReleaseNotesModal info={info} onClose={() => setInfo(null)} />
 }
