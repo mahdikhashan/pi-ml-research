@@ -12,6 +12,10 @@ export function TopBar({ onToggleChat }: { onToggleChat: () => void }) {
   const running = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
   return (
     <div className="topbar">
+      <Group gap={6} wrap="nowrap" className="brand">
+        <img src="./icon.svg" alt="" width={22} height={22} style={{ display: 'block' }} />
+        <Text size="sm" fw={600} c="dark.6" visibleFrom="md">pi-ml-research</Text>
+      </Group>
       <Tooltip label={s.chat.open ? 'Hide chat' : 'Show chat'}>
         <ActionIcon variant={s.chat.open ? 'light' : 'subtle'} onClick={onToggleChat} aria-label="Toggle chat">💬</ActionIcon>
       </Tooltip>

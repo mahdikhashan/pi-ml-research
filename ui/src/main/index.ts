@@ -1,5 +1,5 @@
 // Electron main process: spawns the Python backend sidecar, opens the window, small IPC surface.
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
@@ -67,8 +67,13 @@ async function startBackend(): Promise<string> {
   })
 }
 
+// App icon (build/icon.png). The packaged macOS app uses build/icon.icns via electron-builder;
+// in dev the Dock would show Electron's icon, so set it here.
+const ICON = app.isPackaged ? join(process.resourcesPath, 'icon.png') : resolve(__dirname, '../../build/icon.png')
+
 function createWindow(): void {
   const win = new BrowserWindow({
+    icon: existsSync(ICON) ? ICON : undefined,
     width: 1440,
     height: 900,
     minWidth: 640,
@@ -94,6 +99,7 @@ ipcMain.handle('pick-pdfs', async () => {
 ipcMain.handle('open-external', (_e, url: string) => shell.openExternal(url))
 
 app.whenReady().then(async () => {
+  if (process.platform === 'darwin' && !app.isPackaged && existsSync(ICON)) app.dock?.setIcon(nativeImage.createFromPath(ICON))
   try {
     apiBase = await startBackend()
   } catch (e) {

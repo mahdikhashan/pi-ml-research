@@ -59,6 +59,10 @@ The chat runs on pi, so its model is a setting (`settings.json` in the data fold
 
 `claude-code` (default) uses your Claude Code login (`sonnet`, `opus`, `haiku`). Any pi-ai provider works instead, e.g. `"chat_provider": "anthropic"` with `"chat": "claude-sonnet-4-5"` and `ANTHROPIC_API_KEY` set; the tools and the UI stay the same.
 
+## App icon
+
+`ui/build/icon.svg` is the source. `node ui/scripts/make-icons.mjs` regenerates `ui/build/icon.png` and the macOS `ui/build/icon.icns`; the app also uses the SVG in its top bar and as favicon (`ui/src/renderer/public/`).
+
 ## Build a Mac app
 
 ```bash

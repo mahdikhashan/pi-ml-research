@@ -3,6 +3,7 @@ html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--pmr-bg); }
 .topbar { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 84px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--pmr-border); background: #fff; -webkit-app-region: drag; }
 .topbar > * { flex-shrink: 0; }
+.topbar .brand { margin-right: 6px; }
 .topbar button, .topbar input, .topbar .mantine-Select-root, .topbar .mantine-SegmentedControl-root { -webkit-app-region: no-drag; }
 .shell { height: calc(100% - 48px); }
 .resize-handle { width: 5px; background: transparent; position: relative; cursor: col-resize; }

@@ -7,6 +7,8 @@ files:
   - out/**
   - package.json
 extraResources:
+  - from: build/icon.png
+    to: icon.png
   # PyInstaller one-folder backend produced by scripts/build-mac.sh
   - from: ../backend/dist/pi-ml-research-backend
     to: backend
@@ -14,6 +16,7 @@ extraResources:
   - from: ../agent/dist/agent.mjs
     to: agent/agent.mjs
 mac:
+  icon: build/icon.icns
   target:
     - target: dmg
       arch: [arm64]

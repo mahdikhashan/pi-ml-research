@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 720" width="160" height="160" fill="none">
+  <rect width="720" height="720" rx="150" fill="#21252C" stroke="#282C34" stroke-width="16"/>
+  
+  <g transform="translate(80, 80)">
+    <!-- Official Pi Mark -->
+    <path fill="#DEE0E1" d="M420 280H280V140H0V0H420V280Z"/>
+    <path fill="#DEE0E1" d="M560 560H420V280H560V560Z"/>
+    <path fill="#DEE0E1" d="M140 560H0V140H140V280H280V420H140V560Z"/>
+
+    <!-- Micro "ML" tucked into bottom-center negative space (x: 165..395, y: 445..560) -->
+    <!-- M -->
+    <path fill="#A798D7" d="M168 445H204L232 480L260 445H296V560H264V492L232 530L200 492V560H168V445Z"/>
+    <!-- L -->
+    <path fill="#69ADD0" d="M320 445H352V528H396V560H320V445Z"/>
+  </g>
+</svg>
