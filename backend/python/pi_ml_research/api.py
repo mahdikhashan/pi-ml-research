@@ -136,6 +136,16 @@ def put_prompt(path: str, body: PromptOverride) -> dict:
     return {"ok": True}
 
 
+@app.delete("/api/prompts/{path:path}")
+def delete_prompt(path: str) -> dict:
+    """Delete an override file and turn its switch off (the default applies again)."""
+    prompting.delete_override(path)
+    s = load_settings()
+    s.prompts.pop(path, None)
+    save_settings(s)
+    return {"ok": True}
+
+
 @app.get("/api/prompts-composed/{agent}")
 def composed(agent: str) -> dict:
     return {"agent": agent, "text": prompting.compose(agent)}

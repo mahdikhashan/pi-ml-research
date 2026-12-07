@@ -43,7 +43,7 @@ export function GapMatrix({ paperIds }: { paperIds: string[] | null }) {
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id}>
-                  <th style={{ textAlign: 'right', paddingRight: 6, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.label}>{r.label.slice(0, 26)} <span style={{ color: '#adb5bd' }}>{r.total}</span></th>
+                  <th style={{ textAlign: 'right', paddingRight: 6, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' }} title={r.label}>{r.label.slice(0, 26)} <span style={{ color: 'var(--pmr-muted)' }}>{r.total}</span></th>
                   {cols.map((c) => {
                     const x = cell.get(`${r.id}|${c.id}`)
                     const gap = !x && r.total >= 2 && c.total >= 2
@@ -51,7 +51,7 @@ export function GapMatrix({ paperIds }: { paperIds: string[] | null }) {
                     return (
                       <Tooltip key={c.id} label={x ? `${r.label} × ${c.label}: ${x.count} paper(s)` : `${r.label} × ${c.label}: none`} openDelay={300}>
                         <td className={`${gap ? 'gap' : ''}${hl ? ' hl' : ''}`}
-                          style={{ background: x ? `rgba(76,110,245,${0.15 + 0.75 * (x.count / max)})` : undefined, color: x && x.count / max > 0.5 ? '#fff' : '#495057' }}
+                          style={{ background: x ? `rgba(76,110,245,${0.15 + 0.75 * (x.count / max)})` : undefined, color: x && x.count / max > 0.5 ? '#fff' : 'var(--pmr-text-2)' }}
                           onClick={() => x ? s.select(x.papers) : askChat(`Gap check: “${r.label}” (${r.id}) has never been used with “${c.label}” (${c.id}) among the papers in view. Is this a real, worthwhile gap? Check related work.`)}>
                           {x ? x.count : ''}
                         </td>

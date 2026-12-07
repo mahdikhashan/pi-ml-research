@@ -1,0 +1,101 @@
+// Settings data for the Settings dialog: /api/settings, the chat providers (from the pi sidecar),
+// Claude Code's status, and which providers have a key in the Keychain (main process).
+import { create } from 'zustand'
+import { api } from './api'
+
+export interface McpServer { name: string; command: string; args: string[]; env: Record<string, string>; enabled: boolean }
+export type PipelineRole = 'extractor' | 'auditor' | 'namer' | 'synthesizer' | 'verifier' | 'strategist'
+export interface Settings {
+  models: Record<PipelineRole | 'chat', string>
+  chat_provider: string
+  chat_reasoning: string
+  providers: Record<string, boolean>
+  prompts: Record<string, boolean>
+  min_papers_per_question: number
+  question_distance_threshold: number
+  entity_link_auto: number
+  entity_link_floor: number
+  ingest_concurrency: number
+  mcp_servers: McpServer[] | null
+  neurips_mcp: boolean
+  neurips_mcp_command: string[]
+  extensions: Record<string, unknown>
+}
+
+export interface ProviderModel { id: string; name: string; reasoning: boolean; thinking_levels: string[] }
+export interface ProviderInfo {
+  id: string
+  name: string
+  /** Takes an API key (all but claude-code). */
+  api_key: boolean
+  /** pi can authenticate: a key from the app, an environment variable, or the Claude Code login. */
+  configured: boolean
+  /** "app" for a key from Settings, else pi's label such as ANTHROPIC_API_KEY. */
+  auth_source?: string
+  /** The app pushed a key for this provider. */
+  key_set: boolean
+  models: ProviderModel[]
+}
+export interface ClaudeStatus {
+  installed: boolean
+  path?: string
+  version?: string
+  min_version: string
+  meets_minimum?: boolean
+  error?: string
+  /** null: this CLI cannot report its login (installation and version only). */
+  auth?: { logged_in: boolean; method?: string; email?: string; plan?: string } | null
+}
+
+export const CLAUDE_CODE = 'claude-code'
+export const CLAUDE_MODELS = ['sonnet', 'opus', 'haiku']
+
+interface State {
+  settings: Settings | null
+  providers: ProviderInfo[] | null
+  providersError: string | null
+  claude: ClaudeStatus | null
+  /** Providers with a key in the Keychain (desktop app only). */
+  storedKeys: string[]
+  loadSettings: () => Promise<void>
+  /** Merges into the latest settings on the server (so edits elsewhere, e.g. prompt switches, survive). */
+  saveSettings: (patch: Partial<Settings>) => Promise<void>
+  loadProviders: () => Promise<void>
+  loadClaude: (refresh?: boolean) => Promise<void>
+  loadStoredKeys: () => Promise<void>
+}
+
+export const useSettings = create<State>((set) => ({
+  settings: null,
+  providers: null,
+  providersError: null,
+  claude: null,
+  storedKeys: [],
+  loadSettings: async () => set({ settings: await api.get<Settings>('/api/settings') }),
+  saveSettings: async (patch) => {
+    const latest = await api.get<Settings>('/api/settings')
+    const next: Settings = { ...latest, ...patch, models: { ...latest.models, ...(patch.models ?? {}) } }
+    set({ settings: next })
+    set({ settings: await api.put<Settings>('/api/settings', next) })
+  },
+  loadProviders: async () => {
+    try {
+      const r = await api.get<{ providers: ProviderInfo[] }>('/api/agent/providers')
+      set({ providers: r.providers, providersError: null })
+    } catch (e) {
+      set({ providersError: String((e as Error)?.message ?? e).replace(/^GET \S+: \d+ /, '') })
+    }
+  },
+  loadClaude: async (refresh = false) => set({ claude: await api.get<ClaudeStatus>(`/api/agent/claude-code${refresh ? '?refresh=true' : ''}`) }),
+  loadStoredKeys: async () => {
+    const b = window.pmr?.secrets
+    if (b) set({ storedKeys: await b.list() })
+  }
+}))
+
+export const providerEnabled = (s: Settings | null, id: string) => (s?.providers?.[id] ?? true) !== false
+
+/** Providers the chat may use: switched on and able to authenticate. */
+export function chatProviders(s: Settings | null, providers: ProviderInfo[] | null): ProviderInfo[] {
+  return (providers ?? []).filter((p) => p.configured && providerEnabled(s, p.id))
+}

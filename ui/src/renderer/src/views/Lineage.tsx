@@ -9,6 +9,7 @@ import { PaperDrawer, askChat } from '../components/PaperDrawer'
 import { api, enc } from '../lib/api'
 import { EDGE_COLOR, KIND_COLOR } from '../lib/colors'
 import { ALL_KINDS, DEFAULT_KINDS, useStore } from '../lib/store'
+import { useIsDark } from '../lib/theme'
 import type { GEdge, GNode } from '../lib/types'
 
 const MAX_NODES = 450
@@ -31,14 +32,14 @@ function layout(nodes: GNode[], edges: GEdge[], seeds: Set<string>): { nodes: No
       style: {
         width: w, height: h, padding: '4px 8px', fontSize: n.kind === 'paper' ? 11.5 : 11, lineHeight: 1.25, overflow: 'hidden',
         borderRadius: n.kind === 'paper' || n.kind === 'ref' ? 6 : 16, border: `${seed ? 2.5 : 1.2}px ${n.kind === 'ref' ? 'dashed' : 'solid'} ${c}`,
-        background: n.kind === 'paper' ? '#f4f6ff' : n.kind === 'ref' ? '#fff' : `${c}14`, fontWeight: n.kind === 'paper' ? 600 : 400,
-        color: '#212529', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center'
+        background: n.kind === 'paper' ? 'var(--pmr-tint)' : n.kind === 'ref' ? 'var(--pmr-surface)' : `color-mix(in srgb, ${c} 10%, var(--pmr-surface))`, fontWeight: n.kind === 'paper' ? 600 : 400,
+        color: 'var(--mantine-color-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center'
       }
     }
   })
   const rfEdges: Edge[] = edges.map((e) => ({
     id: `${e.src}|${e.kind}|${e.dst}`, source: e.src, target: e.dst, label: e.kind === 'uses' || e.kind === 'originates_in' ? undefined : e.kind.replace('_', ' '),
-    labelStyle: { fontSize: 9, fill: '#868e96' }, labelBgStyle: { fill: '#fff', fillOpacity: 0.8 },
+    labelStyle: { fontSize: 9, fill: '#868e96' }, labelBgStyle: { fill: 'var(--pmr-surface)', fillOpacity: 0.8 },
     style: { stroke: EDGE_COLOR[e.kind] || '#adb5bd', strokeWidth: e.kind === 'extends' ? 2 : 1.1, strokeDasharray: e.kind === 'compares' ? '4 3' : undefined },
     markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color: EDGE_COLOR[e.kind] || '#adb5bd' }
   }))
@@ -47,6 +48,7 @@ function layout(nodes: GNode[], edges: GEdge[], seeds: Set<string>): { nodes: No
 
 export function Lineage() {
   const s = useStore()
+  const dark = useIsDark()
   const { seeds, depth, direction, kinds, showMatrix } = s.lineage
   const setL = (p: Partial<typeof s.lineage>) => s.set({ lineage: { ...s.lineage, ...p } })
   const [sub, setSub] = useState<{ nodes: GNode[]; edges: GEdge[] } | null>(null)
@@ -90,7 +92,7 @@ export function Lineage() {
   return (
     <div className="lineage-wrap" onClick={() => setMenu(null)}>
       <div className="lineage-graph">
-        <Stack gap={6} p="xs" style={{ position: 'absolute', zIndex: 5, top: 0, left: 0, right: 0, background: 'rgba(255,255,255,.92)', borderBottom: '1px solid var(--pmr-border)' }}>
+        <Stack gap={6} p="xs" style={{ position: 'absolute', zIndex: 5, top: 0, left: 0, right: 0, background: 'var(--pmr-overlay)', borderBottom: '1px solid var(--pmr-border)' }}>
           <Group gap={8} wrap="wrap">
             <Text size="xs" fw={600}>{seeds.length ? `Seeds: ${seeds.length}` : `All your papers (${Math.min(extracted.length, 60)})`}</Text>
             {seeds.length > 0 && <Button size="compact-xs" variant="subtle" onClick={() => setL({ seeds: [] })}>Use all</Button>}
@@ -110,12 +112,12 @@ export function Lineage() {
         {!graph ? (
           <Stack align="center" justify="center" h="100%"><Text size="sm" c="dimmed">Add papers, or select papers in the Explorer and open their lineage.</Text></Stack>
         ) : (
-          <ReactFlow nodes={graph.nodes} edges={graph.edges} fitView minZoom={0.05} maxZoom={2} nodesConnectable={false} proOptions={{ hideAttribution: true }}
+          <ReactFlow colorMode={dark ? 'dark' : 'light'} nodes={graph.nodes} edges={graph.edges} fitView minZoom={0.05} maxZoom={2} nodesConnectable={false} proOptions={{ hideAttribution: true }}
             onNodeClick={(_, n) => { const node = (n.data as any).node as GNode; s.select([node.id]); if (node.kind === 'paper') s.focus(node.id) }}
             onNodeDoubleClick={(_, n) => setL({ seeds: [...new Set([...effectiveSeeds, n.id])] })}
             onNodeContextMenu={(e, n) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, node: (n.data as any).node }) }}
             onPaneClick={() => setMenu(null)}>
-            <Background gap={24} color="#f1f3f5" />
+            <Background gap={24} color={dark ? '#333' : '#e9ecef'} />
             <Controls showInteractive={false} position="bottom-left" />
           </ReactFlow>
         )}
@@ -133,7 +135,7 @@ export function Lineage() {
           <button onClick={() => { setL({ seeds: [...new Set([...effectiveSeeds, menu.node.id])] }); setMenu(null) }}>Add to seeds</button>
           <button onClick={() => { askChat(`About ${menu.node.kind} “${menu.node.label}” (${menu.node.id}) in this lineage: what builds on it here, and what has not been tried?`); setMenu(null) }}>Ask chat about this</button>
           {menu.node.kind === 'ref' && <button onClick={() => { api.post(`/api/r/${s.slug}/papers`, { inputs: [menu.node.id.replace(/^arxiv:/, '')] }); setMenu(null) }}>Add this paper to the research</button>}
-          <button style={{ color: '#e03131' }} onClick={() => { s.removeNode(menu.node.id); setMenu(null) }}>Remove from research</button>
+          <button style={{ color: 'var(--mantine-color-red-text)' }} onClick={() => { s.removeNode(menu.node.id); setMenu(null) }}>Remove from research</button>
         </div>
       )}
       <PaperDrawer />
