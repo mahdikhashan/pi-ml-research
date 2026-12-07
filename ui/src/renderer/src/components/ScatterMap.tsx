@@ -6,6 +6,7 @@ import DeckGL from '@deck.gl/react'
 import { ActionIcon, Group, Tooltip } from '@mantine/core'
 import { useElementSize } from '@mantine/hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useIsDark } from '../lib/theme'
 
 export interface Point {
   id: string
@@ -31,6 +32,7 @@ interface Props {
 
 export function ScatterMap({ points, selection, focused, labels, renderHover, onClick, onBoxSelect, onBounds, fitKey }: Props) {
   const { ref, width, height } = useElementSize()
+  const dark = useIsDark()
   const deckRef = useRef<any>(null)
   const [view, setView] = useState<OrthographicViewState>({ target: [0, 0, 0], zoom: 0 })
   const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null)
@@ -80,18 +82,19 @@ export function ScatterMap({ points, selection, focused, labels, renderHover, on
       getRadius: (d) => (selection.has(d.id) || d.id === focused ? d.radius * 1.6 : d.radius),
       radiusUnits: 'pixels',
       stroked: true,
-      getLineColor: (d) => (d.id === focused ? [232, 89, 12, 255] : selection.has(d.id) ? [76, 110, 245, 255] : d.strong ? [33, 37, 41, 200] : [0, 0, 0, 0]),
+      getLineColor: (d) => (d.id === focused ? [232, 89, 12, 255] : selection.has(d.id) ? [76, 110, 245, 255] : d.strong ? (dark ? [222, 226, 230, 200] : [33, 37, 41, 200]) : [0, 0, 0, 0]),
       getLineWidth: (d) => (d.id === focused || selection.has(d.id) ? 2.5 : d.strong ? 1.2 : 0),
       lineWidthUnits: 'pixels',
       pickable: true,
       autoHighlight: true,
-      highlightColor: [255, 255, 255, 120],
-      updateTriggers: { getRadius: [selection, focused], getLineColor: [selection, focused], getLineWidth: [selection, focused] }
+      highlightColor: dark ? [255, 255, 255, 70] : [255, 255, 255, 120],
+      updateTriggers: { getRadius: [selection, focused], getLineColor: [selection, focused, dark], getLineWidth: [selection, focused] }
     }),
     labels && labels.length <= 40
       ? new TextLayer({
           id: 'labels', data: labels, getPosition: (d: any) => [d.x, d.y], getText: (d: any) => d.text, getSize: 12,
-          getColor: [73, 80, 87, 200], fontWeight: 600, background: true, getBackgroundColor: [248, 249, 250, 170],
+          getColor: dark ? [206, 212, 218, 220] : [73, 80, 87, 200], fontWeight: 600, background: true,
+          getBackgroundColor: dark ? [26, 26, 26, 170] : [248, 249, 250, 170], updateTriggers: { getColor: [dark], getBackgroundColor: [dark] },
           backgroundPadding: [3, 1], characterSet: 'auto', fontFamily: '-apple-system, Helvetica, Arial'
         })
       : null

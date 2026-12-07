@@ -1,15 +1,35 @@
 // Electron main process: spawns the Python backend sidecar, opens the window, small IPC surface,
 // and runs the self-updater (updater.ts).
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, net, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, net, safeStorage, shell } from 'electron'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
+import { createSecrets, registerSecretsIpc } from './secrets'
 import { createUpdater, registerUpdaterIpc, type UpdateState } from './updater'
 
 let backend: ChildProcess | null = null
 let apiBase = ''
 let backendError = ''
+
+// Provider API keys (Keychain-encrypted, see secrets.ts).
+const secrets = createSecrets(app.getPath('userData'), safeStorage, (m) => process.stderr.write(`[main] ${m}\n`))
+
+// Appearance (Settings → Appearance): the renderer's choice, mirrored here so the native title bar and
+// the window background match from the first frame.
+type ThemeSource = 'system' | 'light' | 'dark'
+const THEME_FILE = join(app.getPath('userData'), 'theme.json')
+function readTheme(): ThemeSource {
+  try {
+    const t = JSON.parse(readFileSync(THEME_FILE, 'utf8')).theme
+    if (t === 'light' || t === 'dark' || t === 'system') return t
+  } catch {
+    /* first run */
+  }
+  return 'system'
+}
+const windowBackground = () => (nativeTheme.shouldUseDarkColors ? '#1a1a1a' : '#f8f9fa')
+nativeTheme.themeSource = readTheme()
 
 function freePort(): Promise<number> {
   return new Promise((res, rej) => {
@@ -49,7 +69,7 @@ async function startBackend(): Promise<string> {
     const agentEnv: Record<string, string> = app.isPackaged
       ? { PMR_NODE: process.execPath, PMR_NODE_IS_ELECTRON: '1', PMR_AGENT: join(process.resourcesPath, 'agent', 'agent.mjs') }
       : {}
-    backend = spawn(cmd, args, { cwd, env: { ...process.env, ...agentEnv, PATH, PYTHONUNBUFFERED: '1' } })
+    backend = spawn(cmd, args, { cwd, env: { ...process.env, ...agentEnv, PATH, PYTHONUNBUFFERED: '1', PMR_SECRETS_TOKEN: secrets.token } })
     const timer = setTimeout(() => rej(new Error('backend did not start within 90 s')), 90_000)
     backend.stdout?.on('data', (b: Buffer) => {
       const s = b.toString()
@@ -82,7 +102,7 @@ function createWindow(): void {
     minHeight: 480,
     title: 'pi-ml-research',
     titleBarStyle: 'hiddenInset',
-    backgroundColor: '#f8f9fa',
+    backgroundColor: windowBackground(),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, contextIsolation: true }
   })
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -99,6 +119,24 @@ ipcMain.handle('pick-pdfs', async () => {
   return r.canceled ? [] : r.filePaths
 })
 ipcMain.handle('open-external', (_e, url: string) => shell.openExternal(url))
+ipcMain.handle('theme:set', (_e, theme: ThemeSource) => {
+  if (theme !== 'light' && theme !== 'dark' && theme !== 'system') return
+  nativeTheme.themeSource = theme
+  try {
+    writeFileSync(THEME_FILE, JSON.stringify({ theme }))
+  } catch {
+    /* not fatal */
+  }
+  for (const w of BrowserWindow.getAllWindows()) w.setBackgroundColor(windowBackground())
+})
+// Opens the backend's data folder (asked from the backend, not taken from the renderer).
+ipcMain.handle('open-data-folder', async () => {
+  if (!apiBase) return 'The backend is not running.'
+  const r = await fetch(`${apiBase}/api/health`)
+  const dir = (await r.json()).data_dir
+  return typeof dir === 'string' ? shell.openPath(dir) : 'No data folder.'
+})
+registerSecretsIpc(ipcMain, secrets)
 
 const updater = createUpdater(app, {
   fetch: (url, init) => net.fetch(url, init),
@@ -113,6 +151,7 @@ app.whenReady().then(async () => {
   if (process.platform === 'darwin' && !app.isPackaged && existsSync(ICON)) app.dock?.setIcon(nativeImage.createFromPath(ICON))
   try {
     apiBase = await startBackend()
+    void secrets.push(apiBase, 40)
   } catch (e) {
     backendError = String(e)
   }

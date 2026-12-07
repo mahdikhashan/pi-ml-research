@@ -1,0 +1,223 @@
+// Settings → Providers: the model providers the chat agent (pi) can use. Claude Code runs the CLI with
+// your own login; the others are pi-ai providers that take an API key. Keys are kept encrypted by the
+// app's main process (macOS Keychain) and never come back to this page.
+import { ActionIcon, Alert, Anchor, Button, Code, Collapse, Group, Modal, PasswordInput, Select, Stack, Switch, Text } from '@mantine/core'
+import { useEffect, useMemo, useState } from 'react'
+import { openExternal } from '../../lib/updates'
+import { CLAUDE_CODE, providerEnabled, useSettings, type ProviderInfo } from '../../lib/settings'
+import { PageTitle, errorText } from './common'
+
+export function ProvidersPanel() {
+  const st = useSettings()
+  const [status, setStatus] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const bridge = window.pmr?.secrets
+
+  const refresh = async (deep: boolean) => {
+    setBusy(true)
+    setStatus('Checking providers…')
+    await Promise.allSettled([st.loadClaude(deep), st.loadProviders(), st.loadStoredKeys()])
+    setBusy(false)
+    setStatus('Provider check finished.')
+  }
+  useEffect(() => {
+    void refresh(false)
+  }, [])
+
+  const toggle = (id: string, on: boolean) => st.saveSettings({ providers: { ...(st.settings?.providers ?? {}), [id]: on } })
+
+  // Cards: providers with a key from the app or configured some other way (environment), plus stored
+  // keys the agent did not report (e.g. the agent is not running).
+  const shown = useMemo(() => {
+    const ps = (st.providers ?? []).filter((p) => p.api_key && (p.key_set || p.configured || st.storedKeys.includes(p.id)))
+    const known = new Set((st.providers ?? []).map((p) => p.id))
+    const orphans: ProviderInfo[] = st.storedKeys.filter((id) => !known.has(id))
+      .map((id) => ({ id, name: id, api_key: true, configured: false, key_set: true, models: [] }))
+    return [...ps, ...orphans].sort((a, b) => a.name.localeCompare(b.name))
+  }, [st.providers, st.storedKeys])
+  const addable = (st.providers ?? []).filter((p) => p.api_key && !shown.some((s) => s.id === p.id))
+
+  return (
+    <Stack gap="md">
+      <PageTitle intro="Choose the model providers the chat agent (pi) can use. The research pipelines (extraction, analysis) always run on Claude Code.">Providers</PageTitle>
+      <Group gap="xs">
+        <Button size="xs" variant="default" leftSection="+" onClick={() => setAdding(true)} disabled={!bridge || !st.providers}>Add a provider</Button>
+        <Button size="xs" variant="default" leftSection="↻" loading={busy} onClick={() => refresh(true)}>Refresh</Button>
+        <Text size="sm" c="dimmed">{status}</Text>
+      </Group>
+      {!bridge && <Text size="xs" c="dimmed">API keys can be added in the desktop app only: it keeps them encrypted in the macOS Keychain.</Text>}
+      <ClaudeCodeCard enabled={providerEnabled(st.settings, CLAUDE_CODE)} onToggle={(on) => toggle(CLAUDE_CODE, on)} />
+      {st.providersError && (
+        <Alert color="orange" variant="light" title="The chat agent did not answer">
+          <Text size="sm">{st.providersError}</Text>
+          <Text size="xs" c="dimmed" mt={4}>The list of providers comes from the pi agent (Node.js, built in agent/). Claude Code still works for the pipelines.</Text>
+        </Alert>
+      )}
+      {shown.map((p) => <KeyProviderCard key={p.id} p={p} enabled={providerEnabled(st.settings, p.id)} onToggle={(on) => toggle(p.id, on)} onChanged={() => refresh(false)} />)}
+      {st.providers && shown.length === 0 && <Text size="sm" c="dimmed">No API-key providers yet. {st.providers.filter((p) => p.api_key).length} are available from pi.</Text>}
+      <AddProviderModal opened={adding} onClose={() => setAdding(false)} providers={addable} onSaved={() => refresh(false)} />
+    </Stack>
+  )
+}
+
+function Card({ icon, iconColor, title, subtitle, subtitleColor, actions, children }: {
+  icon: React.ReactNode; iconColor?: string; title: string; subtitle: React.ReactNode; subtitleColor?: string; actions?: React.ReactNode; children?: React.ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="provider-card">
+      <Group gap="md" wrap="nowrap" px="md" py="sm">
+        <div className="provider-icon" style={{ color: iconColor }}>{icon}</div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <Text fw={500}>{title}</Text>
+          <Text size="sm" c={subtitleColor ?? 'dimmed'} truncate>{subtitle}</Text>
+        </div>
+        {actions}
+        {children && (
+          <ActionIcon variant="subtle" color="gray" onClick={() => setOpen(!open)} aria-label={open ? 'Collapse' : 'Expand'}>
+            <span style={{ display: 'inline-block', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 120ms' }}>⌄</span>
+          </ActionIcon>
+        )}
+      </Group>
+      {children && <Collapse in={open}><div style={{ padding: '0 16px 14px 66px' }}>{children}</div></Collapse>}
+    </div>
+  )
+}
+
+function ClaudeCodeCard({ enabled, onToggle }: { enabled: boolean; onToggle: (on: boolean) => void }) {
+  const st = useSettings()
+  const c = st.claude
+  const [checking, setChecking] = useState(false)
+  const again = async () => {
+    setChecking(true)
+    try {
+      await st.loadClaude(true)
+    } finally {
+      setChecking(false)
+    }
+  }
+  let subtitle: string, color: string | undefined
+  if (!c) [subtitle, color] = ['Checking…', undefined]
+  else if (!c.installed) [subtitle, color] = ['Not installed', 'orange']
+  else if (c.meets_minimum === false) [subtitle, color] = [`Version ${c.version} is too old (needs ${c.min_version}+)`, 'orange']
+  else if (c.auth === null || c.auth === undefined) [subtitle, color] = [`Version ${c.version ?? '?'} · checks installation and version only`, undefined]
+  else if (!c.auth.logged_in) [subtitle, color] = ['Not signed in', 'orange']
+  else [subtitle, color] = [[c.auth.email, c.auth.plan ? c.auth.plan[0].toUpperCase() + c.auth.plan.slice(1) : c.auth.method].filter(Boolean).join(' · ') || 'Signed in', undefined]
+  const needsLogin = !!c?.installed && c.auth?.logged_in === false
+  return (
+    <Card icon="✳" iconColor="#d97757" title="Claude Code" subtitle={subtitle} subtitleColor={color}
+      actions={
+        <>
+          {needsLogin && <Button size="xs" variant="default" onClick={again} loading={checking}>Check sign-in</Button>}
+          <Switch checked={enabled} onChange={(e) => onToggle(e.currentTarget.checked)} aria-label="Offer Claude Code for the chat" />
+        </>
+      }>
+      <Stack gap={8}>
+        <Group gap="xs">
+          <Text size="xs" c="dimmed">
+            {c?.installed ? `Version ${c.version ?? 'unknown'}${c.meets_minimum ? ' · meets minimum' : c.meets_minimum === false ? ` · needs ${c.min_version}+` : ''}` : c?.error ?? 'Not found.'}
+          </Text>
+          <Button size="compact-xs" variant="default" onClick={again} loading={checking}>Check again</Button>
+        </Group>
+        {c?.path && <Text size="xs" c="dimmed">Path: <Code fz={11}>{c.path}</Code></Text>}
+        {needsLogin && <Text size="xs">Sign in from a terminal: <Code fz={11}>claude auth login</Code>, then check again.</Text>}
+        <Text size="xs" c="dimmed">
+          Install and sign in to Claude Code in your terminal. pi-ml-research starts it when needed, with your own login and billing.
+          The pipelines (extraction, analysis) always use it; this switch decides whether the chat can use it too.
+          {c?.auth === null ? ' This version cannot report its sign-in, so only installation and version are checked.' : ''}
+          {' '}Requires v{c?.min_version ?? '2.0.0'}+. <Anchor size="xs" onClick={() => openExternal('https://claude.com/claude-code')}>Setup ↗</Anchor>
+        </Text>
+      </Stack>
+    </Card>
+  )
+}
+
+function KeyProviderCard({ p, enabled, onToggle, onChanged }: { p: ProviderInfo; enabled: boolean; onToggle: (on: boolean) => void; onChanged: () => void }) {
+  const bridge = window.pmr?.secrets
+  const [key, setKey] = useState('')
+  const [err, setErr] = useState('')
+  const [confirm, setConfirm] = useState(false)
+  const stored = useSettings((s) => s.storedKeys.includes(p.id))
+  const n = p.models.length
+  let subtitle: string, color: string | undefined
+  if (stored || p.key_set) [subtitle, color] = [`${n ? `${n} models · ` : ''}Key set`, undefined]
+  else if (p.configured) [subtitle, color] = [`${n} models · from ${p.auth_source ?? 'the environment'}`, undefined]
+  else [subtitle, color] = ['Not configured', 'orange']
+  const replace = async () => {
+    setErr('')
+    try {
+      await bridge!.set(p.id, key)
+      setKey('')
+      onChanged()
+    } catch (e) {
+      setErr(errorText(e))
+    }
+  }
+  const remove = async () => {
+    setErr('')
+    try {
+      await bridge!.delete(p.id)
+      setConfirm(false)
+      onChanged()
+    } catch (e) {
+      setErr(errorText(e))
+    }
+  }
+  return (
+    <Card icon={p.name.slice(0, 1).toUpperCase()} title={p.name} subtitle={subtitle} subtitleColor={color}
+      actions={<Switch checked={enabled} onChange={(e) => onToggle(e.currentTarget.checked)} aria-label={`Offer ${p.name} for the chat`} />}>
+      <Stack gap={8}>
+        <Text size="xs" c="dimmed">pi provider id <Code fz={11}>{p.id}</Code>{n ? ` · ${n} models` : ''}{p.configured && !stored ? ` · configured from ${p.auth_source ?? 'the environment'}` : ''}</Text>
+        {bridge ? (
+          <>
+            <Group gap="xs" align="flex-end">
+              <PasswordInput size="xs" w={300} label={stored ? 'Replace the key' : 'API key'} placeholder="Paste a key" value={key} onChange={(e) => setKey(e.currentTarget.value)} autoComplete="off" />
+              <Button size="xs" onClick={replace} disabled={!key.trim()}>Save</Button>
+              {stored && (confirm
+                ? <><Button size="xs" color="red" onClick={remove}>Remove the key</Button><Button size="xs" variant="subtle" onClick={() => setConfirm(false)}>Cancel</Button></>
+                : <Button size="xs" variant="default" onClick={() => setConfirm(true)}>Remove key</Button>)}
+            </Group>
+            {err && <Text size="xs" c="red">{err}</Text>}
+          </>
+        ) : <Text size="xs" c="dimmed">Keys can be changed in the desktop app only.</Text>}
+      </Stack>
+    </Card>
+  )
+}
+
+function AddProviderModal({ opened, onClose, providers, onSaved }: { opened: boolean; onClose: () => void; providers: ProviderInfo[]; onSaved: () => void }) {
+  const [id, setId] = useState<string | null>(null)
+  const [key, setKey] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const close = () => {
+    setId(null); setKey(''); setErr('')
+    onClose()
+  }
+  const save = async () => {
+    if (!id || !window.pmr?.secrets) return
+    setBusy(true); setErr('')
+    try {
+      await window.pmr.secrets.set(id, key)
+      onSaved()
+      close()
+    } catch (e) {
+      setErr(errorText(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Modal opened={opened} onClose={close} title="Add a provider" size="md">
+      <Stack>
+        <Select label="Provider" placeholder={`${providers.length} providers from pi`} searchable value={id} onChange={setId} data-autofocus
+          data={providers.map((p) => ({ value: p.id, label: `${p.name} (${p.models.length} models)` }))} comboboxProps={{ withinPortal: true }} />
+        <PasswordInput label="API key" placeholder="Paste the key" value={key} onChange={(e) => setKey(e.currentTarget.value)} autoComplete="off"
+          description="Stored encrypted with the macOS Keychain. It is never written to settings.json and never shown again." />
+        {err && <Text size="sm" c="red">{err}</Text>}
+        <Group justify="flex-end"><Button onClick={save} loading={busy} disabled={!id || !key.trim()}>Save</Button></Group>
+      </Stack>
+    </Modal>
+  )
+}

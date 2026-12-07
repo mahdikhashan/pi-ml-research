@@ -17,7 +17,7 @@ export function TopBar({ onToggleChat }: { onToggleChat: () => void }) {
     <div className="topbar">
       <Group gap={6} wrap="nowrap" className="brand">
         <img src="./icon.svg" alt="" width={22} height={22} style={{ display: 'block' }} />
-        <Text size="sm" fw={600} c="dark.6" visibleFrom="md">pi-ml-research</Text>
+        <Text size="sm" fw={600} visibleFrom="md">pi-ml-research</Text>
       </Group>
       <Tooltip label={s.chat.open ? 'Hide chat' : 'Show chat'}>
         <ActionIcon variant={s.chat.open ? 'light' : 'subtle'} onClick={onToggleChat} aria-label="Toggle chat">💬</ActionIcon>
@@ -58,7 +58,7 @@ export function TopBar({ onToggleChat }: { onToggleChat: () => void }) {
       <Tooltip label={s.connected ? 'Live' : 'Reconnecting'}><Badge size="xs" variant="dot" color={s.connected ? 'teal' : 'gray'}>{s.connected ? 'live' : 'offline'}</Badge></Tooltip>
       <NewResearchDialog opened={dlg === 'new'} onClose={() => setDlg(null)} />
       <AddPapersDialog opened={dlg === 'add'} onClose={() => setDlg(null)} />
-      <SettingsDialog opened={dlg === 'settings'} onClose={() => setDlg(null)} />
+      <SettingsDialog opened={dlg === 'settings'} onClose={() => setDlg(null)} initial={updateReady ? 'general' : 'providers'} />
     </div>
   )
 }
