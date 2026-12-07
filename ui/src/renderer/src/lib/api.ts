@@ -24,6 +24,19 @@ export interface Bridge {
   openExternal: (url: string) => Promise<void>
   pathForFile: (f: File) => string
   updates?: UpdatesBridge
+  /** Native title bar and window background follow the app's appearance. */
+  setTheme?: (theme: 'system' | 'light' | 'dark') => Promise<void>
+  /** Opens the backend's data folder in Finder; resolves to an error message or ''. */
+  openDataFolder?: () => Promise<string>
+  /** Provider API keys, kept encrypted by the main process. Keys are write-only from here. */
+  secrets?: SecretsBridge
+}
+
+export interface SecretsBridge {
+  /** Provider ids that have a stored key. */
+  list: () => Promise<string[]>
+  set: (provider: string, key: string) => Promise<string[]>
+  delete: (provider: string) => Promise<string[]>
 }
 declare global {
   interface Window {
