@@ -34,7 +34,7 @@ export function QuestionDetail({ qid, onBack }: { qid: string; onBack: () => voi
           {!d.answer ? <Text size="sm" c="dimmed">No checked answer yet.</Text> : (() => {
             const a = d.answer.answer
             return (<>
-              <Card withBorder padding="sm" bg="#f8f9ff"><Text size="xs" fw={600} c="dimmed" tt="uppercase">Bottom line</Text><Text size="sm">{a.bottom_line}</Text></Card>
+              <Card withBorder padding="sm" bg="var(--pmr-tint)"><Text size="xs" fw={600} c="dimmed" tt="uppercase">Bottom line</Text><Text size="sm">{a.bottom_line}</Text></Card>
               {a.gaps?.length > 0 && (<>
                 <Divider label="Gaps — what none of these papers tests" labelPosition="left" color="indigo" />
                 {a.gaps.map((g: string, i: number) => (

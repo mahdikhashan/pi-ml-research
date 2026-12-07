@@ -17,7 +17,7 @@ export function Explorer() {
   return (
     <>
       <Tabs value={tab} onChange={(v) => set({ tab: v as any })} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-        <Tabs.List px="sm" style={{ background: '#fff' }}>
+        <Tabs.List px="sm" style={{ background: 'var(--pmr-surface)' }}>
           <Tabs.Tab value="papers">Papers <Badge size="xs" variant="light" ml={4}>{nP}</Badge></Tabs.Tab>
           <Tabs.Tab value="questions">Questions <Badge size="xs" variant="light" ml={4}>{nQ}</Badge></Tabs.Tab>
           <Tabs.Tab value="categories">Categories</Tabs.Tab>

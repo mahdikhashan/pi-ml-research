@@ -36,6 +36,15 @@ The loop is [pi](https://github.com/earendil-works/pi)'s `Agent` (`pi-agent-core
 3. pi runs the tools. On the next turn the stream function answers the held requests with pi's tool results, and the same CLI process continues.
 4. The CLI's `result` ends the turn (`stop`). The process stays alive for the next message; if it is gone (restart, model change, Stop), the next prompt resumes the Claude session with `--resume`, or — with no session — starts fresh with the earlier transcript.
 
+## Settings
+
+The ⚙︎ dialog (`ui/src/renderer/src/components/Settings.tsx`, pages in `components/settings/`) has: **Providers**, **Agent** (models per role, model catalog, pipeline thresholds, system prompts), **General** (version, updates, data folder), **MCP servers**, **Tools** (read-only list for now) and **Appearance**. Plain settings live in `<data>/settings.json` (`pi_ml_research/settings.py`): `models`, `chat_provider`, `chat_reasoning` (pi thinking level), `providers` (provider id → offered for the chat; missing = on), `prompts`, pipeline thresholds, and `mcp_servers` (`[{name, command, args, env, enabled}]`; filled from the older `neurips_mcp`/`neurips_mcp_command` when absent).
+
+- **Providers.** The list comes from the pi sidecar (`GET /api/agent/providers` → sidecar `providers` request: pi-ai's providers that take an API key, plus `claude-code`, with models, thinking levels and whether each is configured). Claude Code's card uses `GET /api/agent/claude-code` (`claude --version` and `claude auth status`, no model call). `POST /api/agent/refresh-models` runs pi-ai's `models.refresh()`.
+- **API keys** never touch `settings.json`. The main process (`ui/src/main/secrets.ts`) encrypts them with Electron `safeStorage` (Keychain) into `userData/secrets.json`; the renderer can only `secrets:list` (provider ids), `secrets:set` and `secrets:delete`. Main pushes the decrypted set to `PUT /api/secrets` at startup and on every change, with a per-launch token it also passes to the backend as `PMR_SECRETS_TOKEN`. The backend keeps them in memory (`api_keys.py`) and sends them with each sidecar command (`api_keys`); the sidecar puts them in pi's in-memory credential store and `Agent.getApiKey`. In a plain browser keys cannot be set.
+- **MCP servers.** `chat.py` sends the enabled entries with each prompt. Status is what the sidecar last reported (a chat's `init` event, or `POST /api/agent/mcp-check`; read with `GET /api/agent/mcp-status`).
+- **Appearance.** Black / White / System = Mantine color scheme `dark` / `light` / `auto`, stored in `localStorage` (`pmr.color-scheme`). CSS colours are variables in `styles.css` switched by `[data-mantine-color-scheme]`; deck.gl and React Flow read `useIsDark()` (`lib/theme.ts`). The main process mirrors the choice (`theme:set` → `nativeTheme.themeSource`, `userData/theme.json`) for the title bar and window background.
+
 ## The live index (Rust)
 
 `backend/rust/pi-ml-research-index` holds, per research:

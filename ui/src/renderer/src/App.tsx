@@ -9,6 +9,7 @@ import { UpdateBar } from './components/UpdateBar'
 import { WhatsNewModal } from './components/Updates'
 import { connectWs, initApi } from './lib/api'
 import { useStore } from './lib/store'
+import { ThemeSync, colorSchemeManager } from './lib/theme'
 import { Explorer } from './views/Explorer'
 import { Lineage } from './views/Lineage'
 import { Welcome } from './views/Welcome'
@@ -25,7 +26,8 @@ export function App() {
     })
   }, [])
   return (
-    <MantineProvider theme={theme}>
+    <MantineProvider theme={theme} defaultColorScheme="auto" colorSchemeManager={colorSchemeManager}>
+      <ThemeSync />
       <Notifications position="bottom-right" />
       {/* First row of the window (above the TopBar), outside the boot gate: an update can still be
           installed when the backend fails to start. #root is a flex column (styles.css). */}

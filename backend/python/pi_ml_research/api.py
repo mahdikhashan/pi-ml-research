@@ -7,11 +7,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from . import library, prompting
+from . import api_keys, library, prompting
 from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
 from .jobs import jobs
 from .live import bus
@@ -66,6 +66,55 @@ def put_settings(s: Settings) -> dict:
     return s.model_dump()
 
 
+@app.put("/api/secrets")
+def put_secrets(keys: dict[str, str], x_pmr_secrets_token: str | None = Header(default=None)) -> dict:
+    """Provider API keys from the app's main process (kept in the Keychain there). Memory only:
+    replaces the whole set, never written to disk and never returned."""
+    if not api_keys.token_ok(x_pmr_secrets_token):
+        raise HTTPException(403, "forbidden")
+    api_keys.replace_all(keys)
+    return {"providers": api_keys.providers()}
+
+
+@app.get("/api/agent/claude-code")
+def claude_code_status(refresh: bool = False) -> dict:
+    from .llm.claude_code import claude_status
+
+    return claude_status(refresh)
+
+
+def _sidecar_call(fn):
+    try:
+        return fn()
+    except Exception as e:  # noqa: BLE001 — Node missing, agent not built, timeout
+        raise HTTPException(503, f"chat agent unavailable: {e}")
+
+
+@app.get("/api/agent/providers")
+def agent_providers() -> dict:
+    """Chat providers from pi-ai (and claude-code): models, configured, key_set (a key from the app)."""
+    providers = _sidecar_call(runner.providers)
+    keys = set(api_keys.providers())
+    for p in providers:
+        p["key_set"] = p["id"] in keys
+    return {"providers": providers}
+
+
+@app.post("/api/agent/refresh-models")
+def agent_refresh_models() -> dict:
+    return _sidecar_call(runner.refresh_models)
+
+
+@app.get("/api/agent/mcp-status")
+def agent_mcp_status() -> dict:
+    return {"status": runner.mcp_status, "checked_at": runner.mcp_checked_at}
+
+
+@app.post("/api/agent/mcp-check")
+def agent_mcp_check() -> dict:
+    return _sidecar_call(runner.check_mcp)
+
+
 @app.get("/api/prompts")
 def prompts() -> list[dict]:
     return [{"path": s.path, "agent": s.agent, "source": s.source, "override": s.override, "enabled": s.enabled}
@@ -83,6 +132,16 @@ def put_prompt(path: str, body: PromptOverride) -> dict:
         prompting.write_override(path, body.text)
     s = load_settings()
     s.prompts[path] = body.enabled
+    save_settings(s)
+    return {"ok": True}
+
+
+@app.delete("/api/prompts/{path:path}")
+def delete_prompt(path: str) -> dict:
+    """Delete an override file and turn its switch off (the default applies again)."""
+    prompting.delete_override(path)
+    s = load_settings()
+    s.prompts.pop(path, None)
     save_settings(s)
     return {"ok": True}
 

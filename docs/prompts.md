@@ -12,6 +12,6 @@ shared/NN-name.md               voice, accuracy contract, ids and citations, for
 
 Agents: `extractor`, `auditor`, `namer`, `synthesizer`, `verifier`, `strategist`, `chat`.
 
-**Overrides**: Settings → Prompts (⚙︎) edits a copy under `<data>/prompts/<same path>`. An override applies only while its switch is on (`settings.json → prompts[path]`), so you can keep an edit and flip back to compare. Composition is read fresh for every call.
+**Overrides**: Settings (⚙︎) → Agent → System prompts edits a copy under `<data>/prompts/<same path>`. An override applies only while its switch is on (`settings.json → prompts[path]`), so you can keep an edit and flip back to compare. Composition is read fresh for every call.
 
 **Writing fragments**: put doctrine for one agent in its directory; use `shared/` only for rules every agent must follow. Keep tool names and field names identical to the schemas (`pi_ml_research/schema.py`) and MCP tools (`pi_ml_research/mcp_server.py`). Structure follows learnharness's approach (base purpose, then doctrine, then shared appendix); the text is this project's own.

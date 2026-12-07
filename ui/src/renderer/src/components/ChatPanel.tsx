@@ -91,7 +91,7 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
             {images.map((im) => (
               <div key={im.path} style={{ position: 'relative' }}>
                 <img className="thumb" src={im.url} />
-                <CloseButton size="xs" style={{ position: 'absolute', top: -6, right: -6, background: '#fff' }} onClick={() => setImages((xs) => xs.filter((x) => x !== im))} />
+                <CloseButton size="xs" style={{ position: 'absolute', top: -6, right: -6, background: 'var(--pmr-surface)' }} onClick={() => setImages((xs) => xs.filter((x) => x !== im))} />
               </div>
             ))}
           </Group>

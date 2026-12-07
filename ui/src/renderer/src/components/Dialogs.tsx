@@ -1,5 +1,5 @@
-import { Badge, Button, Group, Modal, Radio, ScrollArea, Stack, Switch, Tabs, Text, TextInput, Textarea } from '@mantine/core'
-import { useEffect, useState } from 'react'
+import { Badge, Button, Group, Modal, Radio, Stack, Text, TextInput, Textarea } from '@mantine/core'
+import { useState } from 'react'
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
 
@@ -76,7 +76,7 @@ export function AddPapersDialog({ opened, onClose }: { opened: boolean; onClose:
   return (
     <Modal opened={opened} onClose={onClose} title="Add papers" size="lg">
       <Stack onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)} onDrop={onDrop}
-        style={{ outline: drag ? '2px dashed #4c6ef5' : undefined, borderRadius: 6 }}>
+        style={{ outline: drag ? '2px dashed var(--pmr-accent)' : undefined, borderRadius: 6 }}>
         <Textarea label="arXiv ids, URLs or titles — one per line" autosize minRows={5} value={text} data-autofocus
           placeholder={'1706.03762\n1810.04805\nhttps://arxiv.org/abs/2010.11929'} onChange={(e) => setText(e.currentTarget.value)} />
         <Group>
@@ -88,58 +88,5 @@ export function AddPapersDialog({ opened, onClose }: { opened: boolean; onClose:
         <Group justify="flex-end"><Button onClick={submit}>Add</Button></Group>
       </Stack>
     </Modal>
-  )
-}
-
-interface Seg { path: string; agent: string; source: string; override: string | null; enabled: boolean }
-
-// The prompt fragments editor (Settings → Prompts).
-export function PromptsPanel() {
-  const [segs, setSegs] = useState<Seg[]>([])
-  const [sel, setSel] = useState<string | null>(null)
-  const [draft, setDraft] = useState('')
-  useEffect(() => {
-    api.get<Seg[]>('/api/prompts').then(setSegs)
-  }, [])
-  const cur = segs.find((s) => s.path === sel)
-  useEffect(() => setDraft(cur ? cur.override ?? cur.source : ''), [sel, segs.length])
-  const agents = [...new Set(segs.map((s) => s.agent))]
-  const save = async (enabled: boolean) => {
-    if (!cur) return
-    await api.put(`/api/prompts/${cur.path}`, { text: draft, enabled })
-    setSegs(await api.get<Seg[]>('/api/prompts'))
-  }
-  return (
-    <>
-      <Text size="xs" c="dimmed" mb="sm">Each agent's prompt is composed from the base, its own fragments, then the shared fragments, in filename order. An override is used only when its switch is on; turn it off to compare with the default.</Text>
-      <Group align="flex-start" wrap="nowrap" gap="md">
-        <ScrollArea h={520} w={260}>
-          <Tabs orientation="vertical" value={sel} onChange={setSel} variant="pills">
-            {agents.map((a) => (
-              <div key={a}>
-                <Text size="xs" fw={600} c="dimmed" mt="sm" mb={4} tt="uppercase">{a}</Text>
-                {segs.filter((s) => s.agent === a).map((s) => (
-                  <Tabs.Tab key={s.path} value={s.path} rightSection={s.enabled && s.override != null ? <Badge size="xs">on</Badge> : null}>
-                    <Text size="xs">{s.path.split('/').pop()}</Text>
-                  </Tabs.Tab>
-                ))}
-              </div>
-            ))}
-          </Tabs>
-        </ScrollArea>
-        <Stack style={{ flex: 1, minWidth: 0 }}>
-          {cur ? (
-            <>
-              <Textarea value={draft} onChange={(e) => setDraft(e.currentTarget.value)} autosize minRows={18} maxRows={24} styles={{ input: { fontFamily: 'ui-monospace, monospace', fontSize: 12 } }} />
-              <Group>
-                <Switch checked={cur.enabled} label="Use override" onChange={(e) => save(e.currentTarget.checked)} />
-                <Button size="xs" onClick={() => save(true)}>Save override</Button>
-                <Button size="xs" variant="default" onClick={() => setDraft(cur.source)}>Reset text to default</Button>
-              </Group>
-            </>
-          ) : <Text c="dimmed" size="sm">Pick a fragment.</Text>}
-        </Stack>
-      </Group>
-    </>
   )
 }

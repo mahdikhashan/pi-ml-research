@@ -1,21 +1,56 @@
-// Settings modal: General (version, updates) and Prompts (the prompt fragments editor).
-import { Anchor, Button, Group, Modal, NavLink, Progress, Stack, Switch, Text } from '@mantine/core'
-import { useState } from 'react'
+// Settings modal: Providers, Agent (models, pipeline, system prompts), General (version, updates, data),
+// MCP servers, Tools and Appearance. Pages live in components/settings/.
+import { Anchor, Button, Code, Group, Modal, NavLink, Progress, ScrollArea, Stack, Switch, Text } from '@mantine/core'
+import { useEffect, useState } from 'react'
+import { api } from '../lib/api'
+import { useSettings } from '../lib/settings'
 import { openExternal, restartToUpdate, updateStatusText, updatesBridge, useUpdates } from '../lib/updates'
-import { PromptsPanel } from './Dialogs'
+import { AgentPanel } from './settings/Agent'
+import { AppearancePanel } from './settings/Appearance'
+import { McpPanel } from './settings/Mcp'
+import { ProvidersPanel } from './settings/Providers'
+import { ToolsPanel } from './settings/Tools'
+import { PageTitle } from './settings/common'
 
-type Section = 'general' | 'prompts'
+export type SettingsSection = 'providers' | 'agent' | 'general' | 'mcp' | 'tools' | 'appearance'
 
-export function SettingsDialog({ opened, onClose }: { opened: boolean; onClose: () => void }) {
-  const [section, setSection] = useState<Section>('general')
+const NAV: { id: SettingsSection; label: string; icon: string }[] = [
+  { id: 'providers', label: 'Providers', icon: '⚿' },
+  { id: 'agent', label: 'Agent', icon: '◎' },
+  { id: 'general', label: 'General', icon: '⚙︎' },
+  { id: 'mcp', label: 'MCP servers', icon: '⌁' },
+  { id: 'tools', label: 'Tools', icon: '⚒' },
+  { id: 'appearance', label: 'Appearance', icon: '◐' }
+]
+
+export function SettingsDialog({ opened, onClose, initial = 'providers' }: { opened: boolean; onClose: () => void; initial?: SettingsSection }) {
+  const [section, setSection] = useState<SettingsSection>(initial)
+  const loadSettings = useSettings((s) => s.loadSettings)
+  useEffect(() => {
+    if (!opened) return
+    setSection(initial)
+    void loadSettings()
+  }, [opened])
   return (
-    <Modal opened={opened} onClose={onClose} title="Settings" size="90%">
-      <Group align="flex-start" wrap="nowrap" gap="lg" mih={540}>
-        <Stack gap={2} w={170} style={{ flexShrink: 0 }}>
-          <NavLink label="General" active={section === 'general'} onClick={() => setSection('general')} />
-          <NavLink label="Prompts" active={section === 'prompts'} onClick={() => setSection('prompts')} />
+    <Modal opened={opened} onClose={onClose} title={<Text fw={600} size="lg">Settings</Text>} size="min(1100px, 92vw)"
+      styles={{ body: { paddingBottom: 0 } }}>
+      <Group align="stretch" wrap="nowrap" gap="lg" h="min(720px, 74vh)">
+        <Stack gap={2} className="settings-nav">
+          {NAV.map((n) => (
+            <NavLink key={n.id} label={n.label} active={section === n.id} onClick={() => setSection(n.id)} variant="light" color="gray"
+              leftSection={<span style={{ width: 16, textAlign: 'center', opacity: 0.7 }}>{n.icon}</span>} style={{ borderRadius: 6 }} />
+          ))}
         </Stack>
-        <div style={{ flex: 1, minWidth: 0 }}>{section === 'general' ? <GeneralPanel /> : <PromptsPanel />}</div>
+        <ScrollArea style={{ flex: 1, minWidth: 0 }} offsetScrollbars type="auto">
+          <div style={{ paddingBottom: 24, paddingRight: 8 }}>
+            {section === 'providers' && <ProvidersPanel />}
+            {section === 'agent' && <AgentPanel />}
+            {section === 'general' && <GeneralPanel />}
+            {section === 'mcp' && <McpPanel />}
+            {section === 'tools' && <ToolsPanel />}
+            {section === 'appearance' && <AppearancePanel />}
+          </div>
+        </ScrollArea>
       </Group>
     </Modal>
   )
@@ -26,7 +61,8 @@ function GeneralPanel() {
   const bridge = updatesBridge()
   const busy = u?.status === 'checking' || u?.status === 'available' || u?.status === 'downloading'
   return (
-    <Stack gap="lg" maw={600}>
+    <Stack gap="lg" maw={640}>
+      <PageTitle>General</PageTitle>
       <div>
         <Text fw={600}>pi-ml-research</Text>
         <Text size="sm" c="dimmed">Version {u?.current ?? 'dev'}</Text>
@@ -49,6 +85,27 @@ function GeneralPanel() {
           )}
         </Stack>
       )}
+      <DataFolder />
+    </Stack>
+  )
+}
+
+function DataFolder() {
+  const [dir, setDir] = useState<string | null>(null)
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    api.get<{ data_dir: string }>('/api/health').then((h) => setDir(h.data_dir), () => undefined)
+  }, [])
+  const open = window.pmr?.openDataFolder
+  return (
+    <Stack gap={6}>
+      <Text size="sm" fw={600}>Data</Text>
+      <Text size="xs" c="dimmed">Researches, the paper library, prompt overrides and settings.json live here.</Text>
+      <Group gap="xs" wrap="nowrap">
+        <Code fz={12} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{dir ?? '…'}</Code>
+        {open && <Button size="xs" variant="default" onClick={async () => setErr((await open()) || '')}>Open data folder</Button>}
+      </Group>
+      {err && <Text size="xs" c="red">{err}</Text>}
     </Stack>
   )
 }

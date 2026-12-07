@@ -57,6 +57,45 @@ def claude_version() -> tuple[int, ...]:
     return v
 
 
+def claude_status(refresh: bool = False) -> dict:
+    """Installation, version and login of the Claude Code CLI, for Settings → Providers.
+
+    Login comes from `claude auth status` (local, no model call). Only non-secret fields are returned.
+    """
+    if refresh:
+        find_claude.cache_clear()
+        claude_version.cache_clear()
+    out: dict = {"installed": False, "min_version": ".".join(map(str, MIN_VERSION))}
+    try:
+        path = find_claude()
+    except LLMError as e:
+        out["error"] = str(e)
+        return out
+    out.update(installed=True, path=path)
+    try:
+        v = subprocess.run([path, "--version"], capture_output=True, text=True, env=cli_env(), timeout=30)
+        m = re.search(r"(\d+)\.(\d+)\.(\d+)", v.stdout)
+        if m:
+            ver = tuple(int(x) for x in m.groups())
+            out["version"] = ".".join(map(str, ver))
+            out["meets_minimum"] = ver >= MIN_VERSION
+    except Exception as e:  # noqa: BLE001
+        out["error"] = f"Could not run claude --version: {e}"
+        return out
+    try:
+        a = subprocess.run([path, "auth", "status"], capture_output=True, text=True, env=cli_env(), timeout=15)
+        info = json.loads(a.stdout)
+        out["auth"] = {
+            "logged_in": bool(info.get("loggedIn")),
+            "method": info.get("authMethod"),
+            "email": info.get("email"),
+            "plan": info.get("subscriptionType") or info.get("planTier"),
+        }
+    except Exception:  # noqa: BLE001 — older CLIs have no `auth status`: installation and version only
+        out["auth"] = None
+    return out
+
+
 def run_dir() -> Path:
     d = data_dir() / "run"
     d.mkdir(exist_ok=True)
