@@ -66,8 +66,12 @@ The chat runs on pi, so its model is a setting (`settings.json` in the data fold
 ## Build a Mac app
 
 ```bash
-scripts/build-mac.sh   # -> ui/dist/pi-ml-research-<version>-arm64.dmg (unsigned)
+scripts/build-mac.sh   # -> release/pi-ml-research-<version>-arm64.dmg (unsigned) + update zip, latest-mac.yml, notes
 ```
+
+## Releases
+
+Every merge to `main` builds the Mac app on GitHub Actions and publishes a [GitHub Release](https://github.com/mahdikhashan/pi-ml-research/releases) with the `.dmg`. Versions follow [semver](https://semver.org/) and are computed from [Conventional Commit](https://www.conventionalcommits.org/) messages since the last release (`feat:` → minor, `fix:` and others → patch, `!` / `BREAKING CHANGE:` → major). Builds are unsigned: on first launch, right-click the app → **Open**, or run `xattr -dr com.apple.quarantine /Applications/pi-ml-research.app`. Details: [docs/releasing.md](docs/releasing.md).
 
 ## Repository
 
