@@ -23,7 +23,7 @@ def serve(port: int = 8765, host: str = "127.0.0.1") -> None:
     url = f"http://{host}:{port}"
     runner.api_url = jobs.api_url = url
     print(f"PMR_READY {url}", flush=True)
-    uvicorn.run(api, host=host, port=port, log_level="warning")
+    uvicorn.run(api, host=host, port=port, log_level="warning", timeout_graceful_shutdown=3)
 
 
 @app.command()
