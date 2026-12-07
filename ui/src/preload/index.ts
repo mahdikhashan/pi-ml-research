@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('pmr', {
     restart: () => ipcRenderer.invoke('updates:restart'),
     setAuto: (on: boolean) => ipcRenderer.invoke('updates:set-auto', on),
     whatsNew: () => ipcRenderer.invoke('updates:whats-new'),
+    notes: () => ipcRenderer.invoke('updates:notes'),
     onState: (cb: (s: unknown) => void) => {
       const h = (_e: unknown, s: unknown) => cb(s)
       ipcRenderer.on('updates:state', h)

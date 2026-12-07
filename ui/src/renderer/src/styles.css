@@ -5,7 +5,7 @@ body { background: var(--pmr-bg); }
 .topbar > * { flex-shrink: 0; }
 .topbar .brand { margin-right: 6px; }
 .topbar button, .topbar input, .topbar .mantine-Select-root, .topbar .mantine-SegmentedControl-root { -webkit-app-region: no-drag; }
-.shell { height: calc(100% - 48px); }
+.shell { flex: 1 1 0; min-height: 0; }
 .resize-handle { width: 5px; background: transparent; position: relative; cursor: col-resize; }
 .resize-handle::after { content: ''; position: absolute; inset: 0 2px; background: var(--pmr-border); }
 .resize-handle[data-resize-handle-state='hover']::after, .resize-handle[data-resize-handle-state='drag']::after { background: #4c6ef5; }
@@ -55,3 +55,19 @@ body { background: var(--pmr-bg); }
 .release-notes ul { padding-left: 20px; margin: 4px 0 10px; }
 .release-notes p { margin: 0 0 8px; }
 .release-notes code { font-size: 12px; background: #f1f3f5; padding: 1px 4px; border-radius: 3px; }
+/* Update bar (UpdateBar.tsx): the window's first row, in the title-bar area next to the traffic lights.
+   #root stacks it, the top bar and .shell as a column, so the extra row never overflows the window. */
+#root { display: flex; flex-direction: column; }
+#root > .topbar { flex-shrink: 0; }
+.update-bar { height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 84px; min-width: 0;
+  color: var(--mantine-color-text); background-color: var(--mantine-color-body); background-image: linear-gradient(var(--mantine-color-blue-light), var(--mantine-color-blue-light));
+  border-bottom: 1px solid var(--mantine-color-blue-1); -webkit-app-region: drag; user-select: none; }
+.update-bar-icon { flex-shrink: 0; color: var(--mantine-color-blue-6); }
+.update-bar-text { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.update-bar-progress { flex-shrink: 0; }
+.update-bar-actions { display: flex; align-items: center; gap: 12px; flex-shrink: 0; margin-left: auto; }
+.update-bar-link { font-size: var(--mantine-font-size-sm); color: var(--mantine-color-dimmed); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
+.update-bar-link:hover { color: var(--mantine-color-text); }
+.update-bar button, .update-bar a { -webkit-app-region: no-drag; }
+[data-mantine-color-scheme='dark'] .update-bar { border-bottom-color: var(--mantine-color-dark-4); }
+[data-mantine-color-scheme='dark'] .update-bar-icon { color: var(--mantine-color-blue-4); }

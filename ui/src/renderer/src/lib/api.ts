@@ -1,7 +1,7 @@
 // HTTP + WebSocket client for the Python backend.
-import type { UpdateState, WhatsNew } from '../../../main/updater'
+import type { ReleaseSummary, UpdateState, WhatsNew } from '../../../main/updater'
 
-export type { UpdateState, WhatsNew }
+export type { ReleaseSummary, UpdateState, WhatsNew }
 
 /** The self-updater in the main process (ui/src/main/updater.ts). */
 export interface UpdatesBridge {
@@ -13,6 +13,8 @@ export interface UpdatesBridge {
   setAuto: (on: boolean) => Promise<UpdateState>
   /** Release notes of the running version, once, after an update; else null. */
   whatsNew: () => Promise<WhatsNew | null>
+  /** Release notes of the prepared ("ready") update; null when none is prepared. */
+  notes: () => Promise<WhatsNew | null>
   onState: (cb: (s: UpdateState) => void) => () => void
 }
 
