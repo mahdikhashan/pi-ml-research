@@ -22,6 +22,7 @@ import threading
 import uuid
 from pathlib import Path
 
+from . import api_keys
 from .live import bus
 from .llm.claude_code import claude_version, cli_env, find_claude
 from .paths import PACKAGE_DIR, data_dir, env
@@ -40,10 +41,9 @@ def write_mcp_config(slug: str, api_url: str, include_neurips: bool = True) -> s
     ws = get_workspace(slug)
     cmd = mcp_command()
     servers = {"pi-ml-research": {"command": cmd[0], "args": cmd[1:], "env": {"PMR_API": api_url, "PMR_RESEARCH": slug}}}
-    s = load_settings()
-    if include_neurips and s.neurips_mcp and s.neurips_mcp_command:
-        servers["neurips-2026"] = {"command": s.neurips_mcp_command[0], "args": s.neurips_mcp_command[1:],
-                                   "env": {"PATH": cli_env()["PATH"]}}
+    if include_neurips:
+        for m in _mcp_servers():
+            servers[m["name"]] = {"command": m["command"], "args": m["args"], "env": m["env"]}
     name = "mcp.json" if include_neurips else "mcp-tools.json"
     path = ws.dir / "chat" / name
     path.parent.mkdir(exist_ok=True)
@@ -101,12 +101,14 @@ def _agent_command() -> tuple[list[str], dict[str, str]]:
 
 
 class AgentSidecar:
-    """The pi agent process. Started lazily, restarted if it dies; one reader thread routes events."""
+    """The pi agent process. Started lazily, restarted if it dies; one reader thread routes events
+    (by chat_id) and responses to requests (by req_id)."""
 
     def __init__(self) -> None:
         self.proc: subprocess.Popen | None = None
         self.lock = threading.Lock()
         self.handlers: dict[str, callable] = {}
+        self.pending: dict[str, tuple[threading.Event, dict]] = {}
         self.ready = threading.Event()
 
     def _start(self) -> None:
@@ -130,8 +132,16 @@ class AgentSidecar:
                 h = self.handlers.get(msg.get("chat_id"))
                 if h:
                     h(msg["event"])
+            elif msg.get("type") == "response":
+                p = self.pending.get(msg.get("req_id"))
+                if p:
+                    p[1].update(msg)
+                    p[0].set()
         for chat_id, h in list(self.handlers.items()):  # the process ended under running chats
             h({"kind": "error", "message": "The chat agent stopped unexpectedly."})
+        for ev, slot in list(self.pending.values()):
+            slot["error"] = "The chat agent stopped unexpectedly."
+            ev.set()
 
     def send(self, obj: dict) -> None:
         with self.lock:
@@ -139,6 +149,21 @@ class AgentSidecar:
                 self._start()
             self.proc.stdin.write(json.dumps(obj) + "\n")
             self.proc.stdin.flush()
+
+    def request(self, obj: dict, timeout: float = 60) -> dict:
+        """Send a command with a fresh req_id and wait for its {"type": "response", "req_id"} line."""
+        rid = uuid.uuid4().hex
+        ev, slot = threading.Event(), {}
+        self.pending[rid] = (ev, slot)
+        try:
+            self.send({**obj, "req_id": rid})
+            if not ev.wait(timeout):
+                raise TimeoutError(f"chat agent did not answer {obj.get('type')!r} within {timeout:.0f} s")
+            if slot.get("error"):
+                raise RuntimeError(slot["error"])
+            return slot
+        finally:
+            self.pending.pop(rid, None)
 
     def stop(self) -> None:
         if self.proc and self.proc.poll() is None:
@@ -154,18 +179,39 @@ def _chat_model() -> dict:
     return {"provider": s.chat_provider, "id": s.models.chat}
 
 
+def mcp_spec(m) -> dict:
+    """A settings McpServer as the sidecar's McpServerSpec. PATH is widened like the CLI's (uvx, npx)."""
+    return {"name": m.name, "command": m.command, "args": list(m.args), "env": {"PATH": cli_env()["PATH"], **m.env}}
+
+
 def _mcp_servers() -> list[dict]:
-    s = load_settings()
-    if not (s.neurips_mcp and s.neurips_mcp_command):
-        return []
-    return [{"name": "neurips-2026", "command": s.neurips_mcp_command[0], "args": s.neurips_mcp_command[1:],
-             "env": {"PATH": cli_env()["PATH"]}}]
+    return [mcp_spec(m) for m in (load_settings().mcp_servers or []) if m.enabled and m.command]
 
 
 class ChatRunner:
     def __init__(self) -> None:
         self.sidecar = AgentSidecar()
         self.api_url: str = ""
+        # MCP server status as last reported by the sidecar (a chat's `init` event or a check).
+        self.mcp_status: dict[str, str] = {}
+        self.mcp_checked_at: str | None = None
+
+    def providers(self) -> list[dict]:
+        """pi-ai's providers and models (plus claude-code), with whether each is configured."""
+        return self.sidecar.request({"type": "providers", "api_keys": api_keys.snapshot()})["providers"]
+
+    def refresh_models(self) -> dict:
+        r = self.sidecar.request({"type": "refresh_models", "api_keys": api_keys.snapshot()}, timeout=120)
+        return {"errors": r.get("errors", {}), "providers": r.get("providers", [])}
+
+    def check_mcp(self) -> dict:
+        r = self.sidecar.request({"type": "mcp_status", "mcp_servers": _mcp_servers()}, timeout=180)
+        self._set_mcp_status(r.get("status", {}))
+        return {"status": self.mcp_status, "tools": r.get("tools", {}), "checked_at": self.mcp_checked_at}
+
+    def _set_mcp_status(self, status: dict) -> None:
+        self.mcp_status = {k: v for k, v in status.items() if k != "pi-ml-research"}
+        self.mcp_checked_at = now()
 
     def send(self, slug: str, chat_id: str, text: str, images: list[str], ui_context: dict | None) -> None:
         threading.Thread(target=self._run, args=(slug, chat_id, text, images, ui_context), daemon=True).start()
@@ -196,6 +242,7 @@ class ChatRunner:
                 assistant["tools"].append({"id": ev.get("id"), "name": ev.get("name"), "input": ev.get("input")})
             elif kind == "init":
                 h["agent"] = {"provider": ev.get("provider"), "model": ev.get("model")}
+                self._set_mcp_status(ev.get("mcp") or {})
             elif kind in ("done", "error"):
                 assistant["cost_usd"] = ev.get("cost_usd")
                 if kind == "error":
@@ -222,7 +269,8 @@ class ChatRunner:
                 "system_prompt": compose("chat"), "model": _chat_model(),
                 "text": _context_text(ui_context) + text + "".join(f"\n(Attached image: {Path(i).name})" for i in images),
                 "images": imgs, "state_path": str(state), "cwd": str(ws.dir), "mcp_servers": _mcp_servers(),
-                "claude_path": claude_path,
+                "claude_path": claude_path, "reasoning": load_settings().chat_reasoning or "off",
+                "api_keys": api_keys.snapshot(),
             })
             finished.wait()
         except Exception as e:
