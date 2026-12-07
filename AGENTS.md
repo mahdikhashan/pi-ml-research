@@ -9,3 +9,4 @@
 - The backend binds to 127.0.0.1 only. Do not add network listeners on other interfaces.
 - No test suite yet; describe manual verification in the PR, following the issue's acceptance criteria.
 - Features come from spec issues (`.github/ISSUE_TEMPLATE/feature-spec.yml`); one issue, one PR.
+- Commit messages (and PR titles, for squash merges) are Conventional Commits: `type(scope): description`, types `feat`, `fix`, `perf`, `refactor`, `docs`, `build`, `ci`, `test`, `chore`; `!` after the type/scope or a `BREAKING CHANGE:` footer for breaking changes. They set the release version on merge to `main` (`feat` → minor, others → patch, breaking → major; minor while 0.x) and become the release notes. Do not bump versions in manifests by hand. See `docs/releasing.md`.

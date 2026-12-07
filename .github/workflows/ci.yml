@@ -1,0 +1,88 @@
+# Fast checks for pull requests and branches (main is built and released by release.yml).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+
+# A newer push to the same branch or PR supersedes the running checks.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  typescript:
+    name: TypeScript (ui, agent) and release scripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1" # type-checking does not need the Electron binary
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags and history for the release scripts
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            agent/package-lock.json
+      - name: Type-check the UI
+        working-directory: ui
+        run: |
+          npm ci
+          npx tsc --noEmit -p tsconfig.json
+      - name: Type-check the agent
+        working-directory: agent
+        run: |
+          npm ci
+          npx tsc --noEmit -p tsconfig.json
+      - name: Release scripts (next version and notes as main would compute them)
+        run: |
+          node scripts/release/next-version.mjs --json
+          node scripts/release/notes.mjs
+
+  rust:
+    name: Rust index (cargo check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend/rust/pi-ml-research-index
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            backend/rust/pi-ml-research-index/target
+          key: cargo-check-${{ runner.os }}-${{ hashFiles('backend/rust/pi-ml-research-index/Cargo.lock') }}
+          restore-keys: cargo-check-${{ runner.os }}-
+      - run: cargo check --locked --all-targets
+
+  python:
+    name: Python backend (uv sync, import)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable # uv sync builds the Rust index with maturin
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/python/uv.lock
+      - name: uv sync (builds the Rust index)
+        run: uv sync --locked
+      - name: Import the API
+        run: uv run python -c "import pi_ml_research.api"

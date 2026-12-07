@@ -1,0 +1,161 @@
+# Build the macOS app and publish a GitHub Release on every push to main.
+#
+# The version comes from Conventional Commits since the last vX.Y.Z tag (scripts/release/next-version.mjs);
+# if there is nothing new since that tag, the run ends without a release. The release is tagged
+# v<version> at the pushed commit and carries exactly these assets (the in-app updater depends on the names):
+#   pi-ml-research-<version>-arm64.dmg      installer
+#   pi-ml-research-<version>-arm64-mac.zip  update payload (pi-ml-research.app at the zip root)
+#   latest-mac.yml                           update info: version, zip url, sha512, size, releaseDate
+#   release-notes.md                         also the release body
+# See docs/releasing.md.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_as:
+        description: "Force this version (X.Y.Z, greater than the last release), e.g. 1.0.0. Empty: compute from commits."
+        required: false
+        default: ""
+
+# One release at a time, in push order; never cancel a release half-way.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write # create the tag and the release
+
+jobs:
+  release:
+    name: Build and release (macOS arm64)
+    runs-on: macos-14 # Apple Silicon
+    timeout-minutes: 60
+    steps:
+      - name: Check out (full history and tags, for the version and the notes)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Set up Node (with npm download cache)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            agent/package-lock.json
+
+      - name: Compute the next version
+        id: version
+        env:
+          RELEASE_AS: ${{ inputs.release_as }}
+        run: |
+          json="$(node scripts/release/next-version.mjs --json)"
+          echo "$json"
+          version="$(node -p "JSON.parse(process.argv[1]).version ?? ''" "$json")"
+          if [ -z "$version" ]; then
+            echo "::notice::No commits since the last release tag; nothing to release."
+          elif git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+            echo "::error::Tag v$version already exists."
+            exit 1
+          else
+            echo "::notice::Releasing v$version ($(node -p "JSON.parse(process.argv[1]).bump" "$json"))"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # Everything below runs only when there is something to release.
+
+      - name: Cache Electron binaries
+        if: steps.version.outputs.version != ''
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/electron
+            ~/Library/Caches/electron-builder
+          key: electron-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('ui/package-lock.json') }}
+          restore-keys: electron-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Set up uv (with cache)
+        if: steps.version.outputs.version != ''
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/python/uv.lock
+
+      - name: Set up Rust (stable)
+        if: steps.version.outputs.version != ''
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo
+        if: steps.version.outputs.version != ''
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            backend/rust/pi-ml-research-index/target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('backend/rust/pi-ml-research-index/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Install Node dependencies
+        if: steps.version.outputs.version != ''
+        run: |
+          npm ci --prefix agent
+          npm ci --prefix ui
+
+      - name: Build the app and the release assets
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          # Unsigned build (ui/electron-builder.yml has mac.identity: null). To sign and notarize,
+          # add these repository secrets and follow docs/releasing.md ("Signing"):
+          # CSC_LINK: ${{ secrets.CSC_LINK }}
+          # CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          # APPLE_ID: ${{ secrets.APPLE_ID }}
+          # APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          # APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: scripts/build-mac.sh
+
+      - name: Check the release assets
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cd release
+          for f in "pi-ml-research-$VERSION-arm64.dmg" "pi-ml-research-$VERSION-arm64-mac.zip" latest-mac.yml release-notes.md; do
+            [ -s "$f" ] || { echo "::error::Missing release asset: $f"; exit 1; }
+          done
+          zip="pi-ml-research-$VERSION-arm64-mac.zip"
+          grep -qx "version: $VERSION" latest-mac.yml || { echo "::error::latest-mac.yml has the wrong version"; exit 1; }
+          grep -qx "path: $zip" latest-mac.yml || { echo "::error::latest-mac.yml does not point at $zip"; exit 1; }
+          grep -qx "sha512: $(openssl dgst -sha512 -binary "$zip" | base64)" latest-mac.yml \
+            || { echo "::error::latest-mac.yml sha512 does not match $zip"; exit 1; }
+          cat latest-mac.yml
+          ls -l
+
+      - name: Tag and publish the release
+        if: steps.version.outputs.version != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          tag="v$VERSION"
+          # A draft left by an earlier failed attempt would block the tag name: remove it.
+          if gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null | grep -qx true; then
+            gh release delete "$tag" --yes
+          fi
+          # Upload as a draft first, then publish: the tag (created at publish time, at this commit)
+          # and the public release appear only once every asset is in place.
+          gh release create "$tag" --draft --target "$GITHUB_SHA" --title "$tag" \
+            --notes-file release/release-notes.md \
+            "release/pi-ml-research-$VERSION-arm64.dmg" \
+            "release/pi-ml-research-$VERSION-arm64-mac.zip" \
+            release/latest-mac.yml \
+            release/release-notes.md
+          gh release edit "$tag" --draft=false --latest
+          echo "::notice::Published $tag: $(gh release view "$tag" --json url --jq .url)"

@@ -15,13 +15,20 @@ extraResources:
   # pi agent sidecar (agent/dist/agent.mjs, one bundled file), run with ELECTRON_RUN_AS_NODE
   - from: ../agent/dist/agent.mjs
     to: agent/agent.mjs
+# Releases are uploaded by .github/workflows/release.yml, not by electron-builder; the app does not
+# use electron-updater. Asset names are part of the release contract (docs/releasing.md).
+publish: null
 mac:
   icon: build/icon.icns
+  # The dmg target also leaves dist/mac-arm64/pi-ml-research.app, which scripts/build-mac.sh zips with
+  # `ditto` into the update payload pi-ml-research-<version>-arm64-mac.zip.
   target:
     - target: dmg
       arch: [arm64]
   category: public.app-category.education
+  # Unsigned. To sign and notarize, see docs/releasing.md ("Signing").
   identity: null
   hardenedRuntime: false
 dmg:
   title: pi-ml-research
+  artifactName: ${productName}-${version}-${arch}.${ext}

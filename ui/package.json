@@ -10,7 +10,7 @@
     "build": "electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "types": "node scripts/gen-types.mjs",
-    "dist:mac": "electron-vite build && electron-builder --mac --config electron-builder.yml"
+    "dist:mac": "electron-vite build && electron-builder --mac --config electron-builder.yml --publish never"
   },
   "dependencies": {
     "@dagrejs/dagre": "^1.1.4",

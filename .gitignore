@@ -7,9 +7,11 @@ backend/dist/
 # Rust
 target/
 # Node / Electron
-node_modules/
+node_modules
 ui/out/
 ui/dist/
+# Release assets (scripts/build-mac.sh)
+/release/
 # Local
 .DS_Store
 *.log

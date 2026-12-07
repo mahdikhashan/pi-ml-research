@@ -1,21 +1,44 @@
 #!/usr/bin/env bash
-# Build a macOS .dmg (arm64, unsigned):
+# Build the macOS app (arm64, unsigned) and its release assets:
 #   1. Rust index wheel (maturin, release) installed into the Python env
 #   2. Python backend frozen with PyInstaller (one folder: backend/dist/pi-ml-research-backend)
 #   3. pi agent sidecar bundled (agent/dist/agent.mjs); Electron app packaged with electron-builder,
 #      backend and agent bundled as resources
-# Output: ui/dist/pi-ml-research-<version>-arm64.dmg
+#   4. Release assets collected in release/ (see docs/releasing.md):
+#        pi-ml-research-<version>-arm64.dmg      installer
+#        pi-ml-research-<version>-arm64-mac.zip  update payload (pi-ml-research.app at the zip root)
+#        latest-mac.yml                           update info (electron-builder format)
+#        release-notes.md                         commits since the last vX.Y.Z tag
+#
+# Version: $VERSION if set (CI passes the computed release version; it is written into ui/package.json,
+# agent/package.json and backend/python/pyproject.toml for the build and restored afterwards),
+# otherwise the version already in ui/package.json.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
 [ "$(uname)" = "Darwin" ] || { echo "macOS only"; exit 1; }
 
-echo "==> 1/3 Python env with release Rust index"
+PRODUCT=pi-ml-research
+if [ -n "${VERSION:-}" ]; then
+  VERSION="${VERSION#v}"
+  # Stamp the version for this build only; put the files back however the script exits.
+  BACKUP="$(mktemp -d)"
+  STAMPED=(ui/package.json agent/package.json backend/python/pyproject.toml backend/python/uv.lock)
+  for f in "${STAMPED[@]}"; do mkdir -p "$BACKUP/$(dirname "$f")"; cp "$ROOT/$f" "$BACKUP/$f"; done
+  restore() { for f in "${STAMPED[@]}"; do cp "$BACKUP/$f" "$ROOT/$f"; done; rm -rf "$BACKUP"; }
+  trap restore EXIT
+  node "$ROOT/scripts/release/stamp-version.mjs" "$VERSION"
+else
+  VERSION="$(node -p "require('$ROOT/ui/package.json').version")"
+fi
+echo "==> Building $PRODUCT $VERSION"
+
+echo "==> 1/4 Python env with release Rust index"
 cd "$ROOT/backend/python"
 uv sync --reinstall-package pi-ml-research-index
 uv run pi-ml-research export-schema >/dev/null
 
-echo "==> 2/3 Freeze backend (PyInstaller)"
+echo "==> 2/4 Freeze backend (PyInstaller)"
 rm -rf "$ROOT/backend/build" "$ROOT/backend/dist"
 uv run --with pyinstaller pyinstaller \
   --noconfirm --clean --onedir --name pi-ml-research-backend \
@@ -33,8 +56,26 @@ cd "$ROOT/agent"
 [ -d node_modules ] || npm install
 npm run build
 
-echo "==> 3/3 Electron app (electron-builder)"
+echo "==> 3/4 Electron app (electron-builder)"
 cd "$ROOT/ui"
 [ -d node_modules ] || npm install
+rm -rf "$ROOT/ui/dist"
 npm run dist:mac
-ls -lh "$ROOT/ui/dist/"*.dmg
+
+echo "==> 4/4 Release assets -> release/"
+OUT="$ROOT/release"
+APP="$ROOT/ui/dist/mac-arm64/$PRODUCT.app"
+DMG="$PRODUCT-$VERSION-arm64.dmg"
+ZIP="$PRODUCT-$VERSION-arm64-mac.zip"
+[ -d "$APP" ] || { echo "missing $APP"; exit 1; }
+[ -f "$ROOT/ui/dist/$DMG" ] || { echo "missing ui/dist/$DMG"; exit 1; }
+rm -rf "$OUT" && mkdir -p "$OUT"
+cp "$ROOT/ui/dist/$DMG" "$OUT/$DMG"
+# Update payload: the .app at the zip root, symlinks and resource forks kept (same as Squirrel.Mac expects).
+ditto -c -k --sequesterRsrc --keepParent "$APP" "$OUT/$ZIP"
+# Every entry must sit under pi-ml-research.app/ (or ditto's __MACOSX/ resource-fork folder).
+STRAY="$(unzip -Z1 "$OUT/$ZIP" | awk -v app="$PRODUCT.app/" 'index($0, app) != 1 && index($0, "__MACOSX/") != 1')"
+[ -z "$STRAY" ] || { echo "$ZIP: entries outside $PRODUCT.app/:"; echo "$STRAY" | head; exit 1; }
+node "$ROOT/scripts/release/latest-mac.mjs" --version "$VERSION" --zip "$OUT/$ZIP" --out "$OUT/latest-mac.yml"
+node "$ROOT/scripts/release/notes.mjs" --cwd "$ROOT" --out "$OUT/release-notes.md"
+ls -lh "$OUT"
