@@ -48,3 +48,10 @@ body { background: var(--pmr-bg); }
 .ctx-menu button:hover { background: #f1f3f5; }
 .evidence { border-left: 3px solid #dbe4ff; padding-left: 8px; color: #495057; font-size: 12.5px; font-style: italic; }
 .react-flow__node { font-size: 11px; }
+.update-toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 400; max-width: calc(100vw - 32px); }
+.release-notes { font-size: 14px; line-height: 1.55; }
+.release-notes h1, .release-notes h2, .release-notes h3 { font-size: 15px; margin: 14px 0 6px; }
+.release-notes :first-child { margin-top: 0; }
+.release-notes ul { padding-left: 20px; margin: 4px 0 10px; }
+.release-notes p { margin: 0 0 8px; }
+.release-notes code { font-size: 12px; background: #f1f3f5; padding: 1px 4px; border-radius: 3px; }

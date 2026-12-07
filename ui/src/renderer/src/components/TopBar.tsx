@@ -3,11 +3,14 @@ import { useState } from 'react'
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
 import type { Job } from '../lib/types'
-import { AddPapersDialog, NewResearchDialog, PromptsDialog } from './Dialogs'
+import { useUpdates } from '../lib/updates'
+import { AddPapersDialog, NewResearchDialog } from './Dialogs'
+import { SettingsDialog } from './Settings'
 
 export function TopBar({ onToggleChat }: { onToggleChat: () => void }) {
   const s = useStore()
-  const [dlg, setDlg] = useState<'new' | 'add' | 'prompts' | null>(null)
+  const [dlg, setDlg] = useState<'new' | 'add' | 'settings' | null>(null)
+  const updateReady = useUpdates((u) => u.state?.status === 'ready')
   const jobs = Object.values(s.jobs).sort((a, b) => b.started - a.started)
   const running = jobs.filter((j) => j.status === 'running' || j.status === 'queued')
   return (
@@ -47,11 +50,15 @@ export function TopBar({ onToggleChat }: { onToggleChat: () => void }) {
           </ScrollArea.Autosize>
         </Popover.Dropdown>
       </Popover>
-      <Tooltip label="Prompts"><ActionIcon variant="subtle" onClick={() => setDlg('prompts')} aria-label="Prompts">⚙︎</ActionIcon></Tooltip>
+      <Tooltip label={updateReady ? 'Settings — an update is ready' : 'Settings'}>
+        <Indicator disabled={!updateReady} size={7} offset={4} color="indigo">
+          <ActionIcon variant="subtle" onClick={() => setDlg('settings')} aria-label="Settings">⚙︎</ActionIcon>
+        </Indicator>
+      </Tooltip>
       <Tooltip label={s.connected ? 'Live' : 'Reconnecting'}><Badge size="xs" variant="dot" color={s.connected ? 'teal' : 'gray'}>{s.connected ? 'live' : 'offline'}</Badge></Tooltip>
       <NewResearchDialog opened={dlg === 'new'} onClose={() => setDlg(null)} />
       <AddPapersDialog opened={dlg === 'add'} onClose={() => setDlg(null)} />
-      <PromptsDialog opened={dlg === 'prompts'} onClose={() => setDlg(null)} />
+      <SettingsDialog opened={dlg === 'settings'} onClose={() => setDlg(null)} />
     </div>
   )
 }
