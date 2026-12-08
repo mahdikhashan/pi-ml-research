@@ -1,16 +1,167 @@
 # Architecture
 
+The app is multi-tier: an Electron **UI tier**, a local Python **application tier** (FastAPI, on 127.0.0.1 only), **background workers** for the pipelines, an **agent tier** for the chat, and a **data tier** (files and the Rust index). Everything runs on the user's machine. The only network traffic is to model providers and paper sources.
+
+### Tiers
+
+```mermaid
+flowchart TB
+  subgraph UI["UI tier (Electron)"]
+    main["Electron main<br/>spawns backend · secrets · updater"]
+    renderer["React renderer<br/>zustand store · views"]
+    main -- "preload bridge (window.pmr)" --> renderer
+  end
+
+  subgraph APP["Application tier (Python, 127.0.0.1)"]
+    api["FastAPI<br/>HTTP /api/… · WS /ws"]
+    bus["Event bus<br/>(live.py)"]
+    jobs["Jobs<br/>(jobs.py)"]
+    chat["ChatRunner<br/>(chat.py)"]
+  end
+
+  subgraph BG["Background workers (threads)"]
+    ingestPool["ingest pool<br/>N workers"]
+    analysisPool["analysis pool<br/>1 worker"]
+  end
+
+  subgraph AGENT["Agent tier (Node)"]
+    sidecar["pi agent sidecar<br/>(agent/)"]
+  end
+
+  subgraph DATA["Data tier"]
+    ws["Workspace per research<br/>ledger · state · trajectory"]
+    index["Rust index (PyO3)<br/>graph · vectors · BM25 · coverage"]
+    files[("&lt;data&gt;/ library · researches · settings.json")]
+  end
+
+  llm(["Claude Code CLI / model providers"])
+
+  main -- "starts `serve`, reads PMR_READY" --> api
+  renderer -- "HTTP reads + commands" --> api
+  bus -- "WS events" --> renderer
+  api --> jobs
+  api --> chat
+  api --> ws
+  jobs -- submit --> ingestPool
+  jobs -- submit --> analysisPool
+  ingestPool --> ws
+  analysisPool --> ws
+  ingestPool -- "claude -p" --> llm
+  analysisPool -- "claude -p" --> llm
+  chat -- "stdio JSON lines" --> sidecar
+  sidecar -- "tools over HTTP" --> api
+  sidecar --> llm
+  ws --> index
+  ws --> files
+  jobs -- "job events" --> bus
+  ws -- "delta · records · trajectory" --> bus
+  chat -- "chat events" --> bus
 ```
-Electron main ── spawns ──> Python backend (FastAPI, 127.0.0.1:<port>)
-     │                         ├─ LangGraph pipelines: ingest_paper, analyze_research
-React renderer                 ├─ LLMBackend protocol ── ClaudeCodeBackend (`claude -p --json-schema`)
- ├─ HTTP  /api/...             ├─ ChatRunner ── stdio JSON lines ──> pi agent sidecar (Node, agent/)
- └─ WS    /ws  (live events)   │                                       ├─ pi Agent per chat (pi-agent-core): loop + tools
-                               │                                       ├─ tools: research + ui_* (HTTP → backend), MCP (pi-mcp)
-                               │                                       └─ model: pi-ai provider — claude-code (CLI + tool bridge)
-                               │                                                                 or anthropic / openai / …
-                               ├─ Workspace (one per research): ledger, state, views, Rust Index
-                               └─ Rust pi_ml_research_index (PyO3): graph · vectors · BM25 · coverage · deltas
+
+### UI tier
+
+```mermaid
+flowchart TB
+  subgraph MAIN["Electron main (ui/src/main)"]
+    spawn["index.ts<br/>free port → spawn backend"]
+    secrets["secrets.ts<br/>safeStorage (Keychain)"]
+    updater["updater.ts<br/>check · download · install"]
+    theme["theme:set → nativeTheme"]
+  end
+  preload["preload: window.pmr<br/>(api URL, secrets, updates)"]
+  subgraph REN["Renderer (ui/src/renderer/src)"]
+    store["lib/store.ts (zustand)<br/>papers · graph · jobs · trajectory · preview"]
+    apiClient["lib/api.ts<br/>HTTP client"]
+    wsClient["WebSocket /ws<br/>handleEvent · applyDelta · runUiCommand"]
+    subgraph VIEWS["Views"]
+      explorer["Explorer<br/>map · papers · questions · categories · opportunities"]
+      lineage["Lineage<br/>Trajectory · Timeline · Graph · Gaps"]
+      chatPanel["ChatPanel"]
+      settings["Settings"]
+    end
+  end
+  backend(["Backend (FastAPI)"])
+
+  spawn --> preload
+  secrets -- "PUT /api/secrets" --> backend
+  preload --> store
+  VIEWS <--> store
+  store --> apiClient --> backend
+  backend --> wsClient --> store
+```
+
+### Application tier and background jobs
+
+```mermaid
+flowchart TB
+  api["api.py (FastAPI)"]
+  subgraph JOBS["jobs.py"]
+    ingestPool["ingest_pool<br/>ThreadPoolExecutor(ingest_concurrency)"]
+    serialPool["serial_pool<br/>ThreadPoolExecutor(1): analysis"]
+    timer["auto-analysis timer<br/>8 s after the last ingest"]
+  end
+  subgraph PIPE["LangGraph pipelines (pipeline/)"]
+    ingestG["ingest: fetch → extract → resolve_lineage → embed → audit → merge"]
+    analyzeG["analyze: questions → name → maps → answer → verify → opportunities"]
+  end
+  llmb["LLMBackend<br/>ClaudeCodeBackend (claude -p --json-schema)"]
+  mcp["pi-ml-research MCP server<br/>(tools for claude -p, via HTTP)"]
+  chat["chat.py → pi sidecar"]
+  ws["Workspace (research.py)<br/>every mutation = a trajectory step"]
+  index["Rust index → delta"]
+  bus["live.py bus"]
+  clients(["WebSocket clients"])
+
+  api -- "POST papers / pdf" --> ingestPool
+  api -- "POST analyze" --> serialPool
+  ingestPool --> ingestG
+  ingestG -- "last ingest done" --> timer --> serialPool
+  serialPool --> analyzeG
+  ingestG --> llmb
+  analyzeG --> llmb
+  llmb -. "MCP config" .-> mcp -. HTTP .-> api
+  ingestG --> ws
+  analyzeG --> ws
+  api --> ws
+  api --> chat
+  ws --> index
+  ingestPool -- "job progress" --> bus
+  serialPool -- "job progress" --> bus
+  index -- delta --> bus
+  ws -- "records · trajectory" --> bus
+  chat -- "chat events" --> bus
+  bus --> clients
+```
+
+### Adding papers, end to end
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant R as Renderer
+  participant A as FastAPI
+  participant J as Jobs
+  participant I as ingest worker
+  participant S as analysis worker
+  participant W as Workspace + index
+  participant B as Bus → WS
+
+  R->>A: POST /api/r/{slug}/papers
+  A->>J: ingest(slug, inputs)
+  J-->>R: job ids (HTTP response)
+  loop one job per input, in parallel
+    J->>I: submit
+    I->>I: fetch · extract (claude -p) · embed
+    I->>W: merge paper (ledger step, author "pipeline")
+    W->>B: delta (nodes/edges now visible)
+    I->>B: job progress / done
+    B-->>R: job · delta events
+  end
+  J->>J: last ingest done → timer (8 s)
+  J->>S: analyze(slug)
+  S->>W: questions · maps · answers · opportunities
+  S->>B: job progress / done
+  B-->>R: records · job events (UI refreshes in place)
 ```
 
 ## Processes
