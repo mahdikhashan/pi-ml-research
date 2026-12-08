@@ -2,6 +2,7 @@
 import { SimpleGrid, Stack, Text } from '@mantine/core'
 import { useAppearance, type Appearance } from '../../lib/theme'
 import { PageTitle } from './common'
+import { Icon } from '../Icon'
 
 const DOTS = ['#4c6ef5', '#12b886', '#f08c00', '#e8590c']
 const OPTIONS: { value: Appearance; label: string; mode: string }[] = [
@@ -38,7 +39,7 @@ export function AppearancePanel() {
                 <Preview dark compact />
               </div>
             ) : <Preview dark={o.value === 'dark'} />}
-            <Text size="sm" mt={8}>{appearance === o.value ? '✓ ' : ''}{o.label}</Text>
+            <Text size="sm" mt={8} style={{ display: 'flex', alignItems: 'center', gap: 4 }}>{appearance === o.value && <Icon name="check" size={14} />}{o.label}</Text>
             <Text size="xs" c="dimmed">{o.mode}</Text>
           </button>
         ))}

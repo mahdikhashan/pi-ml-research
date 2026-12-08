@@ -7,6 +7,7 @@ import { ActionIcon, Group, Tooltip } from '@mantine/core'
 import { useElementSize } from '@mantine/hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useIsDark } from '../lib/theme'
+import { Icon } from './Icon'
 
 export interface Point {
   id: string
@@ -146,10 +147,10 @@ export function ScatterMap({ points, selection, focused, labels, renderHover, on
       <Group gap={4} style={{ position: 'absolute', right: 8, bottom: 8, zIndex: 4 }}>
         {onBoxSelect && (
           <Tooltip label="Box select (then ask the chat or open the lineage)">
-            <ActionIcon variant={boxMode ? 'filled' : 'default'} onClick={() => setBoxMode(!boxMode)} aria-label="Box select">⬚</ActionIcon>
+            <ActionIcon variant={boxMode ? 'filled' : 'default'} onClick={() => setBoxMode(!boxMode)} aria-label="Box select"><Icon name="boxSelect" /></ActionIcon>
           </Tooltip>
         )}
-        <Tooltip label="Fit all"><ActionIcon variant="default" onClick={fit} aria-label="Fit">⤢</ActionIcon></Tooltip>
+        <Tooltip label="Fit all"><ActionIcon variant="default" onClick={fit} aria-label="Fit"><Icon name="fit" /></ActionIcon></Tooltip>
       </Group>
     </div>
   )

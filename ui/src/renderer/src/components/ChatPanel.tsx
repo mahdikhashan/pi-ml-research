@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm'
 import { api, apiBase } from '../lib/api'
 import { useStore } from '../lib/store'
 import type { ChatMsg } from '../lib/types'
+import { Icon } from './Icon'
 
 const TOOL_LABEL: Record<string, string> = {
   ui_select: 'selected on map', ui_focus: 'opened', ui_show_lineage: 'opened lineage', ui_set_view: 'switched view',
@@ -105,9 +106,9 @@ export function ChatPanel({ onClose }: { onClose: () => void }) {
             }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
           {s.chat.busy ? (
-            <ActionIcon size="lg" variant="light" color="red" onClick={stop} aria-label="Stop">■</ActionIcon>
+            <ActionIcon size="lg" variant="light" color="red" onClick={stop} aria-label="Stop"><Icon name="stop" size={14} fill="currentColor" /></ActionIcon>
           ) : (
-            <ActionIcon size="lg" onClick={send} aria-label="Send">↑</ActionIcon>
+            <ActionIcon size="lg" onClick={send} aria-label="Send"><Icon name="send" size={18} /></ActionIcon>
           )}
         </Group>
       </div>

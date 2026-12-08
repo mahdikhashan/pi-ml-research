@@ -6,6 +6,7 @@ import type { Job } from '../lib/types'
 import { useUpdates } from '../lib/updates'
 import { AddPapersDialog, NewResearchDialog } from './Dialogs'
 import { SettingsDialog } from './Settings'
+import { Icon } from './Icon'
 
 export function TopBar({ onToggleChat }: { onToggleChat: () => void }) {
   const s = useStore()
@@ -20,7 +21,7 @@ export function TopBar({ onToggleChat }: { onToggleChat: () => void }) {
         <Text size="sm" fw={600} visibleFrom="md">pi-ml-research</Text>
       </Group>
       <Tooltip label={s.chat.open ? 'Hide chat' : 'Show chat'}>
-        <ActionIcon variant={s.chat.open ? 'light' : 'subtle'} onClick={onToggleChat} aria-label="Toggle chat">💬</ActionIcon>
+        <ActionIcon variant={s.chat.open ? 'light' : 'subtle'} onClick={onToggleChat} aria-label="Toggle chat"><Icon name="chat" /></ActionIcon>
       </Tooltip>
       <Select size="xs" w={220} placeholder="Research" value={s.slug} searchable allowDeselect={false}
         data={s.researches.map((r) => ({ value: r.slug, label: `${r.name} (${r.n_papers ?? 0})` }))}
@@ -52,7 +53,7 @@ export function TopBar({ onToggleChat }: { onToggleChat: () => void }) {
       </Popover>
       <Tooltip label={updateReady ? 'Settings — an update is ready' : 'Settings'}>
         <Indicator disabled={!updateReady} size={7} offset={4} color="indigo">
-          <ActionIcon variant="subtle" onClick={() => setDlg('settings')} aria-label="Settings">⚙︎</ActionIcon>
+          <ActionIcon variant="subtle" onClick={() => setDlg('settings')} aria-label="Settings"><Icon name="settings" /></ActionIcon>
         </Indicator>
       </Tooltip>
       <Tooltip label={s.connected ? 'Live' : 'Reconnecting'}><Badge size="xs" variant="dot" color={s.connected ? 'teal' : 'gray'}>{s.connected ? 'live' : 'offline'}</Badge></Tooltip>

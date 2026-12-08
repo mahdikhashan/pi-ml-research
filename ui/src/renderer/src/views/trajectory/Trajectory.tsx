@@ -14,6 +14,7 @@ import { BRANCH_ICON, KIND_ICON, branchColors, fullTime, headsByStep, newestFirs
 import type { Branch, Step } from '../../lib/types'
 import { TrajectoryDialogs, type DialogState } from './Dialogs'
 import { StepDetail } from './StepDetail'
+import { Icon, type IconName } from '../../components/Icon'
 
 const ROW_H = 26
 const LANE_W = 14
@@ -76,23 +77,23 @@ function Toolbar({ onOpen }: { onOpen: (d: DialogState) => void }) {
   const heads = headsByStep(t)
   const selHead = selected ? heads[selected]?.find((b) => b.name !== t.checked_out) : undefined
   const cur = t.branches.find((b) => b.name === t.checked_out)
-  const Tool = ({ icon, label, tip, onClick, disabled }: { icon: string; label: string; tip: string; onClick: () => void; disabled?: boolean }) => (
+  const Tool = ({ icon, label, tip, onClick, disabled }: { icon: IconName; label: string; tip: string; onClick: () => void; disabled?: boolean }) => (
     <Tooltip label={tip} openDelay={400}>
-      <Button size="compact-sm" variant="subtle" color="gray" onClick={onClick} disabled={disabled} leftSection={<span className="tool-icon">{icon}</span>}>{label}</Button>
+      <Button size="compact-sm" variant="subtle" color="gray" onClick={onClick} disabled={disabled} leftSection={<Icon name={icon} size={15} className="tool-icon" />}>{label}</Button>
     </Tooltip>
   )
   return (
     <div className="traj-toolbar">
-      <Tool icon="⑂" label="New branch" tip={selected ? `New branch from ${shortId(selected)}` : 'New branch from the tip'} onClick={() => onOpen({ kind: 'branch', from })} />
-      <Tool icon="?" label="Ask question" tip="Ask your own question: opens a q/ branch" onClick={() => onOpen({ kind: 'question', from })} />
-      <Tool icon="ƒ" label="Add method" tip="Define a method: opens an m/ branch" onClick={() => onOpen({ kind: 'method', from })} />
-      <Tool icon="⎘" label="Fork" tip={selected ? `Fork the research at ${shortId(selected)}` : 'Fork the research at the tip'} onClick={() => onOpen({ kind: 'fork', from })} />
-      <Tool icon="⋈" label="Merge" tip="Merge a branch into main" onClick={() => onOpen({ kind: 'merge', branch: selHead?.name ?? (t.checked_out !== 'main' ? t.checked_out : undefined) })}
+      <Tool icon="branch" label="New branch" tip={selected ? `New branch from ${shortId(selected)}` : 'New branch from the tip'} onClick={() => onOpen({ kind: 'branch', from })} />
+      <Tool icon="question" label="Ask question" tip="Ask your own question: opens a q/ branch" onClick={() => onOpen({ kind: 'question', from })} />
+      <Tool icon="method" label="Add method" tip="Define a method: opens an m/ branch" onClick={() => onOpen({ kind: 'method', from })} />
+      <Tool icon="fork" label="Fork" tip={selected ? `Fork the research at ${shortId(selected)}` : 'Fork the research at the tip'} onClick={() => onOpen({ kind: 'fork', from })} />
+      <Tool icon="merge" label="Merge" tip="Merge a branch into main" onClick={() => onOpen({ kind: 'merge', branch: selHead?.name ?? (t.checked_out !== 'main' ? t.checked_out : undefined) })}
         disabled={!t.branches.some((b) => b.name !== 'main')} />
-      <Tool icon="✓" label="Checkout" tip={selHead ? `Check out ${selHead.name}` : 'Check out a branch'} onClick={() => onOpen({ kind: 'checkout', branch: selHead?.name })} />
+      <Tool icon="checkout" label="Checkout" tip={selHead ? `Check out ${selHead.name}` : 'Check out a branch'} onClick={() => onOpen({ kind: 'checkout', branch: selHead?.name })} />
       <div style={{ flex: 1 }} />
       <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-        <span style={{ color: 'var(--mantine-color-text)' }}>{BRANCH_ICON[cur?.kind ?? 'branch']} {t.checked_out}</span> · tip {shortId(t.tip)} · {t.steps.length} steps
+        <span style={{ color: 'var(--mantine-color-text)' }}><Icon name={BRANCH_ICON[cur?.kind ?? 'branch'] ?? 'branch'} size={12} style={{ verticalAlign: -2, marginRight: 3 }} />{t.checked_out}</span> · tip {shortId(t.tip)} · {t.steps.length} steps
       </Text>
     </div>
   )
@@ -104,7 +105,7 @@ function Section({ title, count, children, initial = true }: { title: string; co
   return (
     <div className="side-section">
       <button className="side-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="chev">{open ? '▾' : '▸'}</span>{title}{count != null && <span className="side-count">{count}</span>}
+        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} className="chev" />{title}{count != null && <span className="side-count">{count}</span>}
       </button>
       {open && children}
     </div>
@@ -132,8 +133,8 @@ function Sidebar({ onMenu, onOpen }: { onMenu: (e: React.MouseEvent, b: Branch) 
     return (
       <div className={`side-row${selected === b.head ? ' selected' : ''}${b.merged_into ? ' merged' : ''}`} title={b.title || b.name}
         onClick={() => useStore.getState().selectStep(b.head)} onDoubleClick={() => !current && onOpen({ kind: 'checkout', branch: b.name })} onContextMenu={(e) => onMenu(e, b)}>
-        <span className="side-check">{current ? '✓' : ''}</span>
-        <span className="side-icon" style={{ color: colors[b.name] }}>{BRANCH_ICON[b.kind] ?? '⎇'}</span>
+        <span className="side-check">{current && <Icon name="check" size={12} strokeWidth={2.5} />}</span>
+        <span className="side-icon" style={{ color: colors[b.name] }}><Icon name={BRANCH_ICON[b.kind] ?? 'branch'} size={13} /></span>
         <span className="side-name" style={{ fontWeight: current ? 600 : 400 }}>{label ?? b.name}</span>
         <AnnotationCounts likes={b.stats?.likes ?? 0} comments={b.stats?.comments ?? 0} />
         {b.merged_into ? <span className="side-ab" title={`Merged into ${b.merged_into}`}>merged</span>
@@ -144,7 +145,7 @@ function Sidebar({ onMenu, onOpen }: { onMenu: (e: React.MouseEvent, b: Branch) 
   return (
     <div className="traj-side">
       <div style={{ padding: '8px 8px 4px' }}>
-        <TextInput size="xs" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.currentTarget.value)} leftSection={<span style={{ fontSize: 11 }}>⌕</span>} />
+        <TextInput size="xs" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.currentTarget.value)} leftSection={<Icon name="search" size={12} />} />
       </div>
       <ScrollArea style={{ flex: 1, minHeight: 0 }}>
         <Section title="Branches" count={branches.length}>
@@ -154,13 +155,13 @@ function Sidebar({ onMenu, onOpen }: { onMenu: (e: React.MouseEvent, b: Branch) 
         <Section title="Forks" count={(t.forked_from ? 1 : 0) + t.forks.length}>
           {t.forked_from && (
             <div className="side-row" onClick={() => openResearch(t.forked_from!.research)} title={`Forked from ${t.forked_from.research} at ${shortId(t.forked_from.step)}`}>
-              <span className="side-check" /><span className="side-icon">↖</span>
+              <span className="side-check" /><span className="side-icon"><Icon name="forkedFrom" size={13} /></span>
               <span className="side-name">from {nameOf(t.forked_from.research, t.forked_from.name)}</span><span className="side-ab">{shortId(t.forked_from.step)}</span>
             </div>
           )}
           {t.forks.map((f) => (
             <div key={f.research} className="side-row" onClick={() => openResearch(f.research)} title={`Open ${f.research} (forked at ${shortId(f.step)})`}>
-              <span className="side-check" /><span className="side-icon">↘</span>
+              <span className="side-check" /><span className="side-icon"><Icon name="fork" size={13} /></span>
               <span className="side-name">{nameOf(f.research, f.name)}</span><span className="side-ab">{shortId(f.step)}</span>
             </div>
           ))}
@@ -253,14 +254,14 @@ function StepList({ onOpen, onMenu }: { onOpen: (d: DialogState) => void; onMenu
                   const cur = b.name === t.checked_out
                   return (
                     <span key={b.name} className={`pill${cur ? ' current' : ''}${b.merged_into ? ' merged' : ''}`} style={{ ['--pill' as any]: colors[b.name] }} title={cur ? `${b.name} — checked out (tip)` : `${b.name} — double-click to check out`}>
-                      {cur ? '✓ ' : ''}{b.name}
+                      {cur && <Icon name="check" size={11} strokeWidth={2.5} style={{ verticalAlign: -1, marginRight: 2 }} />}{b.name}
                     </span>
                   )
                 })}
-                <span className="kind-icon" title={s.kind}>{KIND_ICON[s.kind] ?? '•'}</span>
+                <span className="kind-icon" title={s.kind}><Icon name={KIND_ICON[s.kind] ?? 'note'} size={13} /></span>
                 <span className="step-title" style={{ fontWeight: isTip ? 600 : undefined }}>{s.title}</span>
-                {s.status === 'verified' && <span className="mark ok" title="verified">✓</span>}
-                {s.status === 'disputed' && <span className="mark warn" title="disputed">⚠</span>}
+                {s.status === 'verified' && <span className="mark ok" title="verified"><Icon name="verified" size={13} /></span>}
+                {s.status === 'disputed' && <span className="mark warn" title="disputed"><Icon name="disputed" size={13} /></span>}
                 <AnnotationCounts likes={s.stats?.likes ?? 0} comments={s.stats?.comments ?? 0} />
               </div>
               <span className="step-author">{s.author}</span>

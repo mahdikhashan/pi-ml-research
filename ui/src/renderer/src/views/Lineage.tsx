@@ -17,6 +17,7 @@ import type { GEdge, GNode, SimilarLink } from '../lib/types'
 import { PreviewBanner } from './trajectory/PreviewBanner'
 import { Timeline } from './trajectory/Timeline'
 import { Trajectory } from './trajectory/Trajectory'
+import { Icon } from '../components/Icon'
 
 type LEdge = GEdge & { score?: number }
 
@@ -154,7 +155,7 @@ function LineageGraph() {
             <SegmentedControl size="xs" value={direction} onChange={(v) => setL({ direction: v as any })}
               data={[{ value: 'up', label: 'Ancestors' }, { value: 'down', label: 'Descendants' }, { value: 'both', label: 'Both' }]} />
             <Group gap={4} w={150}><Text size="xs">Depth</Text><Slider style={{ flex: 1 }} size="xs" min={1} max={4} step={1} value={depth} onChange={(v) => setL({ depth: v })} /></Group>
-            <Tooltip label="Gap matrix"><ActionIcon variant={showMatrix ? 'light' : 'default'} onClick={() => setL({ showMatrix: !showMatrix })} aria-label="Gap matrix">▦</ActionIcon></Tooltip>
+            <Tooltip label="Gap matrix"><ActionIcon variant={showMatrix ? 'light' : 'default'} onClick={() => setL({ showMatrix: !showMatrix })} aria-label="Gap matrix"><Icon name="matrix" /></ActionIcon></Tooltip>
             <Chip size="xs" checked={sharedOnly} onChange={setSharedOnly} disabled={effectiveSeeds.length < 2}>Shared only</Chip>
             {graph && <Text size="xs" c="dimmed">{graph.nodes.length} nodes{graph.hidden ? ` · ${graph.hidden} used by one paper hidden` : ''}{graph.capped ? ` · ${graph.capped} more (reduce depth)` : ''}</Text>}
           </Group>

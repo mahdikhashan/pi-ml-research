@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { openExternal } from '../../lib/updates'
 import { CLAUDE_CODE, providerEnabled, useSettings, type ProviderInfo } from '../../lib/settings'
 import { PageTitle, errorText } from './common'
+import { Icon } from '../Icon'
 
 export function ProvidersPanel() {
   const st = useSettings()
@@ -43,7 +44,7 @@ export function ProvidersPanel() {
       <PageTitle intro="Choose the model providers the chat agent (pi) can use. The research pipelines (extraction, analysis) always run on Claude Code.">Providers</PageTitle>
       <Group gap="xs">
         <Button size="xs" variant="default" leftSection="+" onClick={() => setAdding(true)} disabled={!bridge || !st.providers}>Add a provider</Button>
-        <Button size="xs" variant="default" leftSection="↻" loading={busy} onClick={() => refresh(true)}>Refresh</Button>
+        <Button size="xs" variant="default" leftSection={<Icon name="refresh" size={14} />} loading={busy} onClick={() => refresh(true)}>Refresh</Button>
         <Text size="sm" c="dimmed">{status}</Text>
       </Group>
       {!bridge && <Text size="xs" c="dimmed">API keys can be added in the desktop app only: it keeps them encrypted in the macOS Keychain.</Text>}
@@ -76,7 +77,7 @@ function Card({ icon, iconColor, title, subtitle, subtitleColor, actions, childr
         {actions}
         {children && (
           <ActionIcon variant="subtle" color="gray" onClick={() => setOpen(!open)} aria-label={open ? 'Collapse' : 'Expand'}>
-            <span style={{ display: 'inline-block', transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 120ms' }}>⌄</span>
+            <Icon name="chevronDown" style={{ transform: open ? 'rotate(180deg)' : undefined, transition: 'transform 120ms' }} />
           </ActionIcon>
         )}
       </Group>
@@ -126,7 +127,7 @@ function ClaudeCodeCard({ enabled, onToggle }: { enabled: boolean; onToggle: (on
           Install and sign in to Claude Code in your terminal. pi-ml-research starts it when needed, with your own login and billing.
           The pipelines (extraction, analysis) always use it; this switch decides whether the chat can use it too.
           {c?.auth === null ? ' This version cannot report its sign-in, so only installation and version are checked.' : ''}
-          {' '}Requires v{c?.min_version ?? '2.0.0'}+. <Anchor size="xs" onClick={() => openExternal('https://claude.com/claude-code')}>Setup ↗</Anchor>
+          {' '}Requires v{c?.min_version ?? '2.0.0'}+. <Anchor size="xs" onClick={() => openExternal('https://claude.com/claude-code')}>Setup <Icon name="external" size={11} style={{ verticalAlign: -1 }} /></Anchor>
         </Text>
       </Stack>
     </Card>

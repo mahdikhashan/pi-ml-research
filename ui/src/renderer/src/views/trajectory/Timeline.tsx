@@ -9,6 +9,7 @@ import { useStore } from '../../lib/store'
 import { useIsDark } from '../../lib/theme'
 import { KIND_ICON, branchColors, fullTime, newestFirst, shortId, truncate } from '../../lib/trajectory'
 import type { Step, Trajectory } from '../../lib/types'
+import { Icon } from '../../components/Icon'
 
 type Mode = 'step' | 'time'
 const PAD_L = 132
@@ -152,20 +153,18 @@ function TimelineInner({ t }: { t: Trajectory }) {
   // Markers above the lanes, staggered into rows so they do not overlap.
   const markers = useMemo(() => {
     const ends = Array(MARK_ROWS).fill(-Infinity) as number[]
-    const out: { i: number; row: number; text: string; color: string }[] = []
+    const out: { i: number; row: number; label: string; likes: number; comments: number; color: string }[] = []
     asc.forEach((s, i) => {
       const likes = s.stats?.likes ?? 0
       const comments = s.stats?.comments ?? 0
       if (!s.status && !likes && !comments) return
-      const head = s.status === 'verified' ? '✓ ' : s.status === 'disputed' ? '⚠ ' : ''
-      const extra = `${likes ? ` ★${likes}` : ''}${comments ? ` 💬${comments}` : ''}`.trim()
-      const text = s.status ? `${head}${truncate(s.title.replace(/^Analysis( on [^:]+)?: ?/, ''), 26)}${extra ? ' ' + extra : ''}` : extra
-      const w = text.length * CHAR_W
+      const label = s.status ? truncate(s.title.replace(/^Analysis( on [^:]+)?: ?/, ''), 26) : ''
+      const w = markerWidth(label, s.status, likes, comments)
       const x = geo.xs[i] - 4
       let row = ends.findIndex((e) => e < x - 6)
       if (row === -1) row = ends.indexOf(Math.min(...ends))
       ends[row] = x + w
-      out.push({ i, row, text, color: s.status === 'verified' ? 'var(--mantine-color-teal-6)' : s.status === 'disputed' ? 'var(--mantine-color-red-6)' : 'var(--pmr-muted)' })
+      out.push({ i, row, label, likes, comments, color: s.status === 'verified' ? 'var(--mantine-color-teal-6)' : s.status === 'disputed' ? 'var(--mantine-color-red-6)' : 'var(--pmr-muted)' })
     })
     return out
   }, [asc, geo])
@@ -219,11 +218,11 @@ function TimelineInner({ t }: { t: Trajectory }) {
       <div className="timeline-controls">
         <Tooltip label={playing ? 'Pause' : 'Play from the start'}>
           <ActionIcon size="lg" variant="filled" color={dark ? 'gray' : 'dark'} onClick={() => { if (!playing && cursor >= n) move(0); setPlaying(!playing) }} aria-label={playing ? 'Pause' : 'Play'}>
-            {playing ? '❚❚' : '▶'}
+            <Icon name={playing ? 'pause' : 'play'} size={16} fill="currentColor" />
           </ActionIcon>
         </Tooltip>
-        <Tooltip label="Step back"><ActionIcon size="lg" variant="default" onClick={() => { setPlaying(false); move(cursor - 1) }} disabled={cursor <= 0} aria-label="Step back">⏮</ActionIcon></Tooltip>
-        <Tooltip label="Step forward"><ActionIcon size="lg" variant="default" onClick={() => { setPlaying(false); move(cursor + 1) }} disabled={cursor >= n} aria-label="Step forward">⏭</ActionIcon></Tooltip>
+        <Tooltip label="Step back"><ActionIcon size="lg" variant="default" onClick={() => { setPlaying(false); move(cursor - 1) }} disabled={cursor <= 0} aria-label="Step back"><Icon name="stepBack" /></ActionIcon></Tooltip>
+        <Tooltip label="Step forward"><ActionIcon size="lg" variant="default" onClick={() => { setPlaying(false); move(cursor + 1) }} disabled={cursor >= n} aria-label="Step forward"><Icon name="stepForward" /></ActionIcon></Tooltip>
         <Text size="xs" ff="monospace" c="dimmed" style={{ whiteSpace: 'nowrap', minWidth: 150 }}>
           {cursor >= n ? `tip · ${n}/${n}` : `${cursor + 1}/${n} · ${fullTime(asc[cursor].at)}`}
         </Text>
@@ -239,8 +238,8 @@ function TimelineInner({ t }: { t: Trajectory }) {
             <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: '.08em' }}>State graph</Text>
             <Text size="sm" fw={600} truncate>{research?.name ?? t.research}</Text>
             <Text size="xs">
-              <span style={{ color: 'var(--mantine-color-teal-6)' }}>✓ {verified} verified</span>
-              {' · '}<span style={{ color: 'var(--mantine-color-red-6)' }}>⚠ {disputed} disputed</span>
+              <span style={{ color: 'var(--mantine-color-teal-6)' }}><Icon name="verified" size={12} style={{ verticalAlign: -2 }} /> {verified} verified</span>
+              {' · '}<span style={{ color: 'var(--mantine-color-red-6)' }}><Icon name="disputed" size={12} style={{ verticalAlign: -2 }} /> {disputed} disputed</span>
               <span style={{ color: 'var(--pmr-muted)' }}> · {t.branches.length} branches · {n} steps</span>
             </Text>
           </div>
@@ -280,7 +279,7 @@ function TimelineInner({ t }: { t: Trajectory }) {
               return (
                 <g key={s.id} opacity={faded(m.i) ? 0.25 : 1} style={{ cursor: 'pointer' }} onClick={() => { selectStep(s.id); move(m.i) }}>
                   <line x1={geo.xs[m.i]} x2={geo.xs[m.i]} y1={my + 4} y2={y(s.branch) - NODE_R - 2} stroke={m.color} strokeDasharray="1.5 3" strokeOpacity={0.8} />
-                  <text x={geo.xs[m.i] - 4} y={my} fontSize={11} fill={m.color} fontStyle="italic" fontWeight={s.status ? 600 : 400}>{m.text}</text>
+                  <Marker x={geo.xs[m.i] - 4} y={my} m={m} status={s.status} />
                 </g>
               )
             })}
@@ -305,7 +304,7 @@ function TimelineInner({ t }: { t: Trajectory }) {
                   <title>{`${s.title}\n${s.branch} · ${s.author} · ${fullTime(s.at)}${head ? `\nhead of ${head.name}` : ''}`}</title>
                   {isSel && <circle cx={x} cy={yy} r={NODE_R + 4.5} fill="none" stroke={BLUE} strokeWidth={1.5} />}
                   <circle cx={x} cy={yy} r={NODE_R} fill={nodeFill} stroke={c} strokeWidth={s.id === t.tip ? 3.5 : 2.5} />
-                  <text x={x} y={yy + 3.8} fontSize={11} textAnchor="middle" fill={c} fontWeight={700}>{KIND_ICON[s.kind] ?? '•'}</text>
+                  <Icon name={KIND_ICON[s.kind] ?? 'note'} x={x - 5.5} y={yy - 5.5} size={11} strokeWidth={2.25} color={c} />
                   {labelChars[i] > 0 && <text x={x + NODE_R + 4} y={yy - NODE_R - 2} fontSize={11} fill={text}>{truncate(s.title.replace(/^(Added|Asked:|Saved opportunity:) /, ''), labelChars[i])}</text>}
                 </g>
               )
@@ -327,4 +326,34 @@ function TimelineInner({ t }: { t: Trajectory }) {
       </div>
     </div>
   )
+}
+
+// A marker above the lanes: [status icon] label [★ n] [💬 n], with Lucide icons drawn inline in the SVG.
+const MI = 11 // marker icon size
+function markerWidth(label: string, status: string | null | undefined, likes: number, comments: number): number {
+  let w = (status ? MI + 3 : 0) + label.length * CHAR_W
+  for (const k of [likes, comments]) if (k) w += (w ? 5 : 0) + MI + 2 + String(k).length * CHAR_W
+  return w
+}
+
+function Marker({ x, y, m, status }: { x: number; y: number; m: { label: string; likes: number; comments: number; color: string }; status?: string | null }) {
+  const parts: React.ReactNode[] = []
+  let cx = x
+  if (status === 'verified' || status === 'disputed') {
+    parts.push(<Icon key="s" name={status} x={cx} y={y - MI + 2} size={MI} strokeWidth={2.25} color={m.color} />)
+    cx += MI + 3
+  }
+  if (m.label) {
+    parts.push(<text key="l" x={cx} y={y} fontSize={11} fill={m.color} fontStyle="italic" fontWeight={status ? 600 : 400}>{m.label}</text>)
+    cx += m.label.length * CHAR_W
+  }
+  for (const [k, name] of [[m.likes, 'like'], [m.comments, 'comment']] as const) {
+    if (!k) continue
+    if (cx > x) cx += 5
+    parts.push(<Icon key={name} name={name} x={cx} y={y - MI + 2} size={MI} color="var(--pmr-muted)" />)
+    cx += MI + 2
+    parts.push(<text key={name + 'n'} x={cx} y={y} fontSize={11} fill="var(--pmr-muted)">{k}</text>)
+    cx += String(k).length * CHAR_W
+  }
+  return <>{parts}</>
 }

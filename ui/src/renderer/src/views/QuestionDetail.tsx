@@ -5,6 +5,7 @@ import { Annotations } from '../components/Annotations'
 import { askChat } from '../components/PaperDrawer'
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
+import { Icon } from '../components/Icon'
 
 export function QuestionDetail({ qid, onBack }: { qid: string; onBack: () => void }) {
   const s = useStore()
@@ -17,7 +18,7 @@ export function QuestionDetail({ qid, onBack }: { qid: string; onBack: () => voi
   }
   return (
     <ScrollArea style={{ flex: 1 }} p="md">
-      <Button size="compact-xs" variant="subtle" onClick={onBack} mb="sm">← All questions</Button>
+      <Button size="compact-xs" variant="subtle" onClick={onBack} mb="sm" leftSection={<Icon name="back" size={14} />}>All questions</Button>
       {!d ? <Loader size="sm" /> : d.error ? <Text c="red">Could not load question.</Text> : (
         <Stack gap="sm" maw={900}>
           <Group gap={6}>

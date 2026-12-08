@@ -7,6 +7,7 @@ import { api, enc } from '../../lib/api'
 import { useStore } from '../../lib/store'
 import { BASIS_COLOR, KIND_ICON, KIND_LABEL, branchColors, fullTime, shortId } from '../../lib/trajectory'
 import type { Snapshot, StepDetail as Detail } from '../../lib/types'
+import { Icon } from '../../components/Icon'
 
 export function StepDetail({ stepId }: { stepId: string | null }) {
   const slug = useStore((s) => s.slug)
@@ -87,10 +88,10 @@ function StepTab({ d, stepId, color }: { d: Detail | null; stepId: string; color
   return (
     <Stack gap={10}>
       <Group gap={6}>
-        <Badge variant="light" color="gray" tt="none" leftSection={<span>{KIND_ICON[step.kind] ?? '•'}</span>}>{KIND_LABEL[step.kind] ?? step.kind}</Badge>
+        <Badge variant="light" color="gray" tt="none" leftSection={<Icon name={KIND_ICON[step.kind] ?? 'note'} size={12} />}>{KIND_LABEL[step.kind] ?? step.kind}</Badge>
         <Badge variant="outline" color="gray" tt="none" leftSection={<span className="dot" style={{ background: color }} />}>{step.branch}</Badge>
-        {step.status === 'verified' && <Badge color="teal" variant="light">✓ verified</Badge>}
-        {step.status === 'disputed' && <Badge color="red" variant="light">⚠ disputed</Badge>}
+        {step.status === 'verified' && <Badge color="teal" variant="light" leftSection={<Icon name="verified" size={12} />}>verified</Badge>}
+        {step.status === 'disputed' && <Badge color="red" variant="light" leftSection={<Icon name="disputed" size={12} />}>disputed</Badge>}
         {step.parents.length > 0 && <Text size="xs" c="dimmed">parent{step.parents.length > 1 ? 's' : ''} {step.parents.map((x, i) => (
           <span key={x}>{i > 0 && ', '}<Anchor size="xs" ff="monospace" onClick={() => selectStep(x)}>{shortId(x)}</Anchor></span>
         ))}</Text>}
