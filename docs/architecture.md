@@ -16,7 +16,7 @@ React renderer                 ├─ LLMBackend protocol ── ClaudeCodeBacke
 ## Processes
 
 - **Electron main** (`ui/src/main/index.ts`) finds a free port, starts `pi-ml-research serve --port N` (dev: `backend/python/.venv/bin/pi-ml-research`; packaged: the PyInstaller binary in `Resources/backend`), waits for `PMR_READY <url>`, and hands the URL to the renderer through the preload bridge.
-- **Backend** (`pi_ml_research/api.py`) serves HTTP for reads and commands and a WebSocket that streams events from the bus (`pi_ml_research/live.py`): `delta`, `records`, `job`, `ui`, `chat`, `research`.
+- **Backend** (`pi_ml_research/api.py`) serves HTTP for reads and commands and a WebSocket that streams events from the bus (`pi_ml_research/live.py`): `delta`, `records`, `job`, `ui`, `chat`, `research`, `trajectory`.
 - **Chat** (`pi_ml_research/chat.py`) starts the **pi agent sidecar** once and sends it one `prompt` per user message: the composed chat prompt (from the prompt fragments), the UI context (view, selection, focus), images, the chat model and the MCP servers to attach. It turns the sidecar's events into the UI's chat events (`start`, `init`, `text`, `tool`, `tool_result`, `done`, `error`). `ui_*` tools post commands that the backend broadcasts; the renderer executes them (`runUiCommand` in `ui/src/renderer/src/lib/store.ts`).
 - **Agent sidecar** (`agent/`, TypeScript, bundled to `agent/dist/agent.mjs`; in the packaged app run by Electron's binary with `ELECTRON_RUN_AS_NODE`). See below.
 
@@ -55,6 +55,22 @@ The ⚙︎ dialog (`ui/src/renderer/src/components/Settings.tsx`, pages in `comp
 - coverage matrices (method × dataset, × task)
 
 `Index.apply(ops)` takes JSON operations (`upsert_node`, `add_edge`, `remove_node`, `restore_node`, `set_text`, …) and returns a **delta** — nodes/edges that became visible or hidden — which the backend broadcasts and the UI applies in place. Snapshots are saved with bincode; if a snapshot is missing or stale, the index is rebuilt from the ledger-derived state and the paper library.
+
+## Trajectory
+
+A research's history is a git-style commit DAG over its ledger (`pi_ml_research/trajectory.py`). Each ledger line is a **step**: `id`, `parents` (two for a merge), `branch`, `kind` (the event type), `title`, `author`, `at`, `payload` (the event's own fields), `refs` (papers, methods, questions, opportunities it touches) and an optional `status` (`verified` / `disputed` for analysis steps). A **branch** is a named line of inquiry; its head is its newest step, or its base until it has one. The **tip** is the head of the checked-out branch (`HEAD`) and is what the workspace shows.
+
+- **Migration.** Ledger lines written before trajectories have no step fields. On read they become a linear `main` with deterministic ids (`"s_" + sha1(f"{slug}:{line_no}:{line}")[:12]`, 0-based line number, the line as stored), so the ids are stable across restarts. Lines are never rewritten; new lines are written as whole steps.
+- **State at a step** (`state_at`) folds every ancestor of the step in ledger order: papers (in order), removed, aliases, the researcher's own questions and methods, and opportunity ids. A merge step's ancestors include both sides, so a merge is the union of both, with the later step winning (the source's removals apply). Analysis results (`analysis.json`) are not per branch.
+- **Every mutation is a step.** `Workspace._ledger()` appends to the checked-out branch. The author is `settings.user_name` for requests from the UI, the `X-PMR-Author` header when one is sent (the MCP server sends `chat`), and `pipeline` for background jobs (ingest, analysis).
+- **Checkout** sets `HEAD`, replaces the derived state with `state_at(tip)`, rebuilds the Rust index (its `rev` keeps increasing across rebuilds) and publishes `records {reload: true}`. The rebuild is skipped when the state is unchanged.
+- **Questions and methods.** `POST questions` opens `q/<slug>` from a step, checks it out and adds a `question_asked` step plus a user question (`origin: "user"`, node `q:uq-<slug>`; analysis clustering never touches it). `POST methods` opens `m/<key>` and adds a `method_added` step plus a method node (`attrs.origin: "user"`, visible on its own) with `extends` (basis method) or `cites` (basis citation) edges to what it builds on.
+- **Merge** appends a `merge` step on the target with parents `[target head, source head]` and marks the source `merged_into`. **Fork** creates a new research whose first steps are `research_created` and `fork` (the `fork` payload carries the seeded state), with `research.json.forked_from = {research, step, name}`; the source lists it in `forks.json`. Analysis, map positions and the opportunities in that state are copied.
+- **Annotations** (comments and likes on a branch, step, question or opportunity) live in `annotations.jsonl` and never change state. One like per author per target.
+- **Links and basis.** `GET steps/{id}` returns the graph links around the step's refs from the live index, each with a basis: `citation` (`cites`), `method` (`introduces`, `uses`, `extends`, `compares`, `originates_in`), `similarity` (`similar_to`), `dataset` (`evaluates_on`), `task` (`addresses`), `question` (`asks`). `similar_to` links are never stored: `GET similar-links` computes them with the index's `knn_id` on the `paper` field above a threshold.
+- **Live.** Every new step, branch, checkout, merge, fork or annotation publishes `{"type": "trajectory", "research": slug}`.
+
+Endpoints (under `/api/r/{slug}`): `GET trajectory`, `GET steps/{id}`, `GET snapshot?step=`, `POST branches`, `POST checkout`, `POST questions`, `POST methods`, `POST merge`, `POST fork`, `GET|POST annotations`, `DELETE annotations/{id}`, `GET similar-links`.
 
 ## Storage
 
