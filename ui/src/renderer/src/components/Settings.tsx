@@ -11,16 +11,17 @@ import { McpPanel } from './settings/Mcp'
 import { ProvidersPanel } from './settings/Providers'
 import { ToolsPanel } from './settings/Tools'
 import { PageTitle } from './settings/common'
+import { Icon, type IconName } from './Icon'
 
 export type SettingsSection = 'providers' | 'agent' | 'general' | 'mcp' | 'tools' | 'appearance'
 
-const NAV: { id: SettingsSection; label: string; icon: string }[] = [
-  { id: 'providers', label: 'Providers', icon: '⚿' },
-  { id: 'agent', label: 'Agent', icon: '◎' },
-  { id: 'general', label: 'General', icon: '⚙︎' },
-  { id: 'mcp', label: 'MCP servers', icon: '⌁' },
-  { id: 'tools', label: 'Tools', icon: '⚒' },
-  { id: 'appearance', label: 'Appearance', icon: '◐' }
+const NAV: { id: SettingsSection; label: string; icon: IconName }[] = [
+  { id: 'providers', label: 'Providers', icon: 'providers' },
+  { id: 'agent', label: 'Agent', icon: 'agent' },
+  { id: 'general', label: 'General', icon: 'general' },
+  { id: 'mcp', label: 'MCP servers', icon: 'mcp' },
+  { id: 'tools', label: 'Tools', icon: 'tools' },
+  { id: 'appearance', label: 'Appearance', icon: 'appearance' }
 ]
 
 export function SettingsDialog({ opened, onClose, initial = 'providers' }: { opened: boolean; onClose: () => void; initial?: SettingsSection }) {
@@ -38,7 +39,7 @@ export function SettingsDialog({ opened, onClose, initial = 'providers' }: { ope
         <Stack gap={2} className="settings-nav">
           {NAV.map((n) => (
             <NavLink key={n.id} label={n.label} active={section === n.id} onClick={() => setSection(n.id)} variant="light" color="gray"
-              leftSection={<span style={{ width: 16, textAlign: 'center', opacity: 0.7 }}>{n.icon}</span>} style={{ borderRadius: 6 }} />
+              leftSection={<Icon name={n.icon} style={{ opacity: 0.75 }} />} style={{ borderRadius: 6 }} />
           ))}
         </Stack>
         <ScrollArea style={{ flex: 1, minWidth: 0 }} offsetScrollbars type="auto">

@@ -3,6 +3,7 @@ import { Anchor, Badge, Button, Divider, Drawer, Group, Loader, ScrollArea, Segm
 import { useEffect, useState } from 'react'
 import { api, enc } from '../lib/api'
 import { useStore } from '../lib/store'
+import { Icon } from './Icon'
 
 export function askChat(text: string) {
   useStore.setState((st) => ({ chat: { ...st.chat, open: true, draft: text } }))
@@ -69,7 +70,7 @@ export function PaperDrawer() {
           {p.metrics?.length > 0 && (<>
             <Divider label="Headline results" labelPosition="left" />
             <Table fz="xs" verticalSpacing={2}><Table.Tbody>{p.metrics.map((r: any, i: number) => (
-              <Table.Tr key={i}><Table.Td>{r.method_key}</Table.Td><Table.Td>{r.dataset_key}</Table.Td><Table.Td>{r.metric}</Table.Td><Table.Td fw={600}>{r.value}{r.is_sota_claim ? ' ★' : ''}</Table.Td></Table.Tr>
+              <Table.Tr key={i}><Table.Td>{r.method_key}</Table.Td><Table.Td>{r.dataset_key}</Table.Td><Table.Td>{r.metric}</Table.Td><Table.Td fw={600}>{r.value}{r.is_sota_claim && <Icon name="like" size={11} fill="currentColor" style={{ marginLeft: 4, verticalAlign: -1 }} aria-label="SOTA claim" />}</Table.Td></Table.Tr>
             ))}</Table.Tbody></Table>
           </>)}
           {[['Limitations', p.limitations], ['Future work', p.future_work], ['Assumptions', p.assumptions]].filter(([, v]) => (v as any[])?.length).map(([k, v]) => (

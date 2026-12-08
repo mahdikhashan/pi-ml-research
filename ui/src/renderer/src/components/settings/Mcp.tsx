@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../../lib/api'
 import { useSettings, type McpServer } from '../../lib/settings'
 import { PageTitle, errorText } from './common'
+import { Icon } from '../Icon'
 
 interface Status { status: Record<string, string>; tools?: Record<string, number>; checked_at: string | null }
 
@@ -53,14 +54,14 @@ export function McpPanel() {
       <PageTitle intro="MCP servers give the chat agent more tools (stdio servers, started on the first chat message). Their tools are named after the server, e.g. neurips_search_papers.">MCP servers</PageTitle>
       <Group gap="xs">
         <Button size="xs" variant="default" leftSection="+" onClick={() => setAdding(true)}>Add server</Button>
-        <Button size="xs" variant="default" leftSection="↻" loading={checking} onClick={check} disabled={!servers.some((m) => m.enabled)}>Check servers</Button>
+        <Button size="xs" variant="default" leftSection={<Icon name="refresh" size={14} />} loading={checking} onClick={check} disabled={!servers.some((m) => m.enabled)}>Check servers</Button>
         <Text size="sm" c="dimmed">{msg || (status?.checked_at ? `Last reported ${new Date(status.checked_at).toLocaleString()}.` : '')}</Text>
       </Group>
       {servers.length === 0 && <Text size="sm" c="dimmed">No MCP servers.</Text>}
       {servers.map((m, i) => (
         <div key={m.name} className="provider-card">
           <Group gap="md" wrap="nowrap" px="md" py="sm">
-            <div className="provider-icon">⌁</div>
+            <div className="provider-icon"><Icon name="mcp" /></div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <Group gap="xs"><Text fw={500}>{m.name}</Text>{badge(m)}</Group>
               <Text size="xs" c="dimmed" ff="monospace" truncate title={[m.command, ...m.args].join(' ')}>{[m.command, ...m.args.map(quote)].join(' ')}</Text>

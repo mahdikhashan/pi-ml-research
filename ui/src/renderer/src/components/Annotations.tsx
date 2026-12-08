@@ -7,6 +7,7 @@ import { useSettings, userName } from '../lib/settings'
 import { useStore } from '../lib/store'
 import { relTime } from '../lib/trajectory'
 import type { Annotation, AnnotationTargetType } from '../lib/types'
+import { Icon } from './Icon'
 
 export function useAnnotations(type: AnnotationTargetType, id: string | null) {
   const slug = useStore((s) => s.slug)
@@ -65,10 +66,10 @@ export function Annotations({ type, id, compact = false }: { type: AnnotationTar
       <Group gap={6}>
         <Tooltip label={likes.length ? `Liked by ${[...new Set(likes.map((l) => l.author))].join(', ')}` : 'Like'}>
           <Button size="compact-xs" variant={mine ? 'light' : 'default'} color={mine ? 'yellow' : 'gray'} onClick={toggleLike} disabled={busy || items === null}
-            leftSection={<span aria-hidden>{mine ? '★' : '☆'}</span>} aria-label={mine ? 'Unlike' : 'Like'}>{likes.length}</Button>
+            leftSection={<Icon name="like" size={13} fill={mine ? 'currentColor' : 'none'} />} aria-label={mine ? 'Unlike' : 'Like'}>{likes.length}</Button>
         </Tooltip>
         <Button size="compact-xs" variant={open ? 'light' : 'default'} color="gray" onClick={() => setOpen(!open)}
-          leftSection={<span aria-hidden>💬</span>} aria-label="Comments">{comments.length}</Button>
+          leftSection={<Icon name="comment" size={13} />} aria-label="Comments">{comments.length}</Button>
         {error && <Text size="xs" c="dimmed" truncate maw={260} title={error}>Annotations unavailable</Text>}
       </Group>
       {open && (
@@ -79,7 +80,7 @@ export function Annotations({ type, id, compact = false }: { type: AnnotationTar
                 <Text size="xs"><b>{c.author}</b> <Text span size="xs" c="dimmed">{relTime(c.at)}</Text></Text>
                 {c.author === me && (
                   <Tooltip label="Delete comment">
-                    <ActionIcon size="xs" variant="subtle" color="gray" onClick={() => remove(c.id)} aria-label="Delete comment">×</ActionIcon>
+                    <ActionIcon size="xs" variant="subtle" color="gray" onClick={() => remove(c.id)} aria-label="Delete comment"><Icon name="close" size={12} /></ActionIcon>
                   </Tooltip>
                 )}
               </Group>
@@ -101,8 +102,9 @@ export function Annotations({ type, id, compact = false }: { type: AnnotationTar
 export function AnnotationCounts({ likes, comments }: { likes: number; comments: number }) {
   if (!likes && !comments) return null
   return (
-    <span style={{ fontSize: 11, color: 'var(--pmr-muted)', whiteSpace: 'nowrap' }}>
-      {likes ? `★${likes}` : ''}{likes && comments ? ' ' : ''}{comments ? `💬${comments}` : ''}
+    <span className="icon-counts">
+      {likes > 0 && <span><Icon name="like" size={11} />{likes}</span>}
+      {comments > 0 && <span><Icon name="comment" size={11} />{comments}</span>}
     </span>
   )
 }

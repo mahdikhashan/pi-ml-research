@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../lib/api'
 import { CLAUDE_CODE, CLAUDE_MODELS, chatProviders, useSettings, type PipelineRole, type Settings } from '../../lib/settings'
 import { Row, Section, errorText } from './common'
+import { Icon } from '../Icon'
 
 const ROLES: { role: PipelineRole; label: string; description: string }[] = [
   { role: 'extractor', label: 'Extractor', description: 'Reads each paper in full and extracts its fields' },
@@ -96,7 +97,7 @@ function CatalogRow() {
   const n = st.providers?.reduce((sum, p) => sum + p.models.length, 0)
   return (
     <Row label="Model catalog" description={msg || `Check pi for new models${n ? ` · ${n} models known` : ''}`}>
-      <Tooltip label="Refresh the model catalog"><ActionIcon variant="default" size="lg" loading={busy} onClick={refresh} aria-label="Refresh the model catalog">↻</ActionIcon></Tooltip>
+      <Tooltip label="Refresh the model catalog"><ActionIcon variant="default" size="lg" loading={busy} onClick={refresh} aria-label="Refresh the model catalog"><Icon name="refresh" /></ActionIcon></Tooltip>
     </Row>
   )
 }
