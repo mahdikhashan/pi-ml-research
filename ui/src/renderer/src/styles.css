@@ -46,8 +46,7 @@ body { background: var(--pmr-bg); }
 .lineage-wrap { flex: 1; display: flex; min-height: 0; }
 .lineage-graph { flex: 1 1 60%; min-width: 0; min-height: 0; position: relative; background: var(--pmr-bg); }
 .lineage-graph .react-flow { --xy-background-color: var(--pmr-bg); }
-.matrix-pane { flex: 0 0 380px; border-left: 1px solid var(--pmr-border); background: var(--pmr-surface); display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
-@media (max-width: 1100px) { .lineage-wrap { flex-direction: column; } .matrix-pane { flex: 0 0 38%; border-left: none; border-top: 1px solid var(--pmr-border); } }
+.gaps-page { flex: 1; min-height: 0; background: var(--pmr-surface); display: flex; flex-direction: column; overflow: hidden; }
 .matrix { border-collapse: collapse; font-size: 11px; }
 .matrix th { font-weight: 500; color: var(--pmr-text-2); white-space: nowrap; }
 .matrix th.col { writing-mode: vertical-rl; transform: rotate(180deg); padding: 4px 2px; max-height: 140px; overflow: hidden; text-overflow: ellipsis; }

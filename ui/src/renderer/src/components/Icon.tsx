@@ -3,7 +3,7 @@
 // Add a name here before using a new icon; do not import from lucide-react elsewhere.
 import {
   ArrowLeft, ArrowUp, ArrowUpRight, BadgeCheck, Box, Check, ChevronDown, ChevronRight, CircleDot,
-  Diamond, ExternalLink, FileText, GitBranch, GitFork, GitMerge, Grid3x3, Hammer, KeyRound, LayoutGrid, Link2,
+  Diamond, ExternalLink, FileText, GitBranch, GitFork, GitMerge, Hammer, KeyRound, LayoutGrid, Link2,
   Maximize2, MessageCircle, MessageSquare, Minus, Palette, Pause, Pencil, Play, Plug, Plus,
   RefreshCw, Search, Settings, Sigma, SkipBack, SkipForward, Sparkles, Square, SquareDashedMousePointer,
   Star, TriangleAlert, Undo2, X, type LucideIcon, type LucideProps
@@ -33,7 +33,6 @@ export const ICONS = {
   // map and graph
   boxSelect: SquareDashedMousePointer,
   fit: Maximize2,
-  matrix: Grid3x3,
   // annotations
   like: Star,
   comment: MessageCircle,
