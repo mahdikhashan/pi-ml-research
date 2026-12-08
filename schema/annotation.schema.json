@@ -1,0 +1,80 @@
+{
+  "$defs": {
+    "AnnotationTarget": {
+      "properties": {
+        "type": {
+          "enum": [
+            "branch",
+            "step",
+            "question",
+            "opportunity"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "title": "AnnotationTarget",
+      "type": "object"
+    }
+  },
+  "description": "A comment or a like on a branch, step, question or opportunity. Does not change research state.",
+  "properties": {
+    "id": {
+      "title": "Id",
+      "type": "string"
+    },
+    "target": {
+      "$ref": "#/$defs/AnnotationTarget"
+    },
+    "kind": {
+      "enum": [
+        "comment",
+        "like"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Text"
+    },
+    "author": {
+      "default": "you",
+      "title": "Author",
+      "type": "string"
+    },
+    "at": {
+      "default": "",
+      "title": "At",
+      "type": "string"
+    },
+    "extensions": {
+      "additionalProperties": true,
+      "title": "Extensions",
+      "type": "object"
+    }
+  },
+  "required": [
+    "id",
+    "target",
+    "kind"
+  ],
+  "title": "Annotation",
+  "type": "object"
+}

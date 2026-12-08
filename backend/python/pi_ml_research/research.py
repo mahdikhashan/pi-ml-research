@@ -2,8 +2,11 @@
 
 State on disk (researches/<slug>/):
     research.json        metadata (name, origin: whole_graph | data | empty)
-    ledger.jsonl         append-only events; the source of truth for graph mutations
-    state.json           derived working state (papers in order, removed, aliases, per-paper overlay)
+    ledger.jsonl         append-only events; the source of truth for graph mutations. Each event is a
+                         step of the research's trajectory (a commit DAG with branches; trajectory.py)
+    branches.json, HEAD, forks.json, annotations.jsonl   trajectory registry, see trajectory.py
+    state.json           derived working state at the checked-out tip (papers in order, removed, aliases,
+                         user questions and methods, per-paper overlay)
     analysis.json        questions + answers from the last analysis
     opportunities.jsonl  saved opportunities
     index/index.bin      Rust index snapshot (rebuilt from ledger + library when missing or stale)
@@ -22,7 +25,7 @@ from pathlib import Path
 import pi_ml_research_index
 import numpy as np
 
-from . import library
+from . import library, trajectory
 from .live import bus
 from .paths import researches_dir, safe_name, slugify
 from .schema import DATASET_ROLE_EDGE, METHOD_ROLE_EDGE, Answer, Opportunity, Paper, Question, Research
@@ -63,16 +66,21 @@ class Workspace:
         self.removed: set[str] = set(st.get("removed", []))
         self.aliases: dict[str, str] = st.get("aliases", {})
         self.overlay: dict[str, dict] = st.get("overlay", {})
+        self.methods: dict[str, dict] = st.get("methods", {})  # user methods (method_added steps), by key
         self.index_rev: int = st.get("index_rev", -1)
         an = self._read_json("analysis.json", {})
         self.questions: dict[str, Question] = {q["id"]: Question.model_validate(q) for q in an.get("questions", [])}
         self.answers: dict[str, Answer] = {a["question_id"]: Answer.model_validate(a) for a in an.get("answers", [])}
+        for q in st.get("user_questions", []):
+            uq = Question.model_validate(q)
+            self.questions[uq.id] = uq
         self.analysis_meta: dict = an.get("meta", {})
         self.opportunities: list[Opportunity] = []
         op = self.dir / "opportunities.jsonl"
         if op.exists():
             self.opportunities = [Opportunity.model_validate_json(line) for line in op.read_text().splitlines() if line.strip()]
         self._views_timer: threading.Timer | None = None
+        self.traj = trajectory.Trajectory(self)
         self.index = self._open_index()
 
     # ---- creation ---------------------------------------------------------------------------
@@ -88,7 +96,9 @@ class Workspace:
             (d / sub).mkdir(parents=True, exist_ok=True)
         meta = Research(slug=slug, name=name, origin=origin, data_source=data_source, created_at=now(), description=description)
         (d / "research.json").write_text(meta.model_dump_json(indent=2))
-        (d / "ledger.jsonl").write_text(json.dumps({"type": "research_created", "at": now(), **meta.model_dump()}) + "\n")
+        root = trajectory.step_line("research_created", meta.model_dump(), branch="main", parents=[],
+                                    author=trajectory.current_author(), title=f"Created research {name}")
+        (d / "ledger.jsonl").write_text(json.dumps(root) + "\n")
         (d / "state.json").write_text(json.dumps({"papers": [], "removed": [], "aliases": {}, "overlay": {}}))
         return get_workspace(slug)  # one shared instance per research
 
@@ -98,14 +108,25 @@ class Workspace:
         p = self.dir / name
         return json.loads(p.read_text()) if p.exists() else default
 
-    def _ledger(self, event: dict) -> None:
-        with (self.dir / "ledger.jsonl").open("a") as f:
-            f.write(json.dumps({"at": now(), **event}) + "\n")
+    def _ledger(self, event: dict, **kw) -> dict:
+        """Record an event as a step on the checked-out branch (see trajectory.py)."""
+        return self.traj.append(event, **kw)
+
+    def user_questions(self) -> dict[str, Question]:
+        return {qid: q for qid, q in self.questions.items() if q.origin == "user"}
+
+    def state(self) -> dict:
+        """The derived state in the trajectory's shape (what a fold of the steps gives), without opportunities."""
+        return {"papers": list(self.papers), "removed": sorted(self.removed), "aliases": dict(self.aliases),
+                "questions": {qid: {"id": q.id, "question": q.question, "label": q.label, "paper_ids": list(q.paper_ids),
+                                    "origin": "user"} for qid, q in self.user_questions().items()},
+                "methods": json.loads(json.dumps(self.methods))}
 
     def save_state(self) -> None:
         with self.lock:
             st = {"papers": self.papers, "removed": sorted(self.removed), "aliases": self.aliases,
-                  "overlay": self.overlay, "index_rev": self.index.rev}
+                  "user_questions": [q.model_dump() for q in self.user_questions().values()],
+                  "methods": self.methods, "overlay": self.overlay, "index_rev": self.index.rev}
             tmp = self.dir / "state.json.tmp"
             tmp.write_text(json.dumps(st))
             tmp.replace(self.dir / "state.json")
@@ -133,7 +154,10 @@ class Workspace:
         return self.rebuild_index()
 
     def rebuild_index(self):
-        """Rebuild the Rust index from the ledger-derived state and the library."""
+        """Rebuild the Rust index from the ledger-derived state and the library. The revision keeps
+        increasing across rebuilds (checkout, merge), so clients always see a new one."""
+        old = getattr(self, "index", None)
+        last_rev = max(old.rev if old is not None else -1, self.index_rev)
         self.index = pi_ml_research_index.Index()
         corpus = self.meta.data_source == neurips_corpus.NAME
         if corpus and neurips_corpus.is_downloaded():
@@ -149,8 +173,12 @@ class Workspace:
             self._set_paper_vectors(p)
             self._set_entity_vectors(p)
         batch += self._question_ops()
+        for m in self.methods.values():
+            batch += self._user_method_ops(m)
         batch += [{"op": "remove_node", "id": i} for i in self.removed]
         self.index.apply(json.dumps(batch))
+        if last_rev >= self.index.rev:
+            self.index.rev = last_rev + 1
         return self.index
 
     def _load_corpus_into_index(self) -> None:
@@ -252,12 +280,76 @@ class Workspace:
 
     def _question_ops(self) -> list[dict]:
         ops = []
+        members = set(self.papers)  # after a checkout, analysis questions may name papers this state lacks
         for q in self.all_questions().values():
             nid = question_node(q.id)
             ops.append({"op": "upsert_node", "id": nid, "kind": "question", "label": q.label,
                         "attrs": {"n_papers": q.n_papers, "status": q.status, "origin": q.origin}})
-            ops += [{"op": "add_edge", "src": pid, "dst": nid, "kind": "asks"} for pid in q.paper_ids]
+            ops += [{"op": "add_edge", "src": pid, "dst": nid, "kind": "asks"} for pid in q.paper_ids if pid in members]
         return ops
+
+    @staticmethod
+    def _user_method_ops(m: dict) -> list[dict]:
+        """A researcher's own method: a node (origin "user", visible on its own) with `extends` (basis
+        method) or `cites` (basis citation) edges to what it builds on."""
+        nid = method_node(m["key"])
+        ops = [{"op": "upsert_node", "id": nid, "kind": "method", "label": m.get("name") or m["key"],
+                "attrs": {"description": (m.get("description") or "")[:400], "formalization": m.get("formalization"),
+                          "origin": "user", "basis": m.get("basis") or "method"}},
+               {"op": "set_text", "id": nid, "text": f"{m.get('name', '')} {m.get('description') or ''}"}]
+        kind = "cites" if m.get("basis") == "citation" else "extends"
+        ops += [{"op": "add_edge", "src": nid, "dst": b, "kind": kind} for b in m.get("builds_on") or [] if b != nid]
+        return ops
+
+    # ---- trajectory -----------------------------------------------------------------------------
+
+    def apply_state(self, st: dict) -> bool:
+        """Replace the derived state with `st` (a fold of trajectory steps) and rebuild the index.
+        Used by checkout, merge and fork. Skips the rebuild when nothing changes."""
+        with self.lock:
+            mine = self.state()
+            if all(st.get(k) == v for k, v in mine.items()):
+                return False
+            self.papers = list(st["papers"])
+            self.removed = set(st["removed"])
+            self.aliases = dict(st["aliases"])
+            self.questions = {qid: q for qid, q in self.questions.items() if q.origin != "user"}
+            for qid, q in st["questions"].items():
+                self.questions[qid] = Question(id=qid, question=q.get("question", ""), label=q.get("label", ""),
+                                               paper_ids=q.get("paper_ids") or [], origin="user")
+            self.methods = json.loads(json.dumps(st["methods"]))
+            self.rebuild_index()
+            for pid in self.papers:
+                if not self.overlay.get(pid, {}).get("maps") and library.has_paper(pid):
+                    self.place(pid)
+            self.save_state()
+        self.schedule_views()
+        bus.publish({"type": "records", "research": self.slug, "reload": True})
+        return True
+
+    def add_user_question(self, q: Question) -> dict:
+        with self.lock:
+            self.questions[q.id] = q
+            step = self._ledger({"type": "question_asked", "question_id": q.id, "question": q.question,
+                                 "label": q.label, "paper_ids": q.paper_ids})
+            nid = question_node(q.id)
+            self.apply([{"op": "upsert_node", "id": nid, "kind": "question", "label": q.label,
+                         "attrs": {"n_papers": len(q.paper_ids), "status": None, "origin": "user"}},
+                        *[{"op": "add_edge", "src": pid, "dst": nid, "kind": "asks"} for pid in q.paper_ids],
+                        {"op": "restore_node", "id": nid}])
+            self.save_state()
+        self.schedule_views()
+        bus.publish({"type": "records", "research": self.slug, "questions": True})
+        return step
+
+    def add_user_method(self, m: dict) -> dict:
+        with self.lock:
+            self.methods[m["key"]] = m
+            step = self._ledger({"type": "method_added", **m})
+            self.apply(self._user_method_ops(m) + [{"op": "restore_node", "id": method_node(m["key"])}])
+            self.save_state()
+        self.schedule_views()
+        return step
 
     # ---- mutations ----------------------------------------------------------------------------
 
@@ -278,6 +370,8 @@ class Workspace:
             if new:
                 self.papers.append(p.id)
                 self._ledger({"type": "paper_added", "id": p.id})
+            elif p.id in self.removed:
+                self._ledger({"type": "node_restored", "id": p.id})
             self.removed.discard(p.id)
             self._set_paper_vectors(p)
             self._set_entity_vectors(p)
@@ -325,7 +419,8 @@ class Workspace:
             self.apply(ops)
             self.save_analysis()
             self.save_state()
-            self._ledger({"type": "analysis_completed", "questions": len(questions)})
+            status = trajectory.analysis_status([a.status for qid, a in self.answers.items() if not qid.startswith("nq")])
+            self._ledger({"type": "analysis_completed", "questions": len(questions)}, status=status)
         self.schedule_views()
         bus.publish({"type": "records", "research": self.slug, "questions": True})
 
@@ -435,9 +530,10 @@ class Workspace:
             upd["question_ids"] = sorted(set(p.question_ids) | set(ov["question_ids"]))
         return p.model_copy(update=upd) if upd else p
 
-    def paper_rows(self, only: list[str] | None = None) -> list[dict]:
+    def paper_rows(self, only: list[str] | None = None, ids: list[str] | None = None) -> list[dict]:
+        """Rows for the visible papers (or for `ids`, e.g. the papers of a snapshot)."""
         rows = []
-        ids = self.visible_papers()
+        ids = self.visible_papers() if ids is None else ids
         if only is not None:
             want = set(only)
             ids = [i for i in ids if i in want]
@@ -464,7 +560,7 @@ class Workspace:
         rows = []
         for q in self.all_questions().values():
             pids = [p for p in q.paper_ids if p in vis]
-            if not pids:
+            if not pids and q.origin != "user":
                 continue
             xs = [self.pos(p, "problem") or self.pos(p, "topic") for p in pids]
             xs = [x for x in xs if x]

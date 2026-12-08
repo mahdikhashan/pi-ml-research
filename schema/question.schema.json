@@ -146,7 +146,8 @@
       "default": "analysis",
       "enum": [
         "analysis",
-        "corpus"
+        "corpus",
+        "user"
       ],
       "title": "Origin",
       "type": "string"
