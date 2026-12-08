@@ -57,6 +57,8 @@ class Settings(BaseModel):
     entity_link_auto: float = 0.95  # similarity above which entities link without the auditor
     entity_link_floor: float = 0.82  # below this a new entity is created without the auditor
     ingest_concurrency: int = 3
+    # Author of the researcher's own trajectory steps and annotations.
+    user_name: str = "you"
     # MCP servers for the chat agent. None (older files) is filled from neurips_mcp/neurips_mcp_command.
     mcp_servers: list[McpServer] | None = None
     # Deprecated: read once into mcp_servers; kept so older files and readers keep working.

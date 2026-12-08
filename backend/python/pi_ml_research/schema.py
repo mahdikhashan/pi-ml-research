@@ -211,7 +211,8 @@ class Question(BaseModel):
     paper_ids: list[str] = Field(default_factory=list)
     map_x: float | None = None
     map_y: float | None = None
-    origin: Literal["analysis", "corpus"] = "analysis"
+    # "user": asked by the researcher (a question_asked step); never touched by analysis clustering.
+    origin: Literal["analysis", "corpus", "user"] = "analysis"
     extensions: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -318,6 +319,74 @@ class Research(BaseModel):
     data_source: str | None = None
     created_at: str
     description: str = ""
+    # Set when the research was forked from another one: {research, step, name}.
+    forked_from: dict[str, Any] | None = None
+    extensions: dict[str, Any] = Field(default_factory=dict)
+
+
+# --- trajectory (research history as a commit DAG) -----------------------------------------
+
+
+class StepRefs(BaseModel):
+    papers: list[str] = Field(default_factory=list)
+    methods: list[str] = Field(default_factory=list)
+    questions: list[str] = Field(default_factory=list)
+    opportunities: list[str] = Field(default_factory=list)
+
+
+class AnnotationStats(BaseModel):
+    likes: int = 0
+    comments: int = 0
+
+
+class Step(BaseModel):
+    """One ledger event seen as a commit. Events written before trajectories existed get a
+    deterministic id and a linear parent on `main` when they are read."""
+
+    id: str
+    parents: list[str] = Field(default_factory=list)
+    branch: str = "main"
+    kind: str = Field(description="The event type: research_created, paper_added, node_removed, node_restored, "
+                      "entity_linked, analysis_completed, opportunity_saved, corpus_loaded, question_asked, "
+                      "method_added, branch_created, merge, fork, note.")
+    title: str = ""
+    author: str = "you"
+    at: str = ""
+    payload: dict[str, Any] = Field(default_factory=dict, description="The original event fields.")
+    refs: StepRefs = Field(default_factory=StepRefs)
+    stats: AnnotationStats = Field(default_factory=AnnotationStats)
+    status: Literal["verified", "disputed"] | None = None
+    extensions: dict[str, Any] = Field(default_factory=dict)
+
+
+class Branch(BaseModel):
+    name: str
+    kind: Literal["main", "question", "method", "branch"] = "branch"
+    title: str = ""
+    head: str | None = None
+    base: str | None = None
+    created_at: str = ""
+    ahead: int = 0
+    behind: int = 0
+    merged_into: str | None = None
+    stats: AnnotationStats = Field(default_factory=AnnotationStats)
+    extensions: dict[str, Any] = Field(default_factory=dict)
+
+
+class AnnotationTarget(BaseModel):
+    type: Literal["branch", "step", "question", "opportunity"]
+    id: str
+
+
+class Annotation(BaseModel):
+    """A comment or a like on a branch, step, question or opportunity. Does not change research state."""
+
+    id: str
+    target: AnnotationTarget
+    kind: Literal["comment", "like"]
+    text: str | None = None
+    author: str = "you"
+    at: str = ""
     extensions: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -349,4 +418,7 @@ EXPORTED = {
     "opportunity": Opportunity,
     "research": Research,
     "extraction": Extraction,
+    "step": Step,
+    "branch": Branch,
+    "annotation": Annotation,
 }

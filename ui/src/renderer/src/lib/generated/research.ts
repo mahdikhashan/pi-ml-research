@@ -7,6 +7,9 @@ export type Origin = "whole_graph" | "data" | "empty";
 export type DataSource = string | null;
 export type CreatedAt = string;
 export type Description = string;
+export type ForkedFrom = {
+  [k: string]: unknown;
+} | null;
 
 export interface Research {
   schema_version?: SchemaVersion;
@@ -16,6 +19,7 @@ export interface Research {
   data_source?: DataSource;
   created_at: CreatedAt;
   description?: Description;
+  forked_from?: ForkedFrom;
   extensions?: Extensions;
 }
 export interface Extensions {

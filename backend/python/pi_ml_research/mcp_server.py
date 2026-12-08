@@ -16,6 +16,7 @@ from .paths import env
 
 API = env("API", "http://127.0.0.1:8765")
 SLUG = env("RESEARCH", "")
+HEADERS = {"X-PMR-Author": "chat"}  # trajectory steps made through these tools are the chat's
 
 mcp = MCPServer(
     "pi-ml-research",
@@ -31,13 +32,14 @@ mcp = MCPServer(
 
 
 def _get(path: str, **params) -> Any:
-    r = httpx.get(f"{API}/api/r/{SLUG}{path}", params={k: v for k, v in params.items() if v is not None}, timeout=60)
+    r = httpx.get(f"{API}/api/r/{SLUG}{path}", params={k: v for k, v in params.items() if v is not None}, headers=HEADERS,
+                  timeout=60)
     r.raise_for_status()
     return r.json()
 
 
 def _send(method: str, path: str, body: Any = None) -> Any:
-    r = httpx.request(method, f"{API}/api/r/{SLUG}{path}", json=body, timeout=60)
+    r = httpx.request(method, f"{API}/api/r/{SLUG}{path}", json=body, headers=HEADERS, timeout=60)
     r.raise_for_status()
     return r.json()
 

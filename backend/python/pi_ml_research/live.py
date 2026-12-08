@@ -3,7 +3,8 @@ asyncio loop, which fans them out to every connected WebSocket client.
 
 Event types: delta (index changes), research (list changed), job (progress), ui (commands from
 the chat agent to the workspace), chat (streamed chat events), records (paper/question records
-changed: refetch), toast.
+changed: refetch; reload=true after a checkout or merge), trajectory (a new step, branch, merge, fork or
+annotation: refetch the trajectory), toast.
 """
 from __future__ import annotations
 

@@ -43,6 +43,19 @@
       "title": "Description",
       "type": "string"
     },
+    "forked_from": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Forked From"
+    },
     "extensions": {
       "additionalProperties": true,
       "title": "Extensions",

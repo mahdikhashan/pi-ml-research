@@ -1,0 +1,106 @@
+{
+  "$defs": {
+    "AnnotationStats": {
+      "properties": {
+        "likes": {
+          "default": 0,
+          "title": "Likes",
+          "type": "integer"
+        },
+        "comments": {
+          "default": 0,
+          "title": "Comments",
+          "type": "integer"
+        }
+      },
+      "title": "AnnotationStats",
+      "type": "object"
+    }
+  },
+  "properties": {
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "kind": {
+      "default": "branch",
+      "enum": [
+        "main",
+        "question",
+        "method",
+        "branch"
+      ],
+      "title": "Kind",
+      "type": "string"
+    },
+    "title": {
+      "default": "",
+      "title": "Title",
+      "type": "string"
+    },
+    "head": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Head"
+    },
+    "base": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Base"
+    },
+    "created_at": {
+      "default": "",
+      "title": "Created At",
+      "type": "string"
+    },
+    "ahead": {
+      "default": 0,
+      "title": "Ahead",
+      "type": "integer"
+    },
+    "behind": {
+      "default": 0,
+      "title": "Behind",
+      "type": "integer"
+    },
+    "merged_into": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Merged Into"
+    },
+    "stats": {
+      "$ref": "#/$defs/AnnotationStats"
+    },
+    "extensions": {
+      "additionalProperties": true,
+      "title": "Extensions",
+      "type": "object"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "Branch",
+  "type": "object"
+}

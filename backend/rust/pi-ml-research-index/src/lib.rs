@@ -105,6 +105,12 @@ impl Index {
         self.s.rev
     }
 
+    /// Set the revision, e.g. so a rebuilt index (checkout) continues after the one it replaces.
+    #[setter]
+    fn set_rev(&mut self, rev: u64) {
+        self.s.rev = rev;
+    }
+
     /// Apply a JSON list of operations; returns the visibility delta as JSON.
     fn apply(&mut self, ops_json: &str) -> PyResult<String> {
         let ops: Vec<Op> = serde_json::from_str(ops_json).map_err(to_py_err)?;
