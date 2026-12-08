@@ -40,6 +40,9 @@ uv run pi-ml-research export-schema >/dev/null
 
 echo "==> 2/4 Freeze backend (PyInstaller)"
 rm -rf "$ROOT/backend/build" "$ROOT/backend/dist"
+# --copy-metadata: packages that call importlib.metadata.version() on themselves at import time.
+# pynndescent does (imported by umap when Analyse lays out 15+ papers); without its dist-info the
+# frozen backend fails with "No package metadata was found for pynndescent".
 uv run --with pyinstaller pyinstaller \
   --noconfirm --clean --onedir --name pi-ml-research-backend \
   --distpath "$ROOT/backend/dist" --workpath "$ROOT/backend/build" --specpath "$ROOT/backend/build" \
@@ -48,8 +51,13 @@ uv run --with pyinstaller pyinstaller \
   --collect-submodules pi_ml_research --collect-submodules uvicorn --collect-submodules langgraph \
   --collect-submodules mcp --hidden-import pi_ml_research_index --hidden-import sklearn.cluster \
   --collect-data pymupdf --copy-metadata fastembed \
+  --copy-metadata pynndescent --copy-metadata umap-learn \
   "$ROOT/backend/python/pi_ml_research/__main__.py"
 "$ROOT/backend/dist/pi-ml-research-backend/pi-ml-research-backend" --help >/dev/null && echo "backend binary OK"
+for dist in pynndescent umap_learn fastembed; do
+  ls -d "$ROOT"/backend/dist/pi-ml-research-backend/_internal/${dist}-*.dist-info >/dev/null 2>&1 \
+    || { echo "missing $dist metadata in the frozen backend"; exit 1; }
+done
 
 echo "==> pi agent sidecar (one bundled file, run by Electron in Node mode)"
 cd "$ROOT/agent"
