@@ -1,26 +1,55 @@
-// Lineage: a left-to-right DAG of papers, methods and datasets around a set of seeds
-// (the selection, a box-selected set, or one node plus depth). Right-click a node for actions.
+// Lineage: tabs Trajectory (the research's steps and branches, git-client style), Timeline (the same as a
+// state graph over time) and Graph: a left-to-right DAG of papers, methods and datasets around a set of
+// seeds (the selection, a box-selected set, or one node plus depth). Right-click a node for actions.
+// The Graph's basis filter says what a link rests on: citation, method, similarity, dataset or task.
 import dagre from '@dagrejs/dagre'
 import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from '@xyflow/react'
-import { ActionIcon, Badge, Button, Chip, Group, SegmentedControl, Slider, Stack, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, Chip, Group, SegmentedControl, Slider, Stack, Tabs, Text, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
 import { GapMatrix } from '../components/GapMatrix'
 import { PaperDrawer, askChat } from '../components/PaperDrawer'
 import { api, enc } from '../lib/api'
 import { EDGE_COLOR, KIND_COLOR } from '../lib/colors'
-import { ALL_KINDS, DEFAULT_KINDS, useStore } from '../lib/store'
+import { ALL_KINDS, DEFAULT_BASIS, DEFAULT_KINDS, useStore, type LineageTab } from '../lib/store'
 import { useIsDark } from '../lib/theme'
-import type { GEdge, GNode } from '../lib/types'
+import { BASES, BASIS_KINDS, basisOf } from '../lib/trajectory'
+import type { GEdge, GNode, SimilarLink } from '../lib/types'
+import { PreviewBanner } from './trajectory/PreviewBanner'
+import { Timeline } from './trajectory/Timeline'
+import { Trajectory } from './trajectory/Trajectory'
+
+type LEdge = GEdge & { score?: number }
+
+export function Lineage() {
+  const tab = useStore((s) => s.lineageTab)
+  const set = useStore((s) => s.set)
+  return (
+    <Tabs value={tab} onChange={(v) => v && set({ lineageTab: v as LineageTab })} keepMounted={false}
+      style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <Tabs.List px="sm" style={{ background: 'var(--pmr-surface)' }}>
+        <Tabs.Tab value="trajectory">Trajectory</Tabs.Tab>
+        <Tabs.Tab value="timeline">Timeline</Tabs.Tab>
+        <Tabs.Tab value="graph">Graph</Tabs.Tab>
+      </Tabs.List>
+      <PreviewBanner />
+      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+        {tab === 'trajectory' && <Trajectory />}
+        {tab === 'timeline' && <Timeline />}
+        {tab === 'graph' && <LineageGraph />}
+      </div>
+    </Tabs>
+  )
+}
 
 const MAX_NODES = 450
 const SIZE: Record<string, [number, number]> = { paper: [220, 54], method: [170, 30], dataset: [170, 30], task: [150, 28], ref: [190, 40], question: [200, 40] }
 
-function layout(nodes: GNode[], edges: GEdge[], seeds: Set<string>): { nodes: Node[]; edges: Edge[] } {
+function layout(nodes: GNode[], edges: LEdge[], seeds: Set<string>): { nodes: Node[]; edges: Edge[] } {
   const g = new dagre.graphlib.Graph()
   g.setGraph({ rankdir: 'RL', nodesep: 10, ranksep: 90, marginx: 20, marginy: 20, ranker: 'tight-tree' })
   g.setDefaultEdgeLabel(() => ({}))
   for (const n of nodes) { const [w, h] = SIZE[n.kind] || [160, 30]; g.setNode(n.id, { width: w, height: h }) }
-  for (const e of edges) if (e.kind !== 'originates_in' || e.src !== e.dst) g.setEdge(e.src, e.dst)
+  for (const e of edges) if ((e.kind !== 'originates_in' || e.src !== e.dst) && e.kind !== 'similar_to') g.setEdge(e.src, e.dst)
   dagre.layout(g)
   const rfNodes: Node[] = nodes.map((n) => {
     const p = g.node(n.id)
@@ -37,19 +66,25 @@ function layout(nodes: GNode[], edges: GEdge[], seeds: Set<string>): { nodes: No
       }
     }
   })
-  const rfEdges: Edge[] = edges.map((e) => ({
-    id: `${e.src}|${e.kind}|${e.dst}`, source: e.src, target: e.dst, label: e.kind === 'uses' || e.kind === 'originates_in' ? undefined : e.kind.replace('_', ' '),
-    labelStyle: { fontSize: 9, fill: '#868e96' }, labelBgStyle: { fill: 'var(--pmr-surface)', fillOpacity: 0.8 },
-    style: { stroke: EDGE_COLOR[e.kind] || '#adb5bd', strokeWidth: e.kind === 'extends' ? 2 : 1.1, strokeDasharray: e.kind === 'compares' ? '4 3' : undefined },
-    markerEnd: { type: MarkerType.ArrowClosed, width: 12, height: 12, color: EDGE_COLOR[e.kind] || '#adb5bd' }
-  }))
+  const rfEdges: Edge[] = edges.map((e) => {
+    const sim = e.kind === 'similar_to'
+    const color = sim ? 'var(--pmr-muted)' : EDGE_COLOR[e.kind] || '#adb5bd'
+    return {
+      id: `${e.src}|${e.kind}|${e.dst}`, source: e.src, target: e.dst,
+      label: sim ? `similar ${e.score != null ? e.score.toFixed(2) : ''}` : e.kind === 'uses' || e.kind === 'originates_in' ? undefined : e.kind.replace('_', ' '),
+      labelStyle: { fontSize: 9, fill: '#868e96' }, labelBgStyle: { fill: 'var(--pmr-surface)', fillOpacity: 0.8 },
+      style: { stroke: color, strokeWidth: e.kind === 'extends' ? 2 : 1.1, strokeDasharray: sim ? '6 4' : e.kind === 'compares' ? '4 3' : undefined },
+      markerEnd: sim ? undefined : { type: MarkerType.ArrowClosed, width: 12, height: 12, color }
+    }
+  })
   return { nodes: rfNodes, edges: rfEdges }
 }
 
-export function Lineage() {
+function LineageGraph() {
   const s = useStore()
   const dark = useIsDark()
   const { seeds, depth, direction, kinds, showMatrix } = s.lineage
+  const basis = s.lineage.basis ?? DEFAULT_BASIS
   const setL = (p: Partial<typeof s.lineage>) => s.set({ lineage: { ...s.lineage, ...p } })
   const [sub, setSub] = useState<{ nodes: GNode[]; edges: GEdge[] } | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; node: GNode } | null>(null)
@@ -62,10 +97,29 @@ export function Lineage() {
     api.get<{ nodes: GNode[]; edges: GEdge[] }>(`/api/r/${s.slug}/subgraph?seeds=${enc(effectiveSeeds.join(','))}&depth=${depth}&direction=${direction}&kinds=${kinds.join(',')}`).then(setSub)
   }, [s.slug, s.rev, effectiveSeeds.join(','), depth, direction, kinds.join(',')])
 
+  // Similarity links (basis "similarity") come from the index's nearest neighbours, computed on demand.
+  const [similar, setSimilar] = useState<SimilarLink[]>([])
+  const subPaperIds = useMemo(() => (sub ? sub.nodes.filter((n) => n.kind === 'paper').map((n) => n.id) : []), [sub])
+  useEffect(() => {
+    setSimilar([])
+    if (!s.slug || !basis.includes('similarity') || subPaperIds.length < 2) return
+    api.get<SimilarLink[]>(`/api/r/${s.slug}/similar-links?k=5&threshold=0.8&papers=${enc(subPaperIds.slice(0, 200).join(','))}`).then(setSimilar, () => setSimilar([]))
+  }, [s.slug, s.rev, basis.includes('similarity'), subPaperIds.join(',')])
+  const toggleBasis = (next: string[]) => {
+    // Turning a basis on also asks the subgraph for its edge kinds.
+    const added = next.filter((b) => !basis.includes(b)).flatMap((b) => BASIS_KINDS[b as keyof typeof BASIS_KINDS] || []).filter((k) => ALL_KINDS.includes(k))
+    setL({ basis: next, kinds: added.length ? [...new Set([...kinds, ...added])] : kinds })
+  }
+
   const seedSet = useMemo(() => new Set(effectiveSeeds), [effectiveSeeds.join(',')])
   const graph = useMemo(() => {
     if (!sub) return null
-    let nodes = sub.nodes
+    const ids0 = new Set(sub.nodes.map((n) => n.id))
+    const allEdges: LEdge[] = sub.edges.filter((e) => { const b = basisOf(e.kind); return !b || basis.includes(b) })
+      .concat(basis.includes('similarity') ? similar.filter((l) => ids0.has(l.src) && ids0.has(l.dst)).map((l) => ({ src: l.src, dst: l.dst, kind: 'similar_to', score: l.score })) : [])
+    // Entities whose every link was filtered out by the basis go too.
+    const linked = new Set(allEdges.flatMap((e) => [e.src, e.dst]))
+    let nodes = sub.nodes.filter((n) => n.kind === 'paper' || n.kind === 'question' || seedSet.has(n.id) || linked.has(n.id))
     let hidden = 0
     if (sharedOnly && effectiveSeeds.length > 1) {
       // Keep papers, seeds, entities linked to >= 2 papers, and the origins of kept entities.
@@ -76,8 +130,9 @@ export function Lineage() {
       }
       const keep = new Set(sub.nodes.filter((n) => n.kind === 'paper' || seedSet.has(n.id) || (papersOf.get(n.id)?.size || 0) >= 2).map((n) => n.id))
       for (const e of sub.edges) if (e.kind === 'originates_in' && keep.has(e.src)) keep.add(e.dst)
+      const before = nodes.length
       nodes = nodes.filter((n) => keep.has(n.id))
-      hidden = sub.nodes.length - nodes.length
+      hidden = before - nodes.length
     }
     const beforeCap = nodes.length
     if (nodes.length > MAX_NODES) {
@@ -85,9 +140,9 @@ export function Lineage() {
       nodes = nodes.filter((n) => keep.has(n.id)).concat(nodes.filter((n) => !keep.has(n.id)).slice(0, Math.max(0, MAX_NODES - keep.size)))
     }
     const ids = new Set(nodes.map((n) => n.id))
-    return { ...layout(nodes, sub.edges.filter((e) => ids.has(e.src) && ids.has(e.dst)), seedSet), capped: beforeCap - nodes.length, hidden }
-  }, [sub, seedSet, sharedOnly])
-  const subPapers = useMemo(() => (sub ? sub.nodes.filter((n) => n.kind === 'paper').map((n) => n.id) : null), [sub])
+    return { ...layout(nodes, allEdges.filter((e) => ids.has(e.src) && ids.has(e.dst)), seedSet), capped: beforeCap - nodes.length, hidden }
+  }, [sub, seedSet, sharedOnly, basis.join(','), similar])
+  const subPapers = sub ? subPaperIds : null
 
   return (
     <div className="lineage-wrap" onClick={() => setMenu(null)}>
@@ -103,16 +158,28 @@ export function Lineage() {
             <Chip size="xs" checked={sharedOnly} onChange={setSharedOnly} disabled={effectiveSeeds.length < 2}>Shared only</Chip>
             {graph && <Text size="xs" c="dimmed">{graph.nodes.length} nodes{graph.hidden ? ` · ${graph.hidden} used by one paper hidden` : ''}{graph.capped ? ` · ${graph.capped} more (reduce depth)` : ''}</Text>}
           </Group>
-          <Chip.Group multiple value={kinds} onChange={(v) => setL({ kinds: v.length ? v : DEFAULT_KINDS })}>
-            <Group gap={4}>
-              {ALL_KINDS.map((k) => <Chip key={k} size="xs" value={k} color="gray" variant="outline">{k.replace('_', ' ')}</Chip>)}
-            </Group>
-          </Chip.Group>
+          <Group gap={6} wrap="wrap">
+            <Text size="xs" c="dimmed" w={34}>Basis</Text>
+            <Chip.Group multiple value={basis} onChange={(v) => toggleBasis(v.length ? v : DEFAULT_BASIS)}>
+              <Group gap={4}>
+                {BASES.map((b) => <Chip key={b} size="xs" value={b} variant="outline">{b}</Chip>)}
+              </Group>
+            </Chip.Group>
+            {basis.includes('similarity') && <Text size="xs" c="dimmed">{similar.length} similarity link{similar.length === 1 ? '' : 's'} (dashed)</Text>}
+          </Group>
+          <Group gap={6} wrap="wrap">
+            <Text size="xs" c="dimmed" w={34}>Kinds</Text>
+            <Chip.Group multiple value={kinds} onChange={(v) => setL({ kinds: v.length ? v : DEFAULT_KINDS })}>
+              <Group gap={4}>
+                {ALL_KINDS.map((k) => <Chip key={k} size="xs" value={k} color="gray" variant="outline">{k.replace('_', ' ')}</Chip>)}
+              </Group>
+            </Chip.Group>
+          </Group>
         </Stack>
         {!graph ? (
           <Stack align="center" justify="center" h="100%"><Text size="sm" c="dimmed">Add papers, or select papers in the Explorer and open their lineage.</Text></Stack>
         ) : (
-          <ReactFlow colorMode={dark ? 'dark' : 'light'} nodes={graph.nodes} edges={graph.edges} fitView minZoom={0.05} maxZoom={2} nodesConnectable={false} proOptions={{ hideAttribution: true }}
+          <ReactFlow key={basis.join(',')} colorMode={dark ? 'dark' : 'light'} nodes={graph.nodes} edges={graph.edges} fitView minZoom={0.05} maxZoom={2} nodesConnectable={false} proOptions={{ hideAttribution: true }}
             onNodeClick={(_, n) => { const node = (n.data as any).node as GNode; s.select([node.id]); if (node.kind === 'paper') s.focus(node.id) }}
             onNodeDoubleClick={(_, n) => setL({ seeds: [...new Set([...effectiveSeeds, n.id])] })}
             onNodeContextMenu={(e, n) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, node: (n.data as any).node }) }}

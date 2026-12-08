@@ -16,7 +16,7 @@ React renderer                 ├─ LLMBackend protocol ── ClaudeCodeBacke
 ## Processes
 
 - **Electron main** (`ui/src/main/index.ts`) finds a free port, starts `pi-ml-research serve --port N` (dev: `backend/python/.venv/bin/pi-ml-research`; packaged: the PyInstaller binary in `Resources/backend`), waits for `PMR_READY <url>`, and hands the URL to the renderer through the preload bridge.
-- **Backend** (`pi_ml_research/api.py`) serves HTTP for reads and commands and a WebSocket that streams events from the bus (`pi_ml_research/live.py`): `delta`, `records`, `job`, `ui`, `chat`, `research`.
+- **Backend** (`pi_ml_research/api.py`) serves HTTP for reads and commands and a WebSocket that streams events from the bus (`pi_ml_research/live.py`): `delta`, `records`, `job`, `ui`, `chat`, `research`, `trajectory`.
 - **Chat** (`pi_ml_research/chat.py`) starts the **pi agent sidecar** once and sends it one `prompt` per user message: the composed chat prompt (from the prompt fragments), the UI context (view, selection, focus), images, the chat model and the MCP servers to attach. It turns the sidecar's events into the UI's chat events (`start`, `init`, `text`, `tool`, `tool_result`, `done`, `error`). `ui_*` tools post commands that the backend broadcasts; the renderer executes them (`runUiCommand` in `ui/src/renderer/src/lib/store.ts`).
 - **Agent sidecar** (`agent/`, TypeScript, bundled to `agent/dist/agent.mjs`; in the packaged app run by Electron's binary with `ELECTRON_RUN_AS_NODE`). See below.
 
@@ -45,6 +45,18 @@ The ⚙︎ dialog (`ui/src/renderer/src/components/Settings.tsx`, pages in `comp
 - **MCP servers.** `chat.py` sends the enabled entries with each prompt. Status is what the sidecar last reported (a chat's `init` event, or `POST /api/agent/mcp-check`; read with `GET /api/agent/mcp-status`).
 - **Appearance.** Black / White / System = Mantine color scheme `dark` / `light` / `auto`, stored in `localStorage` (`pmr.color-scheme`). CSS colours are variables in `styles.css` switched by `[data-mantine-color-scheme]`; deck.gl and React Flow read `useIsDark()` (`lib/theme.ts`). The main process mirrors the choice (`theme:set` → `nativeTheme.themeSource`, `userData/theme.json`) for the title bar and window background.
 
+## Lineage UI: trajectory, timeline, graph
+
+The Lineage view (`ui/src/renderer/src/views/Lineage.tsx`) has three tabs; the chosen one is kept in `localStorage` (`pmr.lineageTab`).
+
+- **Trajectory** (`views/trajectory/Trajectory.tsx`), laid out like a git client. The sidebar lists Branches (✓ checked out, behind↓/ahead↑ of main), Forks (forked from, forks of), Questions (`q/` branches) and Methods (`m/` branches). The step list shows newest first, one row per step. Its lane graph comes from `lib/lanes.ts`, a pure git-log lane layout, and rows are virtualised. The toolbar has New branch, Ask question, Add method, Fork, Merge and Checkout (`views/trajectory/Dialogs.tsx`); each one is a single request to the trajectory API. The resizable bottom pane (`StepDetail.tsx`) has three tabs: **Step** (refs that open their node, links with basis badges, comments and likes for the step and for any branch whose head it is), **Changes** (the diff against the first parent) and **Snapshot**.
+- **Timeline** (`views/trajectory/Timeline.tsx`) draws the state graph in SVG. Each branch gets a lane, and x is either the step order or time. Markers show ✓/⚠ (from `step.status`), ★ for likes and 💬 for comments. The TIP cursor sits at the checked-out head. Playback (play, step, 0.5×/1×/2×, scrubber) moves the cursor, and steps after it fade.
+- **Graph** is the paper/method DAG. A basis filter (citation, method, similarity, dataset, task) maps edge kinds to bases: `cites` is citation; `introduces`, `uses`, `extends`, `compares` and `originates_in` are method; `evaluates_on` is dataset; `addresses` is task. "Similarity" fetches `GET similar-links` for the papers on screen and draws dashed `similar_to` edges.
+
+**Preview.** The store (`lib/store.ts`) holds `trajectory`, `selectedStep` and `preview`. "Preview in Explorer" (the Snapshot tab), or a Timeline cursor that is not at the tip, loads `GET snapshot?step=` into `preview`. The Explorer then shows the snapshot's papers and questions, read-only, under a banner with *Exit preview* and *Check out*. Live data is untouched, and exiting brings it back. The store refetches `GET trajectory` when a research opens and on each `trajectory` WebSocket event. `uiContext()` sends `branch`, `tip` and `selected_step` to the chat. Comments and likes (`components/Annotations.tsx`) also appear on questions and opportunities. Their author is `settings.user_name` (Settings → General → Your name).
+
+**Renderer-only dev without the trajectory API:** add `&mock=trajectory` to the dev URL. `views/trajectory/mock.ts` then answers the trajectory endpoints from fixtures, and every other request still goes to the backend. Writes are logged to the console and to `window.__pmrMock.log`. The mock is a separate chunk that the app never loads.
+
 ## The live index (Rust)
 
 `backend/rust/pi-ml-research-index` holds, per research:
@@ -55,6 +67,22 @@ The ⚙︎ dialog (`ui/src/renderer/src/components/Settings.tsx`, pages in `comp
 - coverage matrices (method × dataset, × task)
 
 `Index.apply(ops)` takes JSON operations (`upsert_node`, `add_edge`, `remove_node`, `restore_node`, `set_text`, …) and returns a **delta** — nodes/edges that became visible or hidden — which the backend broadcasts and the UI applies in place. Snapshots are saved with bincode; if a snapshot is missing or stale, the index is rebuilt from the ledger-derived state and the paper library.
+
+## Trajectory
+
+A research's history is a git-style commit DAG over its ledger (`pi_ml_research/trajectory.py`). Each ledger line is a **step**: `id`, `parents` (two for a merge), `branch`, `kind` (the event type), `title`, `author`, `at`, `payload` (the event's own fields), `refs` (papers, methods, questions, opportunities it touches) and an optional `status` (`verified` / `disputed` for analysis steps). A **branch** is a named line of inquiry; its head is its newest step, or its base until it has one. The **tip** is the head of the checked-out branch (`HEAD`) and is what the workspace shows.
+
+- **Migration.** Ledger lines written before trajectories have no step fields. On read they become a linear `main` with deterministic ids (`"s_" + sha1(f"{slug}:{line_no}:{line}")[:12]`, 0-based line number, the line as stored), so the ids are stable across restarts. Lines are never rewritten; new lines are written as whole steps.
+- **State at a step** (`state_at`) folds every ancestor of the step in ledger order: papers (in order), removed, aliases, the researcher's own questions and methods, and opportunity ids. A merge step's ancestors include both sides, so a merge is the union of both, with the later step winning (the source's removals apply). Analysis results (`analysis.json`) are not per branch.
+- **Every mutation is a step.** `Workspace._ledger()` appends to the checked-out branch. The author is `settings.user_name` for requests from the UI, the `X-PMR-Author` header when one is sent (the MCP server sends `chat`), and `pipeline` for background jobs (ingest, analysis).
+- **Checkout** sets `HEAD`, replaces the derived state with `state_at(tip)`, rebuilds the Rust index (its `rev` keeps increasing across rebuilds) and publishes `records {reload: true}`. The rebuild is skipped when the state is unchanged.
+- **Questions and methods.** `POST questions` opens `q/<slug>` from a step, checks it out and adds a `question_asked` step plus a user question (`origin: "user"`, node `q:uq-<slug>`; analysis clustering never touches it). `POST methods` opens `m/<key>` and adds a `method_added` step plus a method node (`attrs.origin: "user"`, visible on its own) with `extends` (basis method) or `cites` (basis citation) edges to what it builds on.
+- **Merge** appends a `merge` step on the target with parents `[target head, source head]` and marks the source `merged_into`. **Fork** creates a new research whose first steps are `research_created` and `fork` (the `fork` payload carries the seeded state), with `research.json.forked_from = {research, step, name}`; the source lists it in `forks.json`. Analysis, map positions and the opportunities in that state are copied.
+- **Annotations** (comments and likes on a branch, step, question or opportunity) live in `annotations.jsonl` and never change state. One like per author per target.
+- **Links and basis.** `GET steps/{id}` returns the graph links around the step's refs from the live index, each with a basis: `citation` (`cites`), `method` (`introduces`, `uses`, `extends`, `compares`, `originates_in`), `similarity` (`similar_to`), `dataset` (`evaluates_on`), `task` (`addresses`), `question` (`asks`). `similar_to` links are never stored: `GET similar-links` computes them with the index's `knn_id` on the `paper` field above a threshold.
+- **Live.** Every new step, branch, checkout, merge, fork or annotation publishes `{"type": "trajectory", "research": slug}`.
+
+Endpoints (under `/api/r/{slug}`): `GET trajectory`, `GET steps/{id}`, `GET snapshot?step=`, `POST branches`, `POST checkout`, `POST questions`, `POST methods`, `POST merge`, `POST fork`, `GET|POST annotations`, `DELETE annotations/{id}`, `GET similar-links`.
 
 ## Storage
 

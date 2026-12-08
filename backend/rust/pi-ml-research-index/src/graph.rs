@@ -2,7 +2,8 @@
 //!
 //! Nodes are never physically deleted: removal sets a flag so it can be undone
 //! (the ledger records `node_removed` / `node_restored`). Visibility is derived:
-//! - `paper`, `question`: visible unless removed.
+//! - `paper`, `question`, and nodes the researcher added (`attrs.origin == "user"`, e.g. a method
+//!   from a `method_added` step): visible unless removed.
 //! - `method`, `dataset`, `task`: visible when not removed and linked to a visible paper.
 //! - `ref` (a cited paper outside the research): visible when linked to any other visible node.
 //! An edge is visible when both ends are visible.
@@ -175,7 +176,8 @@ impl GraphStore {
         // Pass 1: primary nodes.
         for ni in self.g.node_indices() {
             let n = self.node_at(ni);
-            if !n.removed && (n.kind == "paper" || n.kind == "question") {
+            let user = n.attrs.get("origin").and_then(|v| v.as_str()) == Some("user");
+            if !n.removed && (n.kind == "paper" || n.kind == "question" || user) {
                 vis.insert(ni);
             }
         }

@@ -1,22 +1,30 @@
 // Explorer: NeurIPS-explorer-style map + list. Tabs: Papers / Questions / Categories / Opportunities.
+// While a step is previewed (Lineage → Trajectory / Timeline), the map and lists show that step's
+// snapshot, read-only, under a banner; exiting the preview restores the live research.
 import { Badge, Button, Card, Group, ScrollArea, SegmentedControl, Select, Stack, Tabs, Text, TextInput } from '@mantine/core'
 import { useMemo, useState } from 'react'
+import { Annotations } from '../components/Annotations'
 import { PaperDrawer } from '../components/PaperDrawer'
 import { ScatterMap, type Bounds, type Point } from '../components/ScatterMap'
 import { categoryColor, hexToRgb } from '../lib/colors'
 import { useStore } from '../lib/store'
 import type { PaperRow } from '../lib/types'
 import { QuestionDetail } from './QuestionDetail'
+import { PreviewBanner } from './trajectory/PreviewBanner'
+
+/** The papers on show: the previewed step's snapshot, or the live research. */
+const usePapers = () => useStore((s) => (s.preview ? s.preview.papers : s.papers))
 
 export function Explorer() {
   const tab = useStore((s) => s.tab)
   const set = useStore((s) => s.set)
-  const nP = useStore((s) => Object.keys(s.papers).length)
-  const nQ = useStore((s) => s.questions.length)
-  const nO = useStore((s) => s.opportunities.length)
+  const nP = useStore((s) => Object.keys(s.preview ? s.preview.papers : s.papers).length)
+  const nQ = useStore((s) => (s.preview ? s.preview.questions.length : s.questions.length))
+  const nO = useStore((s) => (s.preview ? s.preview.counts.opportunities : s.opportunities.length))
   return (
     <>
       <Tabs value={tab} onChange={(v) => set({ tab: v as any })} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+        <PreviewBanner />
         <Tabs.List px="sm" style={{ background: 'var(--pmr-surface)' }}>
           <Tabs.Tab value="papers">Papers <Badge size="xs" variant="light" ml={4}>{nP}</Badge></Tabs.Tab>
           <Tabs.Tab value="questions">Questions <Badge size="xs" variant="light" ml={4}>{nQ}</Badge></Tabs.Tab>
@@ -47,8 +55,9 @@ function matches(p: PaperRow, f: { text: string; category: string | null; paper_
 
 function PapersTab() {
   const s = useStore()
+  const papers = usePapers()
   const [bounds, setBounds] = useState<Bounds | null>(null)
-  const all = useMemo(() => Object.values(s.papers), [s.papers])
+  const all = useMemo(() => Object.values(papers), [papers])
   const filtered = useMemo(() => all.filter((p) => matches(p, s.filter)), [all, s.filter])
   const selection = useMemo(() => new Set(s.selection), [s.selection])
   const hasCorpus = all.some((p) => p.origin === 'corpus')
@@ -62,7 +71,7 @@ function PapersTab() {
   const labels = useMemo(() => {
     const acc = new Map<string, { x: number; y: number; n: number }>()
     for (const pt of points) {
-      const c = s.papers[pt.id]?.category
+      const c = papers[pt.id]?.category
       if (!c || c === 'Unsorted') continue
       const a = acc.get(c) || { x: 0, y: 0, n: 0 }
       a.x += pt.x; a.y += pt.y; a.n += 1
@@ -104,12 +113,12 @@ function PapersTab() {
             <Text c="dimmed" size="sm">{all.length ? 'No papers match the filter.' : 'No papers yet — use Add papers.'}</Text>
           </Stack>
         ) : (
-          <ScatterMap points={points} selection={selection} focused={s.focused} labels={labels} fitKey={`${s.slug}|${s.mapMode}|${s.filter.category}|${s.filter.paper_type}`}
+          <ScatterMap points={points} selection={selection} focused={s.focused} labels={labels} fitKey={`${s.slug}|${s.mapMode}|${s.filter.category}|${s.filter.paper_type}|${s.preview ? 'preview' : 'live'}`}
             onBounds={setBounds}
             onClick={(id, add) => (add ? s.select(selection.has(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id]) : s.set({ focused: id, selection: [id] }))}
             onBoxSelect={(ids) => s.select(ids)}
             renderHover={(id) => {
-              const p = s.papers[id]
+              const p = papers[id]
               return p ? (<><Text size="xs" fw={600}>{p.title}</Text><Text size="xs" c="dimmed">{p.category} · {p.paper_type} · {p.year}</Text><Text size="xs" lineClamp={3}>{p.summary}</Text></>) : id
             }} />
         )}
@@ -153,6 +162,15 @@ function QuestionsTab() {
     color: hexToRgb(STATUS_COLOR[q.status || ''] || '#adb5bd', q.origin === 'corpus' ? 150 : 230), strong: q.origin === 'analysis'
   }))
   const rows = [...s.questions].sort((a, b) => (sort === 'checked' ? Number(b.answered) - Number(a.answered) : 0) || b.n_papers - a.n_papers)
+  if (s.preview) {
+    return (
+      <ScrollArea style={{ flex: 1 }} p="md">
+        <Text size="xs" c="dimmed" mb="xs">Questions at step {s.preview.step.replace(/^s_/, '').slice(0, 7)} (read-only).</Text>
+        {s.preview.questions.map((q) => <div key={q.id} className="paper-item" style={{ cursor: 'default' }}><Text size="sm">{q.label}</Text></div>)}
+        {!s.preview.questions.length && <Text size="sm" c="dimmed">No questions at this step.</Text>}
+      </ScrollArea>
+    )
+  }
   if (s.focusedQuestion) return <QuestionDetail qid={s.focusedQuestion} onBack={() => s.set({ focusedQuestion: null })} />
   return (
     <div className="explorer-body">
@@ -189,11 +207,12 @@ function QuestionsTab() {
 
 function CategoriesTab() {
   const s = useStore()
+  const papers = usePapers()
   const cats = useMemo(() => {
     const m = new Map<string, PaperRow[]>()
-    for (const p of Object.values(s.papers)) m.set(p.category, [...(m.get(p.category) || []), p])
+    for (const p of Object.values(papers)) m.set(p.category, [...(m.get(p.category) || []), p])
     return [...m.entries()].sort((a, b) => b[1].length - a[1].length)
-  }, [s.papers])
+  }, [papers])
   return (
     <ScrollArea style={{ flex: 1 }} p="md">
       <Group gap="sm" align="stretch">
@@ -214,6 +233,16 @@ const KIND_LABEL: Record<string, string> = { combine: 'Combine', transfer: 'Tran
 
 function OpportunitiesTab() {
   const s = useStore()
+  if (s.preview) {
+    const n = s.preview.counts.opportunities
+    return (
+      <ScrollArea style={{ flex: 1 }} p="md">
+        <Text size="sm" c="dimmed">
+          {n} {n === 1 ? 'opportunity' : 'opportunities'} at step {s.preview.step.replace(/^s_/, '').slice(0, 7)}. Snapshots count opportunities but do not keep their text; exit the preview to see the live list.
+        </Text>
+      </ScrollArea>
+    )
+  }
   return (
     <ScrollArea style={{ flex: 1 }} p="md">
       {s.opportunities.length === 0 && <Text c="dimmed" size="sm">No opportunities yet. They come from <b>Analyse</b> (gaps, conflicts, coverage holes, shared limitations) or from the chat (“save this as an opportunity”).</Text>}
@@ -235,7 +264,10 @@ function OpportunitiesTab() {
               {o.related_datasets.map((d) => <Badge key={d} size="xs" color="orange" variant="light" tt="none">{d}</Badge>)}
             </Group>
             {o.novelty_check && <Text size="xs" c="dimmed" mt={6}>Novelty: {o.novelty_check}</Text>}
-            <Group mt={8}><Button size="compact-xs" variant="subtle" onClick={() => useStore.setState((st) => ({ chat: { ...st.chat, open: true, draft: `Critique this opportunity and design the smallest experiment that would test it: "${o.title}" — ${o.rationale}` } }))}>Discuss in chat</Button></Group>
+            <Group mt={8} justify="space-between" align="flex-start" wrap="nowrap">
+              <Button size="compact-xs" variant="subtle" onClick={() => useStore.setState((st) => ({ chat: { ...st.chat, open: true, draft: `Critique this opportunity and design the smallest experiment that would test it: "${o.title}" — ${o.rationale}` } }))}>Discuss in chat</Button>
+            </Group>
+            <div style={{ marginTop: 6 }}><Annotations type="opportunity" id={o.id} compact /></div>
           </Card>
         ))}
       </Stack>

@@ -17,7 +17,7 @@ export type Approaches = string[];
 export type PaperIds = string[];
 export type MapX = number | null;
 export type MapY = number | null;
-export type Origin = "analysis" | "corpus";
+export type Origin = "analysis" | "corpus" | "user";
 
 export interface Question {
   schema_version?: SchemaVersion;

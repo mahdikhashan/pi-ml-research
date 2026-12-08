@@ -19,6 +19,8 @@ export interface Settings {
   mcp_servers: McpServer[] | null
   neurips_mcp: boolean
   neurips_mcp_command: string[]
+  /** Author of steps, comments and likes in the research trajectory. Missing on older backends. */
+  user_name?: string
   extensions: Record<string, unknown>
 }
 
@@ -92,6 +94,9 @@ export const useSettings = create<State>((set) => ({
     if (b) set({ storedKeys: await b.list() })
   }
 }))
+
+/** The author name used for trajectory steps and annotations (Settings → General). */
+export const userName = () => useSettings.getState().settings?.user_name || 'you'
 
 export const providerEnabled = (s: Settings | null, id: string) => (s?.providers?.[id] ?? true) !== false
 

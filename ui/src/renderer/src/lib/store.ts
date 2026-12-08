@@ -3,11 +3,23 @@
 import { create } from 'zustand'
 import { api, enc } from './api'
 import { setCategoryOrder } from './colors'
-import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow, QuestionRow, Research } from './types'
+import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow, QuestionRow, Research, Snapshot, Trajectory } from './types'
 
 export type View = 'explorer' | 'lineage'
 export type ExplorerTab = 'papers' | 'questions' | 'categories' | 'opportunities'
 export type Direction = 'up' | 'down' | 'both'
+export type LineageTab = 'trajectory' | 'timeline' | 'graph'
+
+/** Read-only state at a step, shown in the Explorer instead of the live research (Snapshot tab, Timeline scrubber). */
+export interface Preview {
+  step: string
+  title: string
+  branch: string
+  papers: Record<string, PaperRow>
+  questions: { id: string; label: string }[]
+  counts: Snapshot['counts']
+  loading?: boolean
+}
 
 interface Filter { text: string; category: string | null; paper_type: string | null }
 
@@ -29,10 +41,15 @@ interface State {
   selection: string[]
   focused: string | null
   focusedQuestion: string | null
-  lineage: { seeds: string[]; depth: number; direction: Direction; kinds: string[]; showMatrix: boolean }
+  lineage: { seeds: string[]; depth: number; direction: Direction; kinds: string[]; showMatrix: boolean; basis: string[] }
   highlightGap: { row: string; col: string } | null
   chat: { open: boolean; id: string | null; messages: ChatMsg[]; busy: boolean; draft: string; mcp?: Record<string, string> }
   lastRemoved: string | null
+  lineageTab: LineageTab
+  trajectory: Trajectory | null
+  trajectoryError: string | null
+  selectedStep: string | null
+  preview: Preview | null
 
   set: (p: Partial<State>) => void
   loadResearches: () => Promise<void>
@@ -48,9 +65,19 @@ interface State {
   removeNode: (id: string) => Promise<void>
   restoreNode: (id: string) => Promise<void>
   uiContext: () => Record<string, any>
+  refreshTrajectory: () => Promise<void>
+  selectStep: (id: string | null) => void
+  /** Loads GET snapshot?step= and shows it in the Explorer, read-only; null (or the tip) goes back to live data. */
+  previewStep: (id: string | null) => Promise<void>
+  checkout: (branch: string) => Promise<void>
 }
 
+const snapshots = new Map<string, Snapshot>()
+let previewToken = 0
+
 export const DEFAULT_KINDS = ['introduces', 'uses', 'extends', 'originates_in', 'cites']
+/** Graph tab basis filter (citation / method / similarity / dataset / task); similarity is fetched on demand. */
+export const DEFAULT_BASIS = ['citation', 'method', 'dataset', 'task']
 export const ALL_KINDS = ['introduces', 'uses', 'extends', 'compares', 'originates_in', 'evaluates_on', 'cites', 'addresses', 'asks']
 
 export const useStore = create<State>((set, get) => ({
@@ -71,12 +98,20 @@ export const useStore = create<State>((set, get) => ({
   selection: [],
   focused: null,
   focusedQuestion: null,
-  lineage: { seeds: [], depth: 2, direction: 'up', kinds: DEFAULT_KINDS, showMatrix: true },
+  lineage: { seeds: [], depth: 2, direction: 'up', kinds: DEFAULT_KINDS, showMatrix: true, basis: DEFAULT_BASIS },
   highlightGap: null,
   chat: { open: localStorage.getItem('pmr.chatOpen') !== '0', id: null, messages: [], busy: false, draft: '' },
   lastRemoved: null,
+  lineageTab: (localStorage.getItem('pmr.lineageTab') as LineageTab) || 'trajectory',
+  trajectory: null,
+  trajectoryError: null,
+  selectedStep: null,
+  preview: null,
 
-  set: (p) => set(p),
+  set: (p) => {
+    if (p.lineageTab) localStorage.setItem('pmr.lineageTab', p.lineageTab)
+    set(p)
+  },
 
   loadResearches: async () => {
     const rs = await api.get<Research[]>('/api/researches')
@@ -88,11 +123,15 @@ export const useStore = create<State>((set, get) => ({
 
   openResearch: async (slug) => {
     localStorage.setItem('pmr.slug', slug)
+    // A reload of the same research (records {reload: true}, e.g. after a checkout) keeps the selected step.
+    const sameResearch = get().slug === slug && get().trajectory?.research === slug
     set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null,
-      focusedQuestion: null, chat: { ...get().chat, id: null, messages: [], busy: false } })
+      focusedQuestion: null, chat: { ...get().chat, id: null, messages: [], busy: false }, preview: null, selectedStep: sameResearch ? get().selectedStep : null })
+    if (get().trajectory?.research !== slug) set({ trajectory: null, trajectoryError: null })
+    snapshots.clear()
     const [g] = await Promise.all([
       api.get<{ rev: number; nodes: GNode[]; edges: GEdge[] }>(`/api/r/${slug}/graph`),
-      get().refreshPapers(), get().refreshQuestions(), get().refreshOpportunities()
+      get().refreshPapers(), get().refreshQuestions(), get().refreshOpportunities(), get().refreshTrajectory()
     ])
     if (get().slug !== slug) return
     const nodes: Record<string, GNode> = {}
@@ -185,6 +224,9 @@ export const useStore = create<State>((set, get) => ({
       case 'ui':
         if (e.research === s.slug) runUiCommand(e.command)
         break
+      case 'trajectory':
+        if (e.research === s.slug) get().refreshTrajectory()
+        break
       case 'chat':
         if (e.research !== s.slug) break
         // A new chat's first events can arrive before its id comes back from POST /chat.
@@ -228,8 +270,65 @@ export const useStore = create<State>((set, get) => ({
       lineage: s.view === 'lineage' ? { seeds: s.lineage.seeds, depth: s.lineage.depth, direction: s.lineage.direction } : undefined,
       highlighted_gap: s.highlightGap || undefined,
       filter: s.filter.text || s.filter.category || s.filter.paper_type ? s.filter : undefined,
-      n_papers_visible: Object.keys(s.papers).length
+      n_papers_visible: Object.keys(s.preview ? s.preview.papers : s.papers).length,
+      lineage_tab: s.view === 'lineage' ? s.lineageTab : undefined,
+      branch: s.trajectory?.checked_out,
+      tip: s.trajectory?.tip,
+      selected_step: s.selectedStep ? { id: s.selectedStep, title: s.trajectory?.steps.find((x) => x.id === s.selectedStep)?.title } : undefined,
+      previewing_step: s.preview ? s.preview.step : undefined
     }
+  },
+
+  refreshTrajectory: async () => {
+    const slug = get().slug
+    if (!slug) return
+    try {
+      const t = await api.get<Trajectory>(`/api/r/${slug}/trajectory`)
+      if (get().slug !== slug) return
+      const ids = new Set(t.steps.map((x) => x.id))
+      set({ trajectory: t, trajectoryError: null, selectedStep: get().selectedStep && ids.has(get().selectedStep!) ? get().selectedStep : null })
+    } catch (e) {
+      if (get().slug === slug) set({ trajectory: null, trajectoryError: String((e as Error)?.message ?? e) })
+    }
+  },
+
+  selectStep: (id) => set({ selectedStep: id }),
+
+  previewStep: async (id) => {
+    const { slug, trajectory: t } = get()
+    const token = ++previewToken
+    if (!id || !slug || !t || id === t.tip) {
+      if (get().preview) set({ preview: null })
+      return
+    }
+    const step = t.steps.find((x) => x.id === id)
+    const base = { step: id, title: step?.title || id, branch: step?.branch || '' }
+    const key = `${slug}|${id}`
+    let snap = snapshots.get(key)
+    if (!snap) {
+      const prev = get().preview
+      set({ preview: prev ? { ...prev, ...base, loading: true } : { ...base, papers: {}, questions: [], counts: { papers: 0, methods: 0, datasets: 0, questions: 0, opportunities: 0 }, loading: true } })
+      try {
+        snap = await api.get<Snapshot>(`/api/r/${slug}/snapshot?step=${enc(id)}`)
+      } catch {
+        if (token === previewToken) set({ preview: null })
+        return
+      }
+      snapshots.set(key, snap)
+    }
+    if (token !== previewToken || get().slug !== slug) return
+    const papers: Record<string, PaperRow> = {}
+    for (const p of snap.papers) papers[p.id] = p
+    set({ preview: { ...base, papers, questions: snap.questions, counts: snap.counts } })
+  },
+
+  checkout: async (branch) => {
+    const slug = get().slug
+    if (!slug) return
+    previewToken++
+    set({ preview: null })
+    await api.post(`/api/r/${slug}/checkout`, { branch })
+    await get().refreshTrajectory()
   }
 }))
 
@@ -252,6 +351,16 @@ function runUiCommand(c: any): void {
       break
     case 'filter':
       s.set({ view: 'explorer', tab: 'papers', filter: { text: c.text || '', category: c.category || null, paper_type: c.paper_type || null } })
+      break
+    case 'show_trajectory':
+      // From the chat's ui_show_trajectory tool: {tab?: 'trajectory' | 'timeline' | 'graph', step?, branch?}
+      s.set({ view: 'lineage', lineageTab: c.tab === 'timeline' || c.tab === 'graph' ? c.tab : 'trajectory' })
+      if (c.step) s.selectStep(c.step)
+      else if (c.branch) {
+        const b = s.trajectory?.branches.find((x) => x.name === c.branch)
+        if (b) s.selectStep(b.head)
+      }
+      void s.refreshTrajectory()
       break
     case 'highlight_gap':
       s.set({ highlightGap: { row: c.row, col: c.col }, view: 'lineage', lineage: { ...s.lineage, showMatrix: true } })

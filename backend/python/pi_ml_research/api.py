@@ -7,17 +7,17 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from . import api_keys, library, prompting
+from . import api_keys, library, prompting, trajectory
 from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
 from .jobs import jobs
 from .live import bus
 from .paths import data_dir, library_dir
 from .research import LINEAGE_KINDS, get_workspace, list_researches
-from .schema import Opportunity
+from .schema import AnnotationTarget, Opportunity
 from .settings import Settings, load_settings, save_settings
 from .sources import neurips_corpus
 
@@ -28,7 +28,13 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="pi-ml-research", lifespan=lifespan)
+async def request_author(x_pmr_author: str | None = Header(default=None)) -> None:
+    """Author of the trajectory steps and annotations a request makes: the X-PMR-Author header (the chat
+    agent sends "chat"), else the user's name from settings. Background jobs are "pipeline"."""
+    trajectory.author_var.set((x_pmr_author or "").strip()[:64] or load_settings().user_name)
+
+
+app = FastAPI(title="pi-ml-research", lifespan=lifespan, dependencies=[Depends(request_author)])
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
@@ -340,6 +346,162 @@ def save_opportunity(slug: str, body: dict) -> dict:
 @app.get("/api/r/{slug}/stats")
 def stats(slug: str) -> dict:
     return json.loads(ws_or_404(slug).index.stats())
+
+
+# ---- trajectory (branches, steps, merges, forks, annotations) ----------------------------------------
+
+
+def _traj(fn):
+    try:
+        return fn()
+    except KeyError as e:
+        raise HTTPException(404, f"not found: {e.args[0] if e.args else ''}")
+    except FileExistsError as e:
+        raise HTTPException(409, f"branch {e.args[0]!r} already exists")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/r/{slug}/trajectory")
+def get_trajectory(slug: str) -> dict:
+    return ws_or_404(slug).traj.overview()
+
+
+@app.get("/api/r/{slug}/steps/{sid}")
+def get_step(slug: str, sid: str) -> dict:
+    ws = ws_or_404(slug)
+    return _traj(lambda: ws.traj.detail(sid))
+
+
+@app.get("/api/r/{slug}/snapshot")
+def get_snapshot(slug: str, step: str | None = None) -> dict:
+    ws = ws_or_404(slug)
+    return _traj(lambda: trajectory.snapshot(ws, step or ws.traj.tip))
+
+
+class NewBranch(BaseModel):
+    name: str
+    from_: str | None = Field(None, alias="from")
+    kind: str = "branch"
+    title: str = ""
+    checkout: bool = True
+
+    model_config = {"populate_by_name": True}
+
+
+@app.post("/api/r/{slug}/branches")
+def new_branch(slug: str, body: NewBranch) -> dict:
+    ws = ws_or_404(slug)
+    if body.kind not in ("branch", "question", "method"):
+        raise HTTPException(400, "kind must be branch, question or method")
+    return _traj(lambda: trajectory.create_branch(ws, body.name, body.from_, body.kind, body.title, body.checkout))
+
+
+class Checkout(BaseModel):
+    branch: str
+
+
+@app.post("/api/r/{slug}/checkout")
+def checkout(slug: str, body: Checkout) -> dict:
+    ws = ws_or_404(slug)
+    return _traj(lambda: trajectory.checkout(ws, body.branch))
+
+
+class AskQuestion(BaseModel):
+    question: str
+    label: str | None = None
+    from_: str | None = Field(None, alias="from")
+    paper_ids: list[str] = []
+
+    model_config = {"populate_by_name": True}
+
+
+@app.post("/api/r/{slug}/questions")
+def ask_question(slug: str, body: AskQuestion) -> dict:
+    ws = ws_or_404(slug)
+    if not body.question.strip():
+        raise HTTPException(400, "question is empty")
+    return _traj(lambda: trajectory.ask_question(ws, body.question.strip(), body.label, body.from_, body.paper_ids))
+
+
+class AddMethod(BaseModel):
+    name: str
+    description: str = ""
+    formalization: str | None = None
+    builds_on: list[str] = []
+    basis: str = "method"
+    from_: str | None = Field(None, alias="from")
+
+    model_config = {"populate_by_name": True}
+
+
+@app.post("/api/r/{slug}/methods")
+def add_method(slug: str, body: AddMethod) -> dict:
+    ws = ws_or_404(slug)
+    if body.basis not in ("method", "citation"):
+        raise HTTPException(400, "basis must be method or citation")
+    if not body.name.strip():
+        raise HTTPException(400, "name is empty")
+    return _traj(lambda: trajectory.add_method(ws, body.name.strip(), body.description, body.builds_on,
+                                               body.formalization, body.basis, body.from_))
+
+
+class Merge(BaseModel):
+    source: str
+    target: str = "main"
+
+
+@app.post("/api/r/{slug}/merge")
+def merge(slug: str, body: Merge) -> dict:
+    ws = ws_or_404(slug)
+    return _traj(lambda: trajectory.merge(ws, body.source, body.target))
+
+
+class Fork(BaseModel):
+    name: str
+    step: str | None = None
+
+
+@app.post("/api/r/{slug}/fork")
+def fork(slug: str, body: Fork) -> dict:
+    ws = ws_or_404(slug)
+    if not body.name.strip():
+        raise HTTPException(400, "name is empty")
+    return {"research": _traj(lambda: trajectory.fork_research(ws, body.name.strip(), body.step))}
+
+
+@app.get("/api/r/{slug}/annotations")
+def annotations(slug: str, target_type: str | None = None, target_id: str | None = None) -> list[dict]:
+    return ws_or_404(slug).traj.list_annotations(target_type, target_id)
+
+
+class NewAnnotation(BaseModel):
+    target: AnnotationTarget
+    kind: str
+    text: str | None = None
+
+
+@app.post("/api/r/{slug}/annotations")
+def annotate(slug: str, body: NewAnnotation) -> dict:
+    ws = ws_or_404(slug)
+    if body.kind not in ("comment", "like"):
+        raise HTTPException(400, "kind must be comment or like")
+    if body.kind == "comment" and not (body.text or "").strip():
+        raise HTTPException(400, "a comment needs text")
+    return ws.traj.annotate(body.target.model_dump(), body.kind, (body.text or "").strip() or None)
+
+
+@app.delete("/api/r/{slug}/annotations/{aid}")
+def delete_annotation(slug: str, aid: str) -> dict:
+    ws = ws_or_404(slug)
+    _traj(lambda: ws.traj.delete_annotation(aid))
+    return {"ok": True}
+
+
+@app.get("/api/r/{slug}/similar-links")
+def similar_links(slug: str, k: int = 5, threshold: float = 0.8, papers: str | None = None) -> list[dict]:
+    ws = ws_or_404(slug)
+    return trajectory.similar_links(ws, k, threshold, [p for p in papers.split(",") if p] if papers else None)
 
 
 # ---- UI commands (from the chat agent via MCP) ------------------------------------------------------

@@ -53,13 +53,24 @@ export async function initApi(): Promise<{ base: string; error?: string }> {
     return { base: BASE, error: r.error || undefined }
   }
   // Plain browser (renderer dev / checks): ?api=http://127.0.0.1:8765
-  BASE = new URLSearchParams(location.search).get('api') || 'http://127.0.0.1:8765'
+  const params = new URLSearchParams(location.search)
+  BASE = params.get('api') || 'http://127.0.0.1:8765'
+  // Renderer-only dev: ?mock=trajectory answers the trajectory endpoints from fixtures
+  // (views/trajectory/mock.ts). Never in the app (window.pmr is set there).
+  if (params.get('mock') === 'trajectory') {
+    const m = await import('../views/trajectory/mock')
+    mockRoute = m.mockRoute
+  }
   return { base: BASE }
 }
 
 export const apiBase = () => BASE
 
-async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+/** Set only in renderer-only dev with ?mock=…; returns undefined for requests it does not handle. */
+let mockRoute: ((method: string, path: string, body: unknown) => Promise<unknown> | undefined) | null = null
+
+/** Plain request to the backend, bypassing any mock (the mock uses it to reach real endpoints). */
+export async function rawReq<T>(method: string, path: string, body?: unknown): Promise<T> {
   const r = await fetch(`${BASE}${path}`, {
     method,
     headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
@@ -67,6 +78,14 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<T> 
   })
   if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 300)}`)
   return r.json() as Promise<T>
+}
+
+async function req<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (mockRoute) {
+    const m = mockRoute(method, path, body)
+    if (m !== undefined) return m as Promise<T>
+  }
+  return rawReq<T>(method, path, body)
 }
 
 export const api = {
