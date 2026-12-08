@@ -5,7 +5,7 @@ The app is multi-tier: an Electron **UI tier**, a local Python **application tie
 ### Tiers
 
 ```mermaid
-flowchart LR
+flowchart TB
   subgraph UI["UI tier (Electron)"]
     main["Electron main<br/>spawns backend · secrets · updater"]
     renderer["React renderer<br/>zustand store · views"]
