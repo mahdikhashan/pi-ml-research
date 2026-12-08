@@ -4,7 +4,7 @@
 // The Graph's basis filter says what a link rests on: citation, method, similarity, dataset or task.
 import dagre from '@dagrejs/dagre'
 import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from '@xyflow/react'
-import { ActionIcon, Badge, Button, Chip, Group, SegmentedControl, Slider, Stack, Tabs, Text, Tooltip } from '@mantine/core'
+import { Badge, Button, Chip, Group, SegmentedControl, Slider, Stack, Tabs, Text } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
 import { GapMatrix } from '../components/GapMatrix'
 import { PaperDrawer, askChat } from '../components/PaperDrawer'
@@ -17,7 +17,6 @@ import type { GEdge, GNode, SimilarLink } from '../lib/types'
 import { PreviewBanner } from './trajectory/PreviewBanner'
 import { Timeline } from './trajectory/Timeline'
 import { Trajectory } from './trajectory/Trajectory'
-import { Icon } from '../components/Icon'
 
 type LEdge = GEdge & { score?: number }
 
@@ -31,12 +30,14 @@ export function Lineage() {
         <Tabs.Tab value="trajectory">Trajectory</Tabs.Tab>
         <Tabs.Tab value="timeline">Timeline</Tabs.Tab>
         <Tabs.Tab value="graph">Graph</Tabs.Tab>
+        <Tabs.Tab value="gaps">Gaps</Tabs.Tab>
       </Tabs.List>
       <PreviewBanner />
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         {tab === 'trajectory' && <Trajectory />}
         {tab === 'timeline' && <Timeline />}
         {tab === 'graph' && <LineageGraph />}
+        {tab === 'gaps' && <div className="gaps-page"><GapMatrix paperIds={null} /></div>}
       </div>
     </Tabs>
   )
@@ -84,7 +85,7 @@ function layout(nodes: GNode[], edges: LEdge[], seeds: Set<string>): { nodes: No
 function LineageGraph() {
   const s = useStore()
   const dark = useIsDark()
-  const { seeds, depth, direction, kinds, showMatrix } = s.lineage
+  const { seeds, depth, direction, kinds } = s.lineage
   const basis = s.lineage.basis ?? DEFAULT_BASIS
   const setL = (p: Partial<typeof s.lineage>) => s.set({ lineage: { ...s.lineage, ...p } })
   const [sub, setSub] = useState<{ nodes: GNode[]; edges: GEdge[] } | null>(null)
@@ -143,7 +144,6 @@ function LineageGraph() {
     const ids = new Set(nodes.map((n) => n.id))
     return { ...layout(nodes, allEdges.filter((e) => ids.has(e.src) && ids.has(e.dst)), seedSet), capped: beforeCap - nodes.length, hidden }
   }, [sub, seedSet, sharedOnly, basis.join(','), similar])
-  const subPapers = sub ? subPaperIds : null
 
   return (
     <div className="lineage-wrap" onClick={() => setMenu(null)}>
@@ -155,7 +155,6 @@ function LineageGraph() {
             <SegmentedControl size="xs" value={direction} onChange={(v) => setL({ direction: v as any })}
               data={[{ value: 'up', label: 'Ancestors' }, { value: 'down', label: 'Descendants' }, { value: 'both', label: 'Both' }]} />
             <Group gap={4} w={150}><Text size="xs">Depth</Text><Slider style={{ flex: 1 }} size="xs" min={1} max={4} step={1} value={depth} onChange={(v) => setL({ depth: v })} /></Group>
-            <Tooltip label="Gap matrix"><ActionIcon variant={showMatrix ? 'light' : 'default'} onClick={() => setL({ showMatrix: !showMatrix })} aria-label="Gap matrix"><Icon name="matrix" /></ActionIcon></Tooltip>
             <Chip size="xs" checked={sharedOnly} onChange={setSharedOnly} disabled={effectiveSeeds.length < 2}>Shared only</Chip>
             {graph && <Text size="xs" c="dimmed">{graph.nodes.length} nodes{graph.hidden ? ` · ${graph.hidden} used by one paper hidden` : ''}{graph.capped ? ` · ${graph.capped} more (reduce depth)` : ''}</Text>}
           </Group>
@@ -193,7 +192,6 @@ function LineageGraph() {
           {Object.entries(KIND_COLOR).filter(([k]) => k !== 'question').map(([k, c]) => <Badge key={k} size="xs" variant="outline" color="gray" leftSection={<span style={{ width: 8, height: 8, borderRadius: 4, background: c, display: 'inline-block' }} />}>{k === 'ref' ? 'cited (not in research)' : k}</Badge>)}
         </Group>
       </div>
-      {showMatrix && <div className="matrix-pane"><GapMatrix paperIds={subPapers} /></div>}
       {menu && (
         <div className="ctx-menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
           <Text size="xs" c="dimmed" px={10} py={4} truncate maw={240}>{menu.node.label}</Text>

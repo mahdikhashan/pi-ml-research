@@ -8,7 +8,7 @@ import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow,
 export type View = 'explorer' | 'lineage'
 export type ExplorerTab = 'papers' | 'questions' | 'categories' | 'opportunities'
 export type Direction = 'up' | 'down' | 'both'
-export type LineageTab = 'trajectory' | 'timeline' | 'graph'
+export type LineageTab = 'trajectory' | 'timeline' | 'graph' | 'gaps'
 
 /** Read-only state at a step, shown in the Explorer instead of the live research (Snapshot tab, Timeline scrubber). */
 export interface Preview {
@@ -41,7 +41,7 @@ interface State {
   selection: string[]
   focused: string | null
   focusedQuestion: string | null
-  lineage: { seeds: string[]; depth: number; direction: Direction; kinds: string[]; showMatrix: boolean; basis: string[] }
+  lineage: { seeds: string[]; depth: number; direction: Direction; kinds: string[]; basis: string[] }
   highlightGap: { row: string; col: string } | null
   chat: { open: boolean; id: string | null; messages: ChatMsg[]; busy: boolean; draft: string; mcp?: Record<string, string> }
   lastRemoved: string | null
@@ -98,7 +98,7 @@ export const useStore = create<State>((set, get) => ({
   selection: [],
   focused: null,
   focusedQuestion: null,
-  lineage: { seeds: [], depth: 2, direction: 'up', kinds: DEFAULT_KINDS, showMatrix: true, basis: DEFAULT_BASIS },
+  lineage: { seeds: [], depth: 2, direction: 'up', kinds: DEFAULT_KINDS, basis: DEFAULT_BASIS },
   highlightGap: null,
   chat: { open: localStorage.getItem('pmr.chatOpen') !== '0', id: null, messages: [], busy: false, draft: '' },
   lastRemoved: null,
@@ -353,8 +353,8 @@ function runUiCommand(c: any): void {
       s.set({ view: 'explorer', tab: 'papers', filter: { text: c.text || '', category: c.category || null, paper_type: c.paper_type || null } })
       break
     case 'show_trajectory':
-      // From the chat's ui_show_trajectory tool: {tab?: 'trajectory' | 'timeline' | 'graph', step?, branch?}
-      s.set({ view: 'lineage', lineageTab: c.tab === 'timeline' || c.tab === 'graph' ? c.tab : 'trajectory' })
+      // From the chat's ui_show_trajectory tool: {tab?: 'trajectory' | 'timeline' | 'graph' | 'gaps', step?, branch?}
+      s.set({ view: 'lineage', lineageTab: c.tab === 'timeline' || c.tab === 'graph' || c.tab === 'gaps' ? c.tab : 'trajectory' })
       if (c.step) s.selectStep(c.step)
       else if (c.branch) {
         const b = s.trajectory?.branches.find((x) => x.name === c.branch)
@@ -363,7 +363,7 @@ function runUiCommand(c: any): void {
       void s.refreshTrajectory()
       break
     case 'highlight_gap':
-      s.set({ highlightGap: { row: c.row, col: c.col }, view: 'lineage', lineage: { ...s.lineage, showMatrix: true } })
+      s.set({ highlightGap: { row: c.row, col: c.col }, view: 'lineage', lineageTab: 'gaps' })
       break
   }
 }
