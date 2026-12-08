@@ -1,6 +1,6 @@
 // Settings modal: Providers, Agent (models, pipeline, system prompts), General (version, updates, data),
 // MCP servers, Tools and Appearance. Pages live in components/settings/.
-import { Anchor, Button, Code, Group, Modal, NavLink, Progress, ScrollArea, Stack, Switch, Text } from '@mantine/core'
+import { Anchor, Button, Code, Group, Modal, NavLink, Progress, ScrollArea, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useSettings } from '../lib/settings'
@@ -85,7 +85,30 @@ function GeneralPanel() {
           )}
         </Stack>
       )}
+      <YourName />
       <DataFolder />
+    </Stack>
+  )
+}
+
+/** settings.user_name: the author of trajectory steps, comments and likes. Saved on blur / Enter. */
+function YourName() {
+  const settings = useSettings((s) => s.settings)
+  const save = useSettings((s) => s.saveSettings)
+  const [name, setName] = useState('')
+  useEffect(() => {
+    if (settings) setName(settings.user_name ?? 'you')
+  }, [settings?.user_name])
+  const commit = () => {
+    const v = name.trim() || 'you'
+    if (settings && v !== (settings.user_name ?? 'you')) void save({ user_name: v })
+  }
+  return (
+    <Stack gap={6}>
+      <Text size="sm" fw={600}>Your name</Text>
+      <Text size="xs" c="dimmed">Shown as the author of steps, comments and likes in the research trajectory (Lineage).</Text>
+      <TextInput size="xs" maw={320} value={name} disabled={!settings} placeholder="you" aria-label="Your name"
+        onChange={(e) => setName(e.currentTarget.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
     </Stack>
   )
 }

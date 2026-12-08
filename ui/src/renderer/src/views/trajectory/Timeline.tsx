@@ -1,0 +1,321 @@
+// Lineage → Timeline: the trajectory as a state graph over time (SVG). One coloured lane per branch,
+// a node per step (icon by kind, truncated label), smooth fork and merge curves, markers above
+// (✓ verified / ⚠ disputed analyses, ★ likes, 💬 comments) with dotted guides, and a time axis.
+// Playback moves a blue cursor; steps after it fade, and while it is not at the tip the Explorer shows
+// the snapshot at the cursor's step (read-only preview).
+import { ActionIcon, Button, Group, Loader, SegmentedControl, Slider, Stack, Text, Tooltip } from '@mantine/core'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useStore } from '../../lib/store'
+import { useIsDark } from '../../lib/theme'
+import { KIND_ICON, branchColors, fullTime, newestFirst, shortId, truncate } from '../../lib/trajectory'
+import type { Step, Trajectory } from '../../lib/types'
+
+type Mode = 'step' | 'time'
+const PAD_L = 132
+const PAD_R = 70
+const MARK_ROW = 16
+const MARK_ROWS = 3
+const LANE_H = 50
+const NODE_R = 10
+const CHAR_W = 6.1
+const SPEEDS = [0.5, 1, 2]
+const BLUE = 'var(--mantine-color-blue-6)'
+
+export function Timeline() {
+  const t = useStore((s) => s.trajectory)
+  const err = useStore((s) => s.trajectoryError)
+  if (!t) {
+    return (
+      <Stack align="center" justify="center" h="100%" gap={6} p="md">
+        {err ? <Text size="sm" c="dimmed" ta="center" maw={520}>The trajectory is not available from this backend. {err}</Text> : <Loader size="sm" />}
+      </Stack>
+    )
+  }
+  return <TimelineInner t={t} />
+}
+
+function TimelineInner({ t }: { t: Trajectory }) {
+  const dark = useIsDark()
+  const preview = useStore((s) => s.preview)
+  const selected = useStore((s) => s.selectedStep)
+  const selectStep = useStore((s) => s.selectStep)
+  const previewStep = useStore((s) => s.previewStep)
+  const checkout = useStore((s) => s.checkout)
+  const research = useStore((s) => s.researches.find((r) => r.slug === s.slug))
+  const live = { papers: useStore((s) => Object.keys(s.papers).length), questions: useStore((s) => s.questions.length) }
+  const [mode, setMode] = useState<Mode>((localStorage.getItem('pmr.timeline.mode') as Mode) || 'step')
+  const [speed, setSpeed] = useState(1)
+  const [playing, setPlaying] = useState(false)
+  const wrap = useRef<HTMLDivElement>(null)
+  const [W, setW] = useState(900)
+  useEffect(() => {
+    const el = wrap.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setW(el.clientWidth))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  const asc = useMemo(() => newestFirst(t.steps).reverse(), [t])
+  const n = asc.length
+  const index = useMemo(() => new Map(asc.map((s, i) => [s.id, i])), [asc])
+  // Cursor: 0..n-1 is a step, n is "now" (the tip, live data). Starts at an active preview, else at the tip.
+  const [cursor, setCursor] = useState(() => (preview && index.has(preview.step) ? index.get(preview.step)! : n))
+  const touched = useRef(false)
+  useEffect(() => { if (!touched.current) setCursor(preview && index.has(preview.step) ? index.get(preview.step)! : n) }, [n])
+  // Exiting the preview elsewhere (banner) brings the cursor back to the tip.
+  useEffect(() => { if (!preview && touched.current && cursor < n && asc[cursor]?.id !== t.tip) setCursor(n) }, [preview])
+  const move = (c: number) => { touched.current = true; setCursor(Math.max(0, Math.min(n, c))) }
+  useEffect(() => {
+    if (!touched.current) return
+    const id = cursor >= n ? null : asc[cursor]?.id ?? null
+    const h = setTimeout(() => void previewStep(id), playing ? 0 : 120)
+    return () => clearTimeout(h)
+  }, [cursor])
+  useEffect(() => {
+    if (!playing) return
+    const h = setInterval(() => {
+      setCursor((c) => {
+        if (c >= n) { setPlaying(false); return c }
+        touched.current = true
+        return c + 1
+      })
+    }, 900 / speed)
+    return () => clearInterval(h)
+  }, [playing, speed, n])
+
+  const colors = useMemo(() => branchColors(t), [t])
+  // Lanes: main in the middle, other branches alternate below / above in order of their first step.
+  const lanes = useMemo(() => {
+    const first = new Map<string, number>()
+    asc.forEach((s, i) => { if (!first.has(s.branch)) first.set(s.branch, i) })
+    for (const b of t.branches) if (!first.has(b.name)) first.set(b.name, Number.MAX_SAFE_INTEGER)
+    const others = [...first.keys()].filter((b) => b !== 'main').sort((a, b) => first.get(a)! - first.get(b)!)
+    const pos = new Map<string, number>([['main', 0]])
+    others.forEach((b, k) => pos.set(b, k % 2 === 0 ? k / 2 + 1 : -((k + 1) / 2)))
+    const min = Math.min(...pos.values())
+    const out: Record<string, number> = {}
+    for (const [b, p] of pos) out[b] = p - min
+    return out
+  }, [asc, t.branches])
+  const nLanes = Math.max(1, ...Object.values(lanes).map((v) => v + 1))
+
+  // x positions
+  const geo = useMemo(() => {
+    const avail = Math.max(300, W - PAD_L - PAD_R)
+    let xs: number[]
+    if (mode === 'time' && n > 1) {
+      const ts = asc.map((s) => Date.parse(s.at) || 0)
+      const t0 = ts[0], t1 = ts[n - 1]
+      const span = Math.max(avail, n * 22)
+      xs = ts.map((v) => PAD_L + (t1 > t0 ? ((v - t0) / (t1 - t0)) * span : 0))
+      for (let i = 1; i < n; i++) if (xs[i] < xs[i - 1] + 2) xs[i] = xs[i - 1] + 2
+    } else {
+      const dx = n > 1 ? Math.max(54, avail / n) : 0
+      xs = asc.map((_, i) => PAD_L + i * dx)
+    }
+    const xEnd = (xs[n - 1] ?? PAD_L) + 46
+    return { xs, xEnd, width: Math.max(W, xEnd + PAD_R) }
+  }, [asc, mode, W, n])
+  const y0 = 28 + MARK_ROWS * MARK_ROW + 18
+  const y = (branch: string) => y0 + (lanes[branch] ?? 0) * LANE_H
+  const height = y0 + (nLanes - 1) * LANE_H + 70
+  const axisY = height - 22
+  const X = (i: number) => (i >= n ? geo.xEnd : geo.xs[i])
+  const faded = (i: number) => cursor < n && i > cursor
+
+  // Label room: up to the next node on the same lane.
+  const labelChars = useMemo(() => {
+    const out: number[] = []
+    const nextOn = new Map<string, number>()
+    for (let i = n - 1; i >= 0; i--) {
+      const s = asc[i]
+      const nx = nextOn.get(s.branch) ?? (s.branch === t.checked_out ? geo.xEnd - 14 : geo.width - 8)
+      out[i] = Math.max(3, Math.floor((nx - geo.xs[i] - NODE_R - 6) / CHAR_W))
+      nextOn.set(s.branch, geo.xs[i])
+    }
+    return out
+  }, [asc, geo, t.checked_out])
+
+  // Markers above the lanes, staggered into rows so they do not overlap.
+  const markers = useMemo(() => {
+    const ends = Array(MARK_ROWS).fill(-Infinity) as number[]
+    const out: { i: number; row: number; text: string; color: string }[] = []
+    asc.forEach((s, i) => {
+      const likes = s.stats?.likes ?? 0
+      const comments = s.stats?.comments ?? 0
+      if (!s.status && !likes && !comments) return
+      const head = s.status === 'verified' ? '✓ ' : s.status === 'disputed' ? '⚠ ' : ''
+      const extra = `${likes ? ` ★${likes}` : ''}${comments ? ` 💬${comments}` : ''}`.trim()
+      const text = s.status ? `${head}${truncate(s.title.replace(/^Analysis( on [^:]+)?: ?/, ''), 26)}${extra ? ' ' + extra : ''}` : extra
+      const w = text.length * CHAR_W
+      const x = geo.xs[i] - 4
+      let row = ends.findIndex((e) => e < x - 6)
+      if (row === -1) row = ends.indexOf(Math.min(...ends))
+      ends[row] = x + w
+      out.push({ i, row, text, color: s.status === 'verified' ? 'var(--mantine-color-teal-6)' : s.status === 'disputed' ? 'var(--mantine-color-red-6)' : 'var(--pmr-muted)' })
+    })
+    return out
+  }, [asc, geo])
+
+  // Axis ticks
+  const ticks = useMemo(() => {
+    if (!n) return []
+    const fmt = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+    if (mode === 'time') {
+      const t0 = Date.parse(asc[0].at), t1 = Date.parse(asc[n - 1].at)
+      const k = Math.max(2, Math.min(8, Math.floor((geo.xs[n - 1] - geo.xs[0]) / 110)))
+      return Array.from({ length: k + 1 }, (_, j) => ({ x: geo.xs[0] + ((geo.xs[n - 1] - geo.xs[0]) * j) / k, label: fmt(t0 + ((t1 - t0) * j) / k) }))
+    }
+    const every = Math.max(1, Math.ceil(90 / Math.max(1, (geo.xs[1] ?? 100) - geo.xs[0])))
+    const out: { x: number; label: string }[] = []
+    let last = ''
+    asc.forEach((s, i) => {
+      const label = fmt(Date.parse(s.at))
+      if (i % every === 0 && label !== last) { out.push({ x: geo.xs[i], label }); last = label }
+    })
+    return out
+  }, [asc, geo, mode])
+
+  const byId = useMemo(() => new Map(t.steps.map((s) => [s.id, s])), [t])
+  const firstOnBranch = useMemo(() => {
+    const seen = new Set<string>()
+    const out = new Set<string>()
+    for (const s of asc) if (!seen.has(s.branch)) { seen.add(s.branch); out.add(s.id) }
+    return out
+  }, [asc])
+  const heads = useMemo(() => new Map(t.branches.map((b) => [b.head, b])), [t])
+  const tipIdx = index.get(t.tip) ?? n - 1
+  const tipY = y(t.checked_out)
+  const cursorStep: Step | undefined = cursor < n ? asc[cursor] : undefined
+  const cursorHead = cursorStep ? t.branches.find((b) => b.head === cursorStep.id && b.name !== t.checked_out) : undefined
+  const atTip = cursor >= n || cursorStep?.id === t.tip
+  const verified = t.steps.filter((s) => s.status === 'verified').length
+  const disputed = t.steps.filter((s) => s.status === 'disputed').length
+  const counts = !atTip && preview ? preview.counts : null
+
+  const edgePath = (s: Step, i: number, p: Step, k: number) => {
+    const j = index.get(p.id)!
+    const xp = geo.xs[j], yp = y(p.branch), xs = geo.xs[i], ys = y(s.branch)
+    if (yp === ys) return `M${xp},${yp}L${xs},${ys}`
+    const c = Math.min(38, Math.max(12, (xs - xp) * 0.6))
+    if (k === 0 && firstOnBranch.has(s.id)) return `M${xp},${yp}C${xp + c * 0.55},${yp} ${xp + c * 0.45},${ys} ${xp + c},${ys}L${xs},${ys}`
+    return `M${xp},${yp}L${xs - c},${yp}C${xs - c * 0.45},${yp} ${xs - c * 0.55},${ys} ${xs},${ys}`
+  }
+
+  const nodeFill = 'var(--pmr-surface)'
+  const text = 'var(--mantine-color-text)'
+  return (
+    <div className="timeline">
+      <div className="timeline-controls">
+        <Tooltip label={playing ? 'Pause' : 'Play from the start'}>
+          <ActionIcon size="lg" variant="filled" color={dark ? 'gray' : 'dark'} onClick={() => { if (!playing && cursor >= n) move(0); setPlaying(!playing) }} aria-label={playing ? 'Pause' : 'Play'}>
+            {playing ? '❚❚' : '▶'}
+          </ActionIcon>
+        </Tooltip>
+        <Tooltip label="Step back"><ActionIcon size="lg" variant="default" onClick={() => { setPlaying(false); move(cursor - 1) }} disabled={cursor <= 0} aria-label="Step back">⏮</ActionIcon></Tooltip>
+        <Tooltip label="Step forward"><ActionIcon size="lg" variant="default" onClick={() => { setPlaying(false); move(cursor + 1) }} disabled={cursor >= n} aria-label="Step forward">⏭</ActionIcon></Tooltip>
+        <Text size="xs" ff="monospace" c="dimmed" style={{ whiteSpace: 'nowrap', minWidth: 150 }}>
+          {cursor >= n ? `tip · ${n}/${n}` : `${cursor + 1}/${n} · ${fullTime(asc[cursor].at)}`}
+        </Text>
+        <Slider style={{ flex: 1, minWidth: 120 }} min={0} max={n} step={1} value={cursor} onChange={(v) => { setPlaying(false); move(v) }}
+          label={(v) => (v >= n ? 'tip' : `${shortId(asc[v].id)} ${truncate(asc[v].title, 40)}`)} color="blue" size="sm" aria-label="Scrub through steps" />
+        <SegmentedControl size="xs" radius="xl" value={String(speed)} onChange={(v) => setSpeed(Number(v))} data={SPEEDS.map((s) => ({ value: String(s), label: `${s}×` }))} />
+        <SegmentedControl size="xs" value={mode} onChange={(v) => { setMode(v as Mode); localStorage.setItem('pmr.timeline.mode', v) }}
+          data={[{ value: 'step', label: 'By step' }, { value: 'time', label: 'By time' }]} />
+      </div>
+      <div className="timeline-card">
+        <Group gap={10} px="md" pt={10} wrap="nowrap" style={{ minHeight: 34 }}>
+          <div style={{ minWidth: 0 }}>
+            <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: '.08em' }}>State graph</Text>
+            <Text size="sm" fw={600} truncate>{research?.name ?? t.research}</Text>
+            <Text size="xs">
+              <span style={{ color: 'var(--mantine-color-teal-6)' }}>✓ {verified} verified</span>
+              {' · '}<span style={{ color: 'var(--mantine-color-red-6)' }}>⚠ {disputed} disputed</span>
+              <span style={{ color: 'var(--pmr-muted)' }}> · {t.branches.length} branches · {n} steps</span>
+            </Text>
+          </div>
+          <div style={{ flex: 1 }} />
+          <Text size="xs" c="dimmed" ta="right">
+            {atTip ? <>At the tip of <b>{t.checked_out}</b> · {live.papers} papers · {live.questions} questions</> :
+              <>State at {shortId(cursorStep!.id)} on <b>{cursorStep!.branch}</b>{counts ? ` · ${counts.papers} papers · ${counts.methods} methods · ${counts.questions} questions` : ' …'}</>}
+          </Text>
+          {cursorHead && <Button size="xs" variant="light" onClick={() => checkout(cursorHead.name)}>Check out {cursorHead.name}</Button>}
+          {!atTip && <Button size="xs" variant="subtle" onClick={() => { setPlaying(false); move(n) }}>Back to tip</Button>}
+        </Group>
+        <div className="timeline-scroll" ref={wrap}>
+          <svg width={geo.width} height={height} className="timeline-svg" role="img" aria-label="Research trajectory over time">
+            {/* lane names */}
+            {Object.entries(lanes).map(([b, l]) => {
+              const first = asc.findIndex((s) => s.branch === b)
+              const yy = y0 + l * LANE_H
+              return (
+                <g key={b} opacity={first >= 0 && faded(first) ? 0.25 : 1}>
+                  <text x={10} y={yy + 4} fontSize={11} fill={colors[b]} fontWeight={b === t.checked_out ? 700 : 500}>{truncate(b, 19)}</text>
+                  {first >= 0 && <line x1={PAD_L - 14} x2={geo.xs[first] - NODE_R - 2} y1={yy} y2={yy} stroke={colors[b]} strokeOpacity={0.25} strokeDasharray="2 4" />}
+                </g>
+              )
+            })}
+            {/* axis */}
+            <line x1={PAD_L - 10} x2={geo.xEnd} y1={axisY - 12} y2={axisY - 12} stroke="var(--pmr-border)" />
+            {ticks.map((tk, i) => (
+              <g key={i}>
+                <line x1={tk.x} x2={tk.x} y1={axisY - 15} y2={axisY - 9} stroke="var(--pmr-muted)" />
+                <text x={tk.x} y={axisY + 4} fontSize={10} fill="var(--pmr-muted)" textAnchor="middle">{tk.label}</text>
+              </g>
+            ))}
+            {/* marker guides + markers */}
+            {markers.map((m) => {
+              const s = asc[m.i]
+              const my = 22 + m.row * MARK_ROW
+              return (
+                <g key={s.id} opacity={faded(m.i) ? 0.25 : 1} style={{ cursor: 'pointer' }} onClick={() => { selectStep(s.id); move(m.i) }}>
+                  <line x1={geo.xs[m.i]} x2={geo.xs[m.i]} y1={my + 4} y2={y(s.branch) - NODE_R - 2} stroke={m.color} strokeDasharray="1.5 3" strokeOpacity={0.8} />
+                  <text x={geo.xs[m.i] - 4} y={my} fontSize={11} fill={m.color} fontStyle="italic" fontWeight={s.status ? 600 : 400}>{m.text}</text>
+                </g>
+              )
+            })}
+            {/* edges */}
+            {asc.map((s, i) => s.parents.map((pid, k) => {
+              const p = byId.get(pid)
+              if (!p || !index.has(pid)) return null
+              const color = k === 0 ? colors[s.branch] : colors[p.branch]
+              return <path key={`${s.id}-${k}`} d={edgePath(s, i, p, k)} fill="none" stroke={color} strokeWidth={3} strokeLinecap="round" opacity={faded(i) ? 0.22 : 0.9} />
+            }))}
+            {/* the checked-out branch runs on to the tip */}
+            <path d={`M${geo.xs[tipIdx] ?? PAD_L},${tipY}L${geo.xEnd},${tipY}`} stroke={colors[t.checked_out]} strokeWidth={3} opacity={cursor < n ? 0.22 : 0.9} strokeLinecap="round" />
+            <circle cx={geo.xEnd} cy={tipY} r={6} fill={nodeFill} stroke={colors[t.checked_out]} strokeWidth={2.5} opacity={cursor < n ? 0.4 : 1} />
+            {/* nodes */}
+            {asc.map((s, i) => {
+              const x = geo.xs[i], yy = y(s.branch), c = colors[s.branch]
+              const head = heads.get(s.id)
+              const isSel = s.id === selected
+              return (
+                <g key={s.id} opacity={faded(i) ? 0.25 : 1} style={{ cursor: 'pointer' }} onClick={() => { selectStep(s.id); move(i) }}
+                  onDoubleClick={() => head && head.name !== t.checked_out && checkout(head.name)}>
+                  <title>{`${s.title}\n${s.branch} · ${s.author} · ${fullTime(s.at)}${head ? `\nhead of ${head.name}` : ''}`}</title>
+                  {isSel && <circle cx={x} cy={yy} r={NODE_R + 4.5} fill="none" stroke={BLUE} strokeWidth={1.5} />}
+                  <circle cx={x} cy={yy} r={NODE_R} fill={nodeFill} stroke={c} strokeWidth={s.id === t.tip ? 3.5 : 2.5} />
+                  <text x={x} y={yy + 3.8} fontSize={11} textAnchor="middle" fill={c} fontWeight={700}>{KIND_ICON[s.kind] ?? '•'}</text>
+                  <text x={x + NODE_R + 4} y={yy - NODE_R - 2} fontSize={11} fill={text}>{truncate(s.title.replace(/^(Added|Asked:|Saved opportunity:) /, ''), labelChars[i])}</text>
+                </g>
+              )
+            })}
+            {/* playback cursor */}
+            {(() => {
+              const cx = X(cursor)
+              const top = 14
+              return (
+                <g pointerEvents="none">
+                  <line x1={cx} x2={cx} y1={top} y2={axisY - 12} stroke={BLUE} strokeWidth={2} />
+                  <path d={`M${cx - 5},${top - 6}L${cx + 5},${top - 6}L${cx},${top + 1}Z`} fill={BLUE} />
+                  <text x={cx + 7} y={top + 2} fontSize={10} fontWeight={700} fill={BLUE}>{cursor >= n ? `TIP · ${t.checked_out}` : shortId(asc[cursor].id)}</text>
+                </g>
+              )
+            })()}
+          </svg>
+        </div>
+      </div>
+    </div>
+  )
+}

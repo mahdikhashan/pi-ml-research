@@ -1,6 +1,7 @@
 // A research question with its checked answer (NeurIPS answer shape).
 import { Anchor, Badge, Button, Card, Divider, Group, Loader, ScrollArea, Stack, Text, Title } from '@mantine/core'
 import { useEffect, useState } from 'react'
+import { Annotations } from '../components/Annotations'
 import { askChat } from '../components/PaperDrawer'
 import { api } from '../lib/api'
 import { useStore } from '../lib/store'
@@ -30,6 +31,7 @@ export function QuestionDetail({ qid, onBack }: { qid: string; onBack: () => voi
             <Button size="compact-xs" variant="light" onClick={() => s.showLineage(Object.keys(d.papers), 1, 'both')}>Lineage of these papers</Button>
             <Button size="compact-xs" variant="default" onClick={() => askChat(`Research question ${qid} (“${d.question.label}”): which of its gaps is most worth pursuing, and what is the smallest experiment?`)}>Ask chat</Button>
           </Group>
+          <Annotations type="question" id={qid} compact />
           {d.question.approaches?.length > 0 && <Group gap={4}>{d.question.approaches.map((a: string) => <Badge key={a} variant="light" color="gray" tt="none">{a}</Badge>)}</Group>}
           {!d.answer ? <Text size="sm" c="dimmed">No checked answer yet.</Text> : (() => {
             const a = d.answer.answer
