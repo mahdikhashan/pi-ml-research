@@ -1,6 +1,7 @@
 import { Badge, Button, Group, Modal, Radio, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { useState } from 'react'
 import { api } from '../lib/api'
+import { consumeResearchName, suggestedResearchName } from '../lib/researchName'
 import { useStore } from '../lib/store'
 
 export function NewResearchDialog({ opened, onClose }: { opened: boolean; onClose: () => void }) {
@@ -9,14 +10,19 @@ export function NewResearchDialog({ opened, onClose }: { opened: boolean; onClos
   const [data, setData] = useState<'neurips-2026' | 'list'>('list')
   const [inputs, setInputs] = useState('')
   const [busy, setBusy] = useState(false)
+  const researches = useStore((s) => s.researches)
+  // Same suggestion for the whole session; renewed only once a research is created with it.
+  const suggested = suggestedResearchName(researches.map((r) => r.name))
   const create = async () => {
     setBusy(true)
     try {
-      const body: any = { name: name || 'Untitled research', origin }
+      const usesSuggestion = !name.trim()
+      const body: any = { name: name.trim() || suggested, origin }
       if (origin === 'data') body.data = data === 'neurips-2026' ? { kind: 'neurips-2026' } : { kind: 'list', inputs: inputs.split(/[\n,]+/).map((x) => x.trim()).filter(Boolean) }
       const r = await api.post<{ slug: string }>('/api/researches', body)
       await useStore.getState().loadResearches()
       await useStore.getState().openResearch(r.slug)
+      if (usesSuggestion) consumeResearchName()
       onClose()
       setName(''); setInputs('')
     } finally {
@@ -26,7 +32,7 @@ export function NewResearchDialog({ opened, onClose }: { opened: boolean; onClos
   return (
     <Modal opened={opened} onClose={onClose} title="New research" size="lg">
       <Stack>
-        <TextInput label="Name" placeholder="e.g. Efficient attention" value={name} onChange={(e) => setName(e.currentTarget.value)} data-autofocus />
+        <TextInput label="Name" placeholder={suggested} value={name} onChange={(e) => setName(e.currentTarget.value)} data-autofocus />
         <Radio.Group label="Start from" value={origin} onChange={(v) => setOrigin(v as any)}>
           <Stack gap={6} mt={6}>
             <Radio value="empty" label="Empty — add papers one by one or in groups" />
