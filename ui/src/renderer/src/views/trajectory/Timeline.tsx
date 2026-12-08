@@ -234,7 +234,7 @@ function TimelineInner({ t }: { t: Trajectory }) {
           data={[{ value: 'step', label: 'By step' }, { value: 'time', label: 'By time' }]} />
       </div>
       <div className="timeline-card">
-        <Group gap={10} px="md" pt={10} wrap="nowrap" style={{ minHeight: 34 }}>
+        <Group gap={10} px="md" pt={10} wrap="wrap" style={{ minHeight: 34, rowGap: 6 }}>
           <div style={{ minWidth: 0 }}>
             <Text size="xs" fw={700} c="dimmed" tt="uppercase" style={{ letterSpacing: '.08em' }}>State graph</Text>
             <Text size="sm" fw={600} truncate>{research?.name ?? t.research}</Text>
@@ -249,8 +249,8 @@ function TimelineInner({ t }: { t: Trajectory }) {
             {atTip ? <>At the tip of <b>{t.checked_out}</b> · {live.papers} papers · {live.questions} questions</> :
               <>State at {shortId(cursorStep!.id)} on <b>{cursorStep!.branch}</b>{counts ? ` · ${counts.papers} papers · ${counts.methods} methods · ${counts.questions} questions` : ' …'}</>}
           </Text>
-          {cursorHead && <Button size="xs" variant="light" onClick={() => checkout(cursorHead.name)}>Check out {cursorHead.name}</Button>}
-          {!atTip && <Button size="xs" variant="subtle" onClick={() => { setPlaying(false); move(n) }}>Back to tip</Button>}
+          {cursorHead && <Button size="xs" variant="light" style={{ flexShrink: 0 }} onClick={() => checkout(cursorHead.name)}>Check out {cursorHead.name}</Button>}
+          {!atTip && <Button size="xs" variant="subtle" style={{ flexShrink: 0 }} onClick={() => { setPlaying(false); move(n) }}>Back to tip</Button>}
         </Group>
         <div className="timeline-scroll" ref={wrap}>
           <svg width={geo.width} height={height} className="timeline-svg" role="img" aria-label="Research trajectory over time">

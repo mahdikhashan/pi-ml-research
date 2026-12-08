@@ -20,7 +20,7 @@ export function Explorer() {
   const set = useStore((s) => s.set)
   const nP = useStore((s) => Object.keys(s.preview ? s.preview.papers : s.papers).length)
   const nQ = useStore((s) => (s.preview ? s.preview.questions.length : s.questions.length))
-  const nO = useStore((s) => s.opportunities.length)
+  const nO = useStore((s) => (s.preview ? s.preview.counts.opportunities : s.opportunities.length))
   return (
     <>
       <Tabs value={tab} onChange={(v) => set({ tab: v as any })} style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -233,6 +233,16 @@ const KIND_LABEL: Record<string, string> = { combine: 'Combine', transfer: 'Tran
 
 function OpportunitiesTab() {
   const s = useStore()
+  if (s.preview) {
+    const n = s.preview.counts.opportunities
+    return (
+      <ScrollArea style={{ flex: 1 }} p="md">
+        <Text size="sm" c="dimmed">
+          {n} {n === 1 ? 'opportunity' : 'opportunities'} at step {s.preview.step.replace(/^s_/, '').slice(0, 7)}. Snapshots count opportunities but do not keep their text; exit the preview to see the live list.
+        </Text>
+      </ScrollArea>
+    )
+  }
   return (
     <ScrollArea style={{ flex: 1 }} p="md">
       {s.opportunities.length === 0 && <Text c="dimmed" size="sm">No opportunities yet. They come from <b>Analyse</b> (gaps, conflicts, coverage holes, shared limitations) or from the chat (“save this as an opportunity”).</Text>}
