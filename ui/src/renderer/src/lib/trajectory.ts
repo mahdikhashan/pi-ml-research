@@ -1,0 +1,72 @@
+// Shared helpers for the trajectory views (Lineage → Trajectory, Timeline): icons, branch colours,
+// dates, and the edge-kind → basis mapping of the Graph tab.
+import type { Basis, Branch, Step, Trajectory } from './types'
+
+export const KIND_ICON: Record<string, string> = {
+  research_created: '◉', corpus_loaded: '▤', paper_added: '+', node_removed: '−', node_restored: '↺', entity_linked: '⇄',
+  analysis_completed: '∑', opportunity_saved: '◆', question_asked: '?', method_added: 'ƒ', branch_created: '⑂', merge: '⋈',
+  fork: '⑂', note: '✎'
+}
+export const KIND_LABEL: Record<string, string> = {
+  research_created: 'Research created', corpus_loaded: 'Corpus loaded', paper_added: 'Paper added', node_removed: 'Removed',
+  node_restored: 'Restored', entity_linked: 'Entity linked', analysis_completed: 'Analysis', opportunity_saved: 'Opportunity',
+  question_asked: 'Question', method_added: 'Method', branch_created: 'Branch', merge: 'Merge', fork: 'Fork', note: 'Note'
+}
+export const BRANCH_ICON: Record<string, string> = { main: '⎇', question: '?', method: 'ƒ', branch: '⎇' }
+
+const PALETTE = ['#4c6ef5', '#12b886', '#f08c00', '#e64980', '#15aabf', '#7950f2', '#82c91e', '#fd7e14', '#228be6', '#be4bdb']
+
+/** Branch name → colour; main first, then the order the backend lists them in. */
+export function branchColors(t: Trajectory | null): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (!t) return out
+  const names = [...t.branches.map((b) => b.name), ...t.steps.map((s) => s.branch)]
+  const ordered = ['main', ...names.filter((n) => n !== 'main')]
+  for (const n of ordered) if (!(n in out)) out[n] = PALETTE[Object.keys(out).length % PALETTE.length]
+  return out
+}
+
+export const shortId = (id: string) => id.replace(/^s_/, '').slice(0, 7)
+
+export function relTime(at: string, now = Date.now()): string {
+  const t = Date.parse(at)
+  if (Number.isNaN(t)) return at
+  const s = Math.round((now - t) / 1000)
+  if (s < 45) return 'just now'
+  if (s < 3600) return `${Math.round(s / 60)} min ago`
+  if (s < 86400) return `${Math.round(s / 3600)} h ago`
+  if (s < 7 * 86400) return `${Math.round(s / 86400)} d ago`
+  return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: new Date(t).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric' })
+}
+
+export const fullTime = (at: string) => {
+  const t = Date.parse(at)
+  return Number.isNaN(t) ? at : new Date(t).toLocaleString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+}
+
+/** Steps newest first, children before parents (ties keep the backend's oldest→newest order reversed). */
+export function newestFirst(steps: Step[]): Step[] {
+  return steps.map((s, i) => ({ s, i, t: Date.parse(s.at) || 0 })).sort((a, b) => b.t - a.t || b.i - a.i).map((x) => x.s)
+}
+
+/** Heads: step id → branches whose head it is (checked-out first). */
+export function headsByStep(t: Trajectory | null): Record<string, Branch[]> {
+  const out: Record<string, Branch[]> = {}
+  if (!t) return out
+  for (const b of t.branches) (out[b.head] ||= []).push(b)
+  for (const k in out) out[k].sort((a, b) => Number(b.name === t.checked_out) - Number(a.name === t.checked_out))
+  return out
+}
+
+export const truncate = (s: string, n: number) => (s.length > n ? s.slice(0, Math.max(1, n - 1)).trimEnd() + '…' : s)
+
+export const BASES: Basis[] = ['citation', 'method', 'similarity', 'dataset', 'task']
+export const BASIS_KINDS: Record<Basis, string[]> = {
+  citation: ['cites'], method: ['introduces', 'uses', 'extends', 'compares', 'originates_in'], similarity: ['similar_to'],
+  dataset: ['evaluates_on'], task: ['addresses']
+}
+export function basisOf(kind: string): Basis | null {
+  for (const b of BASES) if (BASIS_KINDS[b].includes(kind)) return b
+  return null
+}
+export const BASIS_COLOR: Record<string, string> = { citation: 'blue', method: 'teal', similarity: 'gray', dataset: 'orange', task: 'grape' }

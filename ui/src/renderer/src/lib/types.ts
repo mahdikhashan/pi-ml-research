@@ -17,3 +17,38 @@ export interface Research { slug: string; name: string; origin: string; data_sou
 export interface Job { id: string; kind: string; research?: string; label: string; status: 'queued' | 'running' | 'done' | 'error'; step?: string; detail?: any; error?: string; started: number; paper_id?: string }
 export interface ChatMsg { role: 'user' | 'assistant'; text: string; images?: string[]; tools?: { id: string; name: string; input: any; done?: boolean; is_error?: boolean }[]; error?: string; context?: any; pending?: boolean }
 export interface Opportunity { id: string; title: string; kind: string; rationale: string; from: Record<string, any>; supporting_evidence: { paper: string; evidence: string }[]; related_methods: string[]; related_datasets: string[]; novelty_check?: string; created_at: string }
+
+// Research trajectory (Lineage → Trajectory / Timeline): shapes of the /api/r/{slug} trajectory endpoints.
+export type StepKind = 'research_created' | 'paper_added' | 'node_removed' | 'node_restored' | 'entity_linked' | 'analysis_completed'
+  | 'opportunity_saved' | 'corpus_loaded' | 'question_asked' | 'method_added' | 'branch_created' | 'merge' | 'fork' | 'note'
+export interface StepRefs { papers: string[]; methods: string[]; questions: string[]; opportunities: string[] }
+export interface Stats { likes: number; comments: number }
+export interface Step {
+  id: string; parents: string[]; branch: string; kind: StepKind | string; title: string; author: string; at: string
+  payload: Record<string, any>; refs: StepRefs; stats: Stats; status?: 'verified' | 'disputed' | null
+}
+export type BranchKind = 'main' | 'question' | 'method' | 'branch'
+export interface Branch {
+  name: string; kind: BranchKind | string; title?: string | null; head: string; base: string | null; created_at: string
+  ahead: number; behind: number; merged_into: string | null; stats: Stats
+}
+export interface ForkRef { research: string; name: string; step: string }
+export interface Trajectory {
+  research: string; checked_out: string; tip: string; branches: Branch[]; steps: Step[]
+  forked_from: ForkRef | null; forks: ForkRef[]
+}
+export type Basis = 'citation' | 'method' | 'similarity' | 'dataset' | 'task'
+export interface StepLink { src: string; dst: string; kind: string; basis: Basis | string }
+export type AnnotationTargetType = 'branch' | 'step' | 'question' | 'opportunity'
+export interface Annotation { id: string; target: { type: AnnotationTargetType; id: string }; kind: 'comment' | 'like'; text?: string | null; author: string; at: string }
+export interface StepDiff {
+  papers_added: { id: string; title: string }[]; papers_removed: { id: string; title: string }[]
+  methods_added: { id: string; label: string }[]; methods_removed: { id: string; label: string }[]
+  questions_added: { id: string; label: string }[]; opportunities_added: { id: string; title: string }[]
+}
+export interface StepDetail { step: Step; diff: StepDiff; links: StepLink[]; annotations: Annotation[] }
+export interface Snapshot {
+  step: string; papers: PaperRow[]; questions: { id: string; label: string }[]
+  counts: { papers: number; methods: number; datasets: number; questions: number; opportunities: number }
+}
+export interface SimilarLink { src: string; dst: string; score: number; kind: 'similar_to'; basis: 'similarity' }
