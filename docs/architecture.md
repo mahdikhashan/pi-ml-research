@@ -45,6 +45,18 @@ The ⚙︎ dialog (`ui/src/renderer/src/components/Settings.tsx`, pages in `comp
 - **MCP servers.** `chat.py` sends the enabled entries with each prompt. Status is what the sidecar last reported (a chat's `init` event, or `POST /api/agent/mcp-check`; read with `GET /api/agent/mcp-status`).
 - **Appearance.** Black / White / System = Mantine color scheme `dark` / `light` / `auto`, stored in `localStorage` (`pmr.color-scheme`). CSS colours are variables in `styles.css` switched by `[data-mantine-color-scheme]`; deck.gl and React Flow read `useIsDark()` (`lib/theme.ts`). The main process mirrors the choice (`theme:set` → `nativeTheme.themeSource`, `userData/theme.json`) for the title bar and window background.
 
+## Lineage UI: trajectory, timeline, graph
+
+The Lineage view (`ui/src/renderer/src/views/Lineage.tsx`) has three tabs; the chosen one is kept in `localStorage` (`pmr.lineageTab`).
+
+- **Trajectory** (`views/trajectory/Trajectory.tsx`), laid out like a git client. The sidebar lists Branches (✓ checked out, behind↓/ahead↑ of main), Forks (forked from, forks of), Questions (`q/` branches) and Methods (`m/` branches). The step list shows newest first, one row per step. Its lane graph comes from `lib/lanes.ts`, a pure git-log lane layout, and rows are virtualised. The toolbar has New branch, Ask question, Add method, Fork, Merge and Checkout (`views/trajectory/Dialogs.tsx`); each one is a single request to the trajectory API. The resizable bottom pane (`StepDetail.tsx`) has three tabs: **Step** (refs that open their node, links with basis badges, comments and likes for the step and for any branch whose head it is), **Changes** (the diff against the first parent) and **Snapshot**.
+- **Timeline** (`views/trajectory/Timeline.tsx`) draws the state graph in SVG. Each branch gets a lane, and x is either the step order or time. Markers show ✓/⚠ (from `step.status`), ★ for likes and 💬 for comments. The TIP cursor sits at the checked-out head. Playback (play, step, 0.5×/1×/2×, scrubber) moves the cursor, and steps after it fade.
+- **Graph** is the paper/method DAG. A basis filter (citation, method, similarity, dataset, task) maps edge kinds to bases: `cites` is citation; `introduces`, `uses`, `extends`, `compares` and `originates_in` are method; `evaluates_on` is dataset; `addresses` is task. "Similarity" fetches `GET similar-links` for the papers on screen and draws dashed `similar_to` edges.
+
+**Preview.** The store (`lib/store.ts`) holds `trajectory`, `selectedStep` and `preview`. "Preview in Explorer" (the Snapshot tab), or a Timeline cursor that is not at the tip, loads `GET snapshot?step=` into `preview`. The Explorer then shows the snapshot's papers and questions, read-only, under a banner with *Exit preview* and *Check out*. Live data is untouched, and exiting brings it back. The store refetches `GET trajectory` when a research opens and on each `trajectory` WebSocket event. `uiContext()` sends `branch`, `tip` and `selected_step` to the chat. Comments and likes (`components/Annotations.tsx`) also appear on questions and opportunities. Their author is `settings.user_name` (Settings → General → Your name).
+
+**Renderer-only dev without the trajectory API:** add `&mock=trajectory` to the dev URL. `views/trajectory/mock.ts` then answers the trajectory endpoints from fixtures, and every other request still goes to the backend. Writes are logged to the console and to `window.__pmrMock.log`. The mock is a separate chunk that the app never loads.
+
 ## The live index (Rust)
 
 `backend/rust/pi-ml-research-index` holds, per research:

@@ -13,6 +13,7 @@ import type { Step, Trajectory } from '../../lib/types'
 type Mode = 'step' | 'time'
 const PAD_L = 132
 const PAD_R = 70
+const END_GAP = 46
 const MARK_ROW = 16
 const MARK_ROWS = 3
 const LANE_H = 50
@@ -102,19 +103,29 @@ function TimelineInner({ t }: { t: Trajectory }) {
 
   // x positions
   const geo = useMemo(() => {
-    const avail = Math.max(300, W - PAD_L - PAD_R)
+    const avail = Math.max(300, W - PAD_L - PAD_R - END_GAP)
     let xs: number[]
     if (mode === 'time' && n > 1) {
       const ts = asc.map((s) => Date.parse(s.at) || 0)
       const t0 = ts[0], t1 = ts[n - 1]
       const span = Math.max(avail, n * 22)
       xs = ts.map((v) => PAD_L + (t1 > t0 ? ((v - t0) / (t1 - t0)) * span : 0))
-      for (let i = 1; i < n; i++) if (xs[i] < xs[i - 1] + 2) xs[i] = xs[i - 1] + 2
+      // Keep nodes on one lane from overlapping when steps are close in time.
+      const lastOnLane = new Map<string, number>()
+      for (let i = 0; i < n; i++) {
+        if (i > 0) xs[i] = Math.max(xs[i], xs[i - 1] + 2)
+        const prev = lastOnLane.get(asc[i].branch)
+        if (prev != null) {
+          const shift = prev + NODE_R * 2 + 6 - xs[i]
+          if (shift > 0) for (let j = i; j < n; j++) xs[j] += shift
+        }
+        lastOnLane.set(asc[i].branch, xs[i])
+      }
     } else {
-      const dx = n > 1 ? Math.max(54, avail / n) : 0
+      const dx = n > 1 ? Math.max(40, avail / (n - 1)) : 0
       xs = asc.map((_, i) => PAD_L + i * dx)
     }
-    const xEnd = (xs[n - 1] ?? PAD_L) + 46
+    const xEnd = (xs[n - 1] ?? PAD_L) + END_GAP
     return { xs, xEnd, width: Math.max(W, xEnd + PAD_R) }
   }, [asc, mode, W, n])
   const y0 = 28 + MARK_ROWS * MARK_ROW + 18
@@ -131,7 +142,8 @@ function TimelineInner({ t }: { t: Trajectory }) {
     for (let i = n - 1; i >= 0; i--) {
       const s = asc[i]
       const nx = nextOn.get(s.branch) ?? (s.branch === t.checked_out ? geo.xEnd - 14 : geo.width - 8)
-      out[i] = Math.max(3, Math.floor((nx - geo.xs[i] - NODE_R - 6) / CHAR_W))
+      const room = Math.floor((nx - geo.xs[i] - NODE_R - 6) / CHAR_W)
+      out[i] = room < 3 ? 0 : room
       nextOn.set(s.branch, geo.xs[i])
     }
     return out
@@ -162,17 +174,14 @@ function TimelineInner({ t }: { t: Trajectory }) {
   const ticks = useMemo(() => {
     if (!n) return []
     const fmt = (ms: number) => new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
-    if (mode === 'time') {
-      const t0 = Date.parse(asc[0].at), t1 = Date.parse(asc[n - 1].at)
-      const k = Math.max(2, Math.min(8, Math.floor((geo.xs[n - 1] - geo.xs[0]) / 110)))
-      return Array.from({ length: k + 1 }, (_, j) => ({ x: geo.xs[0] + ((geo.xs[n - 1] - geo.xs[0]) * j) / k, label: fmt(t0 + ((t1 - t0) * j) / k) }))
-    }
-    const every = Math.max(1, Math.ceil(90 / Math.max(1, (geo.xs[1] ?? 100) - geo.xs[0])))
+    // A tick at the first step of each day, skipping ticks too close to the previous one.
     const out: { x: number; label: string }[] = []
     let last = ''
     asc.forEach((s, i) => {
       const label = fmt(Date.parse(s.at))
-      if (i % every === 0 && label !== last) { out.push({ x: geo.xs[i], label }); last = label }
+      if (label === last) return
+      last = label
+      if (!out.length || geo.xs[i] - out[out.length - 1].x >= 70) out.push({ x: geo.xs[i], label })
     })
     return out
   }, [asc, geo, mode])
@@ -297,7 +306,7 @@ function TimelineInner({ t }: { t: Trajectory }) {
                   {isSel && <circle cx={x} cy={yy} r={NODE_R + 4.5} fill="none" stroke={BLUE} strokeWidth={1.5} />}
                   <circle cx={x} cy={yy} r={NODE_R} fill={nodeFill} stroke={c} strokeWidth={s.id === t.tip ? 3.5 : 2.5} />
                   <text x={x} y={yy + 3.8} fontSize={11} textAnchor="middle" fill={c} fontWeight={700}>{KIND_ICON[s.kind] ?? '•'}</text>
-                  <text x={x + NODE_R + 4} y={yy - NODE_R - 2} fontSize={11} fill={text}>{truncate(s.title.replace(/^(Added|Asked:|Saved opportunity:) /, ''), labelChars[i])}</text>
+                  {labelChars[i] > 0 && <text x={x + NODE_R + 4} y={yy - NODE_R - 2} fontSize={11} fill={text}>{truncate(s.title.replace(/^(Added|Asked:|Saved opportunity:) /, ''), labelChars[i])}</text>}
                 </g>
               )
             })}
@@ -309,7 +318,7 @@ function TimelineInner({ t }: { t: Trajectory }) {
                 <g pointerEvents="none">
                   <line x1={cx} x2={cx} y1={top} y2={axisY - 12} stroke={BLUE} strokeWidth={2} />
                   <path d={`M${cx - 5},${top - 6}L${cx + 5},${top - 6}L${cx},${top + 1}Z`} fill={BLUE} />
-                  <text x={cx + 7} y={top + 2} fontSize={10} fontWeight={700} fill={BLUE}>{cursor >= n ? `TIP · ${t.checked_out}` : shortId(asc[cursor].id)}</text>
+                  <text x={cx + 6} y={axisY - 17} fontSize={10} fontWeight={700} fill={BLUE}>{cursor >= n ? `TIP · ${t.checked_out}` : shortId(asc[cursor].id)}</text>
                 </g>
               )
             })()}

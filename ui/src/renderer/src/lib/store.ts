@@ -123,8 +123,10 @@ export const useStore = create<State>((set, get) => ({
 
   openResearch: async (slug) => {
     localStorage.setItem('pmr.slug', slug)
+    // A reload of the same research (records {reload: true}, e.g. after a checkout) keeps the selected step.
+    const sameResearch = get().slug === slug && get().trajectory?.research === slug
     set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null,
-      focusedQuestion: null, chat: { ...get().chat, id: null, messages: [], busy: false }, preview: null, selectedStep: null })
+      focusedQuestion: null, chat: { ...get().chat, id: null, messages: [], busy: false }, preview: null, selectedStep: sameResearch ? get().selectedStep : null })
     if (get().trajectory?.research !== slug) set({ trajectory: null, trajectoryError: null })
     snapshots.clear()
     const [g] = await Promise.all([

@@ -1,5 +1,5 @@
 // Toolbar dialogs of the Trajectory view: New branch, Ask question, Add method, Fork, Merge, Checkout.
-// Each one is a single request to the trajectory API (see the contract in docs/architecture.md).
+// Each one is a single request to the trajectory API under /api/r/{slug} (branches, questions, methods, fork, merge, checkout).
 import { Button, Group, Modal, MultiSelect, SegmentedControl, Select, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useEffect, useMemo, useState } from 'react'

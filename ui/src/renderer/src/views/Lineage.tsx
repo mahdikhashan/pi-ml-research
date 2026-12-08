@@ -179,7 +179,7 @@ function LineageGraph() {
         {!graph ? (
           <Stack align="center" justify="center" h="100%"><Text size="sm" c="dimmed">Add papers, or select papers in the Explorer and open their lineage.</Text></Stack>
         ) : (
-          <ReactFlow colorMode={dark ? 'dark' : 'light'} nodes={graph.nodes} edges={graph.edges} fitView minZoom={0.05} maxZoom={2} nodesConnectable={false} proOptions={{ hideAttribution: true }}
+          <ReactFlow key={basis.join(',')} colorMode={dark ? 'dark' : 'light'} nodes={graph.nodes} edges={graph.edges} fitView minZoom={0.05} maxZoom={2} nodesConnectable={false} proOptions={{ hideAttribution: true }}
             onNodeClick={(_, n) => { const node = (n.data as any).node as GNode; s.select([node.id]); if (node.kind === 'paper') s.focus(node.id) }}
             onNodeDoubleClick={(_, n) => setL({ seeds: [...new Set([...effectiveSeeds, n.id])] })}
             onNodeContextMenu={(e, n) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, node: (n.data as any).node }) }}
