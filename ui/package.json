@@ -3,6 +3,7 @@
   "productName": "pi-ml-research",
   "version": "0.1.0",
   "description": "Find research gaps in ML papers: explorer, lineage graph and a chat that drives the UI",
+  "license": "Apache-2.0",
   "main": "./out/main/index.js",
   "private": true,
   "scripts": {

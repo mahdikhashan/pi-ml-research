@@ -89,3 +89,7 @@ Start with [docs/architecture.md](docs/architecture.md). Features are developed 
 ## Status
 
 Proof of concept. No test suite yet. No licence has been chosen yet.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party components keep their own licenses.
