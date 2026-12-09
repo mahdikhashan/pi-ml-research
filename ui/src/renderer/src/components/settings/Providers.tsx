@@ -53,6 +53,7 @@ export function ProvidersPanel() {
       </Group>
       {!bridge && <Text size="xs" c="dimmed">API keys can be added in the desktop app only: it keeps them encrypted in the macOS Keychain.</Text>}
       <ClaudeCodeCard enabled={providerEnabled(st.settings, CLAUDE_CODE)} onToggle={(on) => toggle(CLAUDE_CODE, on)} />
+      <OpenCodeCard p={(st.providers ?? []).find((x) => x.id === OPENCODE_CLI)} enabled={providerEnabled(st.settings, OPENCODE_CLI)} onToggle={(on) => toggle(OPENCODE_CLI, on)} />
       {st.providersError && (
         <Alert color="orange" variant="light" title="The chat agent did not answer">
           <Text size="sm">{st.providersError}</Text>
@@ -95,6 +96,56 @@ function Card({ icon, iconColor, title, subtitle, subtitleColor, actions, childr
       </Group>
       {children && <Collapse in={open}><div style={{ padding: '0 16px 14px 66px' }}>{children}</div></Collapse>}
     </div>
+  )
+}
+
+const OPENCODE_CLI = 'opencode-cli'
+
+interface OpenCodeStatus { installed: boolean; path?: string; version?: string; error?: string; install_url: string }
+
+/** The OpenCode CLI (opencode-pi package): installed, version, its models from `opencode models`. */
+function OpenCodeCard({ p, enabled, onToggle }: { p?: ProviderInfo; enabled: boolean; onToggle: (on: boolean) => void }) {
+  const [s, setS] = useState<OpenCodeStatus | null>(null)
+  const [checking, setChecking] = useState(false)
+  const check = async () => {
+    setChecking(true)
+    try {
+      setS(await api.get<OpenCodeStatus>('/api/agent/opencode'))
+    } catch (e) {
+      setS({ installed: false, error: errorText(e), install_url: 'https://opencode.ai' })
+    } finally {
+      setChecking(false)
+    }
+  }
+  useEffect(() => {
+    void check()
+  }, [])
+  const n = p?.models.length ?? 0
+  const free = p?.free_models ?? 0
+  let subtitle: string, color: string | undefined
+  if (!s) [subtitle, color] = ['Checking…', undefined]
+  else if (!s.installed) [subtitle, color] = ['Not installed', 'orange']
+  else if (!p) [subtitle, color] = [`Version ${s.version ?? '?'} · no models found yet`, 'orange']
+  else [subtitle, color] = [`Version ${s.version ?? '?'} · ${n} models${free ? ` · ${free} free` : ''}`, undefined]
+  return (
+    <Card icon="◇" title="OpenCode (CLI)" subtitle={subtitle} subtitleColor={color}
+      actions={<Switch checked={enabled} onChange={(e) => onToggle(e.currentTarget.checked)} aria-label="Offer OpenCode for the chat and roles" />}>
+      <Stack gap={8}>
+        <Group gap="xs">
+          <Text size="xs" c="dimmed">{s?.installed ? `Version ${s.version ?? 'unknown'}` : s?.error ?? 'Not found.'}</Text>
+          <Button size="compact-xs" variant="default" onClick={check} loading={checking}>Check again</Button>
+        </Group>
+        {s?.path && <Text size="xs" c="dimmed">Path: <Code fz={11}>{s.path}</Code></Text>}
+        {p && p.models.some((m) => m.free) && (
+          <Text size="xs" c="dimmed">Free: {p.models.filter((m) => m.free).slice(0, 5).map((m) => m.name || m.id).join(', ')}{free > 5 ? `, +${free - 5} more` : ''}</Text>
+        )}
+        <Text size="xs" c="dimmed">
+          The opencode-pi package (Settings → Packages) runs your OpenCode CLI, so OpenCode's models — the free ones without a login — can be used for the chat and any pipeline role (Settings → Agent).
+          The app gives OpenCode its own data folder, so the OpenCode desktop app's database does not get in the way.{' '}
+          <Anchor size="xs" onClick={() => openExternal(s?.install_url ?? 'https://opencode.ai')}>Install OpenCode <Icon name="external" size={11} style={{ verticalAlign: -1 }} /></Anchor>
+        </Text>
+      </Stack>
+    </Card>
   )
 }
 
