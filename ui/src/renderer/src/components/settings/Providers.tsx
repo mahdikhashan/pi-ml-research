@@ -1,7 +1,8 @@
 // Settings → Providers: the model providers the chat agent (pi) can use. Claude Code runs the CLI with
 // your own login; the others are pi-ai providers that take an API key. Keys are kept encrypted by the
 // app's main process (macOS Keychain) and never come back to this page.
-import { ActionIcon, Alert, Anchor, Button, Code, Collapse, Group, Modal, PasswordInput, Select, Stack, Switch, Text } from '@mantine/core'
+import { ActionIcon, Alert, Anchor, Button, Code, Collapse, Group, Modal, PasswordInput, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { api } from '../../lib/api'
 import { useEffect, useMemo, useState } from 'react'
 import { openExternal } from '../../lib/updates'
 import { CLAUDE_CODE, providerEnabled, useSettings, type ProviderInfo } from '../../lib/settings'
@@ -31,17 +32,18 @@ export function ProvidersPanel() {
   // Cards: providers with a key from the app or configured some other way (environment), plus stored
   // keys the agent did not report (e.g. the agent is not running).
   const shown = useMemo(() => {
-    const ps = (st.providers ?? []).filter((p) => p.api_key && (p.key_set || p.configured || st.storedKeys.includes(p.id)))
+    const ps = (st.providers ?? []).filter((p) => !p.sign_in && p.api_key && (p.key_set || p.configured || st.storedKeys.includes(p.id)))
     const known = new Set((st.providers ?? []).map((p) => p.id))
     const orphans: ProviderInfo[] = st.storedKeys.filter((id) => !known.has(id))
       .map((id) => ({ id, name: id, api_key: true, configured: false, key_set: true, models: [] }))
     return [...ps, ...orphans].sort((a, b) => a.name.localeCompare(b.name))
   }, [st.providers, st.storedKeys])
-  const addable = (st.providers ?? []).filter((p) => p.api_key && !shown.some((s) => s.id === p.id))
+  const addable = (st.providers ?? []).filter((p) => p.api_key && !p.sign_in && !shown.some((s) => s.id === p.id))
+  const signIns = (st.providers ?? []).filter((p) => p.sign_in)
 
   return (
     <Stack gap="md">
-      <PageTitle intro="Choose the model providers the chat agent (pi) can use. The research pipelines (extraction, analysis) always run on Claude Code.">Providers</PageTitle>
+      <PageTitle intro="Choose the model providers pi can use, for the chat and for each pipeline role (Settings → Agent). Sign in with a subscription, or add an API key.">Providers</PageTitle>
       <Group gap="xs">
         <Button size="xs" variant="default" leftSection="+" onClick={() => setAdding(true)} disabled={!bridge || !st.providers}>Add a provider</Button>
         <Button size="xs" variant="default" leftSection={<Icon name="refresh" size={14} />} loading={busy} onClick={() => refresh(true)}>Refresh</Button>
@@ -55,6 +57,7 @@ export function ProvidersPanel() {
           <Text size="xs" c="dimmed" mt={4}>The list of providers comes from the pi agent (Node.js, built in agent/). Claude Code still works for the pipelines.</Text>
         </Alert>
       )}
+      {signIns.map((p) => <SignInProviderCard key={p.id} p={p} enabled={providerEnabled(st.settings, p.id)} onToggle={(on) => toggle(p.id, on)} onChanged={() => refresh(false)} />)}
       {shown.map((p) => <KeyProviderCard key={p.id} p={p} enabled={providerEnabled(st.settings, p.id)} onToggle={(on) => toggle(p.id, on)} onChanged={() => refresh(false)} />)}
       {st.providers && shown.length === 0 && <Text size="sm" c="dimmed">No API-key providers yet. {st.providers.filter((p) => p.api_key).length} are available from pi.</Text>}
       <AddProviderModal opened={adding} onClose={() => setAdding(false)} providers={addable} onSaved={() => refresh(false)} />
@@ -182,6 +185,106 @@ function KeyProviderCard({ p, enabled, onToggle, onChanged }: { p: ProviderInfo;
             {err && <Text size="xs" c="red">{err}</Text>}
           </>
         ) : <Text size="xs" c="dimmed">Keys can be changed in the desktop app only.</Text>}
+      </Stack>
+    </Card>
+  )
+}
+
+interface LoginEvent { kind: string; message?: string; url?: string; user_code?: string; prompt_id?: string; secret?: boolean }
+
+/** A provider with a subscription sign-in (pi's own flow, e.g. Kimi Code's device code). The tokens stay in
+ * the pi service's memory and the macOS Keychain (via the main process), never in the renderer. */
+function SignInProviderCard({ p, enabled, onToggle, onChanged }: { p: ProviderInfo; enabled: boolean; onToggle: (on: boolean) => void; onChanged: () => void }) {
+  const bridge = window.pmr?.secrets
+  const [login, setLogin] = useState<string | null>(null)
+  const [events, setEvents] = useState<LoginEvent[]>([])
+  const [answer, setAnswer] = useState('')
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    if (!login) return
+    let stop = false
+    const tick = async () => {
+      try {
+        const r = await api.get<{ events: LoginEvent[]; done: boolean }>(`/api/agent/login/${login}`)
+        if (stop) return
+        setEvents(r.events)
+        if (r.done) {
+          setLogin(null)
+          const last = r.events[r.events.length - 1]
+          if (last?.kind === 'error') setErr(last.message ?? 'Sign-in failed.')
+          await bridge?.syncSignIns?.()
+          onChanged()
+          return
+        }
+      } catch (e) {
+        setErr(errorText(e))
+        setLogin(null)
+        return
+      }
+      setTimeout(tick, 1500)
+    }
+    void tick()
+    return () => {
+      stop = true
+    }
+  }, [login])
+  const start = async () => {
+    setErr('')
+    setEvents([])
+    try {
+      setLogin((await api.post<{ login_id: string }>(`/api/agent/login/${p.id}`)).login_id)
+    } catch (e) {
+      setErr(errorText(e))
+    }
+  }
+  const cancel = async () => {
+    if (login) await api.del(`/api/agent/login/${login}`).catch(() => undefined)
+    setLogin(null)
+  }
+  const signOut = async () => {
+    setErr('')
+    try {
+      await api.post(`/api/agent/logout/${p.id}`)
+      await bridge?.syncSignIns?.()
+      onChanged()
+    } catch (e) {
+      setErr(errorText(e))
+    }
+  }
+  const code = [...events].reverse().find((e) => e.kind === 'device_code' || e.kind === 'auth_url')
+  const promptEv = [...events].reverse().find((e) => e.kind === 'prompt')
+  const info = [...events].reverse().find((e) => e.kind === 'progress' || e.kind === 'info')
+  const n = p.models.length
+  const label = p.sign_in_label || `Sign in to ${p.name}`
+  return (
+    <Card icon={p.name.slice(0, 1).toUpperCase()} title={p.name}
+      subtitle={p.signed_in ? `${n ? `${n} models · ` : ''}Signed in` : p.configured ? `${n} models · from ${p.auth_source ?? 'the environment'}` : 'Not signed in'}
+      subtitleColor={p.signed_in || p.configured ? undefined : 'orange'}
+      actions={<Switch checked={enabled} onChange={(e) => onToggle(e.currentTarget.checked)} aria-label={`Offer ${p.name}`} />}>
+      <Stack gap={8}>
+        <Text size="xs" c="dimmed">pi provider id <Code fz={11}>{p.id}</Code> · uses your subscription through the provider's own sign-in; no API key.</Text>
+        {!bridge ? <Text size="xs" c="dimmed">Sign-in is available in the desktop app only: it keeps the tokens in the macOS Keychain.</Text>
+          : login ? (
+            <Stack gap={6}>
+              {code?.user_code && <Text size="sm">Enter the code <Code fz={14}>{code.user_code}</Code> at <Anchor size="sm" onClick={() => openExternal(code.url!)}>{code.url}</Anchor></Text>}
+              {code && !code.user_code && code.url && <Text size="sm"><Anchor onClick={() => openExternal(code.url!)}>Open the sign-in page</Anchor>{code.message ? ` · ${code.message}` : ''}</Text>}
+              {promptEv?.prompt_id && (
+                <Group gap="xs" align="flex-end">
+                  <TextInput size="xs" w={300} label={promptEv.message} type={promptEv.secret ? 'password' : 'text'} value={answer} onChange={(e) => setAnswer(e.currentTarget.value)} />
+                  <Button size="xs" disabled={!answer} onClick={async () => {
+                    await api.post(`/api/agent/login/${login}/answer`, { prompt_id: promptEv.prompt_id, value: answer }).catch((e) => setErr(errorText(e)))
+                    setAnswer('')
+                  }}>Send</Button>
+                </Group>
+              )}
+              <Group gap="xs"><Text size="xs" c="dimmed">{info?.message ?? 'Waiting for the sign-in to finish…'}</Text><Button size="compact-xs" variant="subtle" onClick={cancel}>Cancel</Button></Group>
+            </Stack>
+          ) : (
+            <Group gap="xs">
+              {p.signed_in ? <Button size="xs" variant="default" onClick={signOut}>Sign out</Button> : <Button size="xs" onClick={start}>{label}</Button>}
+            </Group>
+          )}
+        {err && <Text size="xs" c="red">{err}</Text>}
       </Stack>
     </Card>
   )

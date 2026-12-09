@@ -6,7 +6,10 @@ import { api } from './api'
 export interface McpServer { name: string; command: string; args: string[]; env: Record<string, string>; enabled: boolean }
 export type PipelineRole = 'extractor' | 'auditor' | 'namer' | 'synthesizer' | 'verifier' | 'strategist'
 export interface Settings {
-  models: Record<PipelineRole | 'chat', string>
+  /** A role's model: `{provider, id}`, or a bare id meaning provider claude-code (the older form). */
+  models: Record<PipelineRole, string | ModelRef> & { chat: string }
+  /** Pipeline model calls running at once in the pi service. */
+  pi_concurrency?: number
   chat_provider: string
   chat_reasoning: string
   providers: Record<string, boolean>
@@ -37,6 +40,21 @@ export interface ProviderInfo {
   /** The app pushed a key for this provider. */
   key_set: boolean
   models: ProviderModel[]
+  /** Offers a subscription sign-in in the app (e.g. Kimi Code). */
+  sign_in?: boolean
+  sign_in_label?: string | null
+  signed_in?: boolean
+}
+
+export interface ModelRef {
+  provider: string
+  id: string
+}
+
+/** A pipeline role's model as {provider, id}. */
+export function roleRef(s: Settings, role: PipelineRole): ModelRef {
+  const m = s.models[role]
+  return typeof m === 'string' ? { provider: CLAUDE_CODE, id: m } : m
 }
 export interface ClaudeStatus {
   installed: boolean

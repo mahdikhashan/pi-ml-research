@@ -2,7 +2,7 @@
 import { ActionIcon, Badge, Button, Group, Modal, NumberInput, ScrollArea, Select, Stack, Switch, Text, Textarea, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../lib/api'
-import { CLAUDE_CODE, CLAUDE_MODELS, chatProviders, useSettings, type PipelineRole, type Settings } from '../../lib/settings'
+import { CLAUDE_CODE, CLAUDE_MODELS, chatProviders, roleRef, useSettings, type PipelineRole, type Settings } from '../../lib/settings'
 import { Row, Section, errorText } from './common'
 import { Icon } from '../Icon'
 
@@ -30,6 +30,34 @@ export function AgentPanel() {
       <PipelineSection s={s} />
       <PromptsSection />
     </Stack>
+  )
+}
+
+/** Provider and model for one pipeline role. */
+function RoleRow({ s, role, label, description }: { s: Settings; role: PipelineRole; label: string; description: string }) {
+  const st = useSettings()
+  const ref = roleRef(s, role)
+  const options = chatProviders(s, st.providers).map((p) => ({ value: p.id, label: p.name }))
+  if (!options.some((o) => o.value === ref.provider)) options.unshift({ value: ref.provider, label: `${ref.provider}${st.providers ? ' (unavailable)' : ''}` })
+  const provider = st.providers?.find((p) => p.id === ref.provider)
+  const models = provider?.models ?? (ref.provider === CLAUDE_CODE ? CLAUDE_MODELS.map((id) => ({ id, name: id, reasoning: true, thinking_levels: [] })) : [])
+  const modelOptions = models.map((m) => ({ value: m.id, label: m.name === m.id ? m.id : m.name }))
+  if (!modelOptions.some((o) => o.value === ref.id)) modelOptions.unshift({ value: ref.id, label: ref.id })
+  const save = (next: { provider: string; id: string }) =>
+    st.saveSettings({ models: { ...s.models, [role]: next.provider === CLAUDE_CODE ? next.id : next } })
+  return (
+    <Row label={label} description={`${description} · ${provider?.name ?? ref.provider}`}>
+      <Group gap={6} wrap="nowrap">
+        <Select size="xs" w={150} value={ref.provider} data={options} allowDeselect={false} aria-label={`${label} provider`}
+          onChange={(v) => {
+            if (!v) return
+            const ms = st.providers?.find((p) => p.id === v)?.models ?? []
+            save({ provider: v, id: ms.some((m) => m.id === ref.id) ? ref.id : ms[0]?.id ?? ref.id })
+          }} />
+        <Select size="xs" w={210} value={ref.id} data={modelOptions} searchable allowDeselect={false} aria-label={`${label} model`}
+          onChange={(v) => v && save({ provider: ref.provider, id: v })} />
+      </Group>
+    </Row>
   )
 }
 
@@ -65,13 +93,8 @@ function ModelsSection({ s }: { s: Settings }) {
           </Tooltip>
         </Group>
       </Row>
-      {ROLES.map((r) => (
-        <Row key={r.role} label={r.label} description={`${r.description} · Claude Code`}>
-          <Select size="xs" w={100} value={s.models[r.role]} data={CLAUDE_MODELS} allowDeselect={false} aria-label={`${r.label} model`}
-            onChange={(v) => v && st.saveSettings({ models: { ...s.models, [r.role]: v } })} />
-        </Row>
-      ))}
-      <Text size="xs" c="dimmed" pt={6}>The pipeline agents run on Claude Code only for now; the chat can use any enabled provider (Settings → Providers).</Text>
+      {ROLES.map((r) => <RoleRow key={r.role} s={s} role={r.role} label={r.label} description={r.description} />)}
+      <Text size="xs" c="dimmed" pt={6}>Every model call goes through pi; each pipeline role runs as a pi subagent. Any enabled provider works for any role (Settings → Providers), including a Kimi Code sign-in.</Text>
       <CatalogRow />
     </Section>
   )
