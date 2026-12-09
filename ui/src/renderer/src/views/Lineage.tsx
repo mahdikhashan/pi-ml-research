@@ -1,9 +1,11 @@
-// Lineage: tabs Trajectory (the research's steps and branches, git-client style)
-// and Graph: a left-to-right DAG of papers, methods and datasets around a set of
-// seeds (the selection, a box-selected set, or one node plus depth). Right-click a node for actions.
+// Lineage: tabs Trajectory (the research's steps and branches, git-client style) and Graph: a
+// ranked DAG of papers, methods and datasets around a set of seeds (the selection, a box-selected
+// set, or one node plus depth). Clicking a paper highlights every path through it — ancestors and
+// descendants with their links — and sends it to the chat as the selection context; clicking the
+// background clears it. A click never opens a paper; the paper opens from the right-click menu.
 // The Graph's basis filter says what a link rests on: citation, method, similarity, dataset or task.
 import dagre from '@dagrejs/dagre'
-import { Background, Controls, MarkerType, ReactFlow, type Edge, type Node } from '@xyflow/react'
+import { Background, Controls, MarkerType, Position, ReactFlow, type Edge, type Node } from '@xyflow/react'
 import { Badge, Button, Chip, Group, SegmentedControl, Slider, Stack, Tabs, Text } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
 import { GapMatrix } from '../components/GapMatrix'
@@ -43,7 +45,8 @@ export function Lineage() {
 const MAX_NODES = 450
 const SIZE: Record<string, [number, number]> = { paper: [220, 54], method: [170, 30], dataset: [170, 30], task: [150, 28], ref: [190, 40], question: [200, 40] }
 
-function layout(nodes: GNode[], edges: LEdge[], seeds: Set<string>): { nodes: Node[]; edges: Edge[] } {
+function layout(nodes: GNode[], edges: LEdge[], seeds: Set<string>,
+  highlight: { nodes: Set<string>; edges: Set<string> } | null = null): { nodes: Node[]; edges: Edge[] } {
   const g = new dagre.graphlib.Graph()
   g.setGraph({ rankdir: 'RL', nodesep: 10, ranksep: 90, marginx: 20, marginy: 20, ranker: 'tight-tree' })
   g.setDefaultEdgeLabel(() => ({}))
@@ -55,24 +58,33 @@ function layout(nodes: GNode[], edges: LEdge[], seeds: Set<string>): { nodes: No
     const [w, h] = SIZE[n.kind] || [160, 30]
     const c = KIND_COLOR[n.kind] || '#868e96'
     const seed = seeds.has(n.id)
+    const dim = !!highlight && !highlight.nodes.has(n.id)
+    const onPath = !!highlight?.nodes.has(n.id)
     return {
-      id: n.id, position: { x: (p?.x ?? 0) - w / 2, y: (p?.y ?? 0) - h / 2 }, data: { label: n.label, node: n },
+      id: n.id, position: { x: (p?.x ?? 0) - w / 2, y: (p?.y ?? 0) - h / 2 },
+      // Ranked right-to-left: a link leaves from the left side of a node and enters its right.
+      sourcePosition: Position.Left, targetPosition: Position.Right,
+      data: { label: n.label, node: n },
       style: {
         width: w, height: h, padding: '4px 8px', fontSize: n.kind === 'paper' ? 11.5 : 11, lineHeight: 1.25, overflow: 'hidden',
-        borderRadius: n.kind === 'paper' || n.kind === 'ref' ? 6 : 16, border: `${seed ? 2.5 : 1.2}px ${n.kind === 'ref' ? 'dashed' : 'solid'} ${c}`,
+        borderRadius: n.kind === 'paper' || n.kind === 'ref' ? 6 : 16, border: `${seed ? 2.5 : onPath ? 2.2 : 1.2}px ${n.kind === 'ref' ? 'dashed' : 'solid'} ${c}`,
         background: n.kind === 'paper' ? 'var(--pmr-tint)' : n.kind === 'ref' ? 'var(--pmr-surface)' : `color-mix(in srgb, ${c} 10%, var(--pmr-surface))`, fontWeight: n.kind === 'paper' ? 600 : 400,
-        color: 'var(--mantine-color-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center'
+        color: 'var(--mantine-color-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center',
+        opacity: dim ? 0.25 : 1, transition: 'opacity 120ms'
       }
     }
   })
   const rfEdges: Edge[] = edges.map((e) => {
     const sim = e.kind === 'similar_to'
     const color = sim ? 'var(--pmr-muted)' : EDGE_COLOR[e.kind] || '#adb5bd'
+    const id = `${e.src}|${e.kind}|${e.dst}`
+    const onPath = !!highlight?.edges.has(id)
+    const dim = !!highlight && !onPath
     return {
-      id: `${e.src}|${e.kind}|${e.dst}`, source: e.src, target: e.dst,
+      id, source: e.src, target: e.dst,
       label: sim ? `similar ${e.score != null ? e.score.toFixed(2) : ''}` : e.kind === 'uses' || e.kind === 'originates_in' ? undefined : e.kind.replace('_', ' '),
       labelStyle: { fontSize: 9, fill: '#868e96' }, labelBgStyle: { fill: 'var(--pmr-surface)', fillOpacity: 0.8 },
-      style: { stroke: color, strokeWidth: e.kind === 'extends' ? 2 : 1.1, strokeDasharray: sim ? '6 4' : e.kind === 'compares' ? '4 3' : undefined },
+      style: { stroke: color, strokeWidth: onPath ? 2.6 : e.kind === 'extends' ? 2 : 1.1, strokeDasharray: sim ? '6 4' : e.kind === 'compares' ? '4 3' : undefined, opacity: dim ? 0.15 : 1 },
       markerEnd: sim ? undefined : { type: MarkerType.ArrowClosed, width: 12, height: 12, color }
     }
   })
@@ -111,7 +123,9 @@ function LineageGraph() {
   }
 
   const seedSet = useMemo(() => new Set(effectiveSeeds), [effectiveSeeds.join(',')])
-  const graph = useMemo(() => {
+  // What is drawn, before selection styling: basis/kind filtering, "shared only", capping. Kept
+  // separate from the layout so the path-highlight logic below runs on exactly the same edges.
+  const topo = useMemo(() => {
     if (!sub) return null
     const ids0 = new Set(sub.nodes.map((n) => n.id))
     const allEdges: LEdge[] = sub.edges.filter((e) => { const b = basisOf(e.kind); return !b || basis.includes(b) })
@@ -139,8 +153,50 @@ function LineageGraph() {
       nodes = nodes.filter((n) => keep.has(n.id)).concat(nodes.filter((n) => !keep.has(n.id)).slice(0, Math.max(0, MAX_NODES - keep.size)))
     }
     const ids = new Set(nodes.map((n) => n.id))
-    return { ...layout(nodes, allEdges.filter((e) => ids.has(e.src) && ids.has(e.dst)), seedSet), capped: beforeCap - nodes.length, hidden }
+    return { nodes, edges: allEdges.filter((e) => ids.has(e.src) && ids.has(e.dst)), capped: beforeCap - nodes.length, hidden }
   }, [sub, seedSet, sharedOnly, basis.join(','), similar])
+
+  // A paper's path set: the paper plus everything that leads to it (ancestors) and everything it
+  // leads to (descendants) — through papers, methods, datasets, tasks and refs along the visible
+  // links. Selection the chat already receives as its context (uiContext), so selecting the set on
+  // a paper click both highlights the paths and adds them to the chat.
+  const expandPaths = useMemo(() => {
+    const out = new Map<string, string[]>(), back = new Map<string, string[]>()
+    for (const e of topo?.edges ?? []) {
+      ;(out.get(e.src) ?? out.set(e.src, []).get(e.src)!).push(e.dst)
+      ;(back.get(e.dst) ?? back.set(e.dst, []).get(e.dst)!).push(e.src)
+    }
+    return (papers: string[]) => {
+      const grow = (adj: Map<string, string[]>) => {
+        const seen = new Set(papers)
+        const q = [...papers]
+        while (q.length) {
+          const id = q.pop()!
+          for (const next of adj.get(id) ?? []) if (!seen.has(next)) { seen.add(next); q.push(next) }
+        }
+        return seen
+      }
+      const up = grow(back)   // everything that reaches a paper
+      const down = grow(out)  // everything a paper reaches
+      return { up, down, nodes: new Set([...up, ...down]) }
+    }
+  }, [topo])
+
+  const highlight = useMemo(() => {
+    if (!topo || !s.selection.length) return null
+    const kinds = new Map(topo.nodes.map((n) => [n.id, n.kind]))
+    const papers = s.selection.filter((id) => kinds.get(id) === 'paper')
+    if (!papers.length) return null
+    const { up, down, nodes } = expandPaths(papers)
+    // A link is on a path when both of its ends lead to a paper, or both are reached from one.
+    const edges = new Set(topo.edges
+      .filter((e) => (up.has(e.src) && up.has(e.dst)) || (down.has(e.src) && down.has(e.dst)))
+      .map((e) => `${e.src}|${e.kind}|${e.dst}`))
+    return { nodes, edges }
+  }, [topo, s.selection, expandPaths])
+
+  const graph = useMemo(() => topo && { ...layout(topo.nodes, topo.edges, seedSet, highlight), capped: topo.capped, hidden: topo.hidden },
+    [topo, seedSet, highlight])
 
   return (
     <div className="lineage-wrap" onClick={() => setMenu(null)}>
@@ -154,6 +210,7 @@ function LineageGraph() {
             <Group gap={4} w={150}><Text size="xs">Depth</Text><Slider style={{ flex: 1 }} size="xs" min={1} max={4} step={1} value={depth} onChange={(v) => setL({ depth: v })} /></Group>
             <Chip size="xs" checked={sharedOnly} onChange={setSharedOnly} disabled={effectiveSeeds.length < 2}>Shared only</Chip>
             {graph && <Text size="xs" c="dimmed">{graph.nodes.length} nodes{graph.hidden ? ` · ${graph.hidden} used by one paper hidden` : ''}{graph.capped ? ` · ${graph.capped} more (reduce depth)` : ''}</Text>}
+            {highlight && <Text size="xs" c="dimmed">{highlight.nodes.size} on paths — click background to clear</Text>}
           </Group>
           <Group gap={6} wrap="wrap">
             <Text size="xs" c="dimmed" w={34}>Basis</Text>
@@ -177,10 +234,15 @@ function LineageGraph() {
           <Stack align="center" justify="center" h="100%"><Text size="sm" c="dimmed">Add papers, or select papers in the Explorer and open their lineage.</Text></Stack>
         ) : (
           <ReactFlow key={basis.join(',')} colorMode={dark ? 'dark' : 'light'} nodes={graph.nodes} edges={graph.edges} fitView minZoom={0.05} maxZoom={2} nodesConnectable={false} proOptions={{ hideAttribution: true }}
-            onNodeClick={(_, n) => { const node = (n.data as any).node as GNode; s.select([node.id]); if (node.kind === 'paper') s.focus(node.id) }}
+            onNodeClick={(_, n) => {
+              const node = (n.data as any).node as GNode
+              // A paper click selects everything on its paths (highlight + chat context); it does
+              // not open the paper — the paper opens from the right-click menu.
+              s.select(node.kind === 'paper' ? [...expandPaths([node.id]).nodes] : [node.id])
+            }}
             onNodeDoubleClick={(_, n) => setL({ seeds: [...new Set([...effectiveSeeds, n.id])] })}
             onNodeContextMenu={(e, n) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, node: (n.data as any).node }) }}
-            onPaneClick={() => setMenu(null)}>
+            onPaneClick={() => { setMenu(null); s.select([]) }}>
             <Background gap={24} color={dark ? '#333' : '#e9ecef'} />
             <Controls showInteractive={false} position="bottom-left" />
           </ReactFlow>
