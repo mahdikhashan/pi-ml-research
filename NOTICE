@@ -1,0 +1,7 @@
+pi-ml-research
+Copyright 2026 Mahdi Khashan
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It ships third-party software under its own licenses, including pi (@earendil-works/*), pi-subagents,
+opencode-pi and billion-context (MIT). Their licenses are included with them in the distributed app.

@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "pi-ml-research pi service: every model call (chat and pipelines) over gRPC; pipelines run as pi-subagents children",
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --log-level=warning --packages=external --outfile=dist/agent.mjs --banner:js=\"import { createRequire as __pmrCreateRequire } from 'node:module'; const require = __pmrCreateRequire(import.meta.url);\" && esbuild src/child-tools.ts --bundle --platform=node --format=esm --target=node20 --log-level=warning --external:@earendil-works/* --outfile=dist/child-tools.mjs",
