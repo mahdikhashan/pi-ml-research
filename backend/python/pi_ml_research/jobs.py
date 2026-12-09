@@ -11,6 +11,7 @@ from typing import Callable
 
 import numpy as np
 
+from . import telemetry
 from . import library
 from .live import bus
 from .paths import data_dir
@@ -62,12 +63,15 @@ class Jobs:
 
         def wrapper():
             self._update(job, status="running")
+            t0 = time.monotonic()
             try:
                 fn(progress)
                 self._update(job, status="done", step=None, finished=time.time())
+                telemetry.task(f"job.{job['kind']}", True, time.monotonic() - t0, calls=len(job.get("calls") or []))
             except Exception as e:  # report, never crash the worker
                 traceback.print_exc(file=sys.stderr)
                 self._update(job, status="error", error=str(e)[:500], finished=time.time())
+                telemetry.task(f"job.{job['kind']}", False, time.monotonic() - t0, e, step=job.get("step"))
             finally:
                 if after:
                     after()

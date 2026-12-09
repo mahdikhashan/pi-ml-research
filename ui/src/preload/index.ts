@@ -14,6 +14,12 @@ contextBridge.exposeInMainWorld('pmr', {
     delete: (provider: string): Promise<string[]> => ipcRenderer.invoke('secrets:delete', provider),
     syncSignIns: (): Promise<void> => ipcRenderer.invoke('secrets:sync-sign-ins')
   },
+  // Diagnostics (Settings → General): Sentry crash reports, usage events and troubleshooting mode.
+  telemetry: {
+    get: () => ipcRenderer.invoke('telemetry:get'),
+    set: (patch: { enabled?: boolean; troubleshoot?: boolean }) => ipcRenderer.invoke('telemetry:set', patch),
+    relaunch: () => ipcRenderer.invoke('telemetry:relaunch')
+  },
   updates: {
     getState: () => ipcRenderer.invoke('updates:get-state'),
     check: () => ipcRenderer.invoke('updates:check'),

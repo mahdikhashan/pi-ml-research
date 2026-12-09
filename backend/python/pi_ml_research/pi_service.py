@@ -22,7 +22,7 @@ from typing import Any, Callable, Iterator
 
 import grpc
 
-from . import api_keys
+from . import api_keys, telemetry
 from .llm.claude_code import cli_env
 from .paths import PACKAGE_DIR, data_dir, env
 from .pi_grpc import pi_pb2, pi_pb2_grpc
@@ -99,8 +99,14 @@ class PiService:
         e.update({"PMR_PI_TOKEN": self.token, "PMR_PI_HOME": str(home),
                   "PMR_PI_CONCURRENCY": str(s.pi_concurrency), "PMR_PI_PACKAGES": ",".join(enabled_packages(s))})
         log = open(data_dir() / "agent.log", "a")
+        # Troubleshooting mode (Settings → General → Diagnostics) also sends the service's stderr to Sentry.
+        deep = telemetry.troubleshooting()
         # stdin stays open: the service exits when the backend (and with it this pipe) goes away.
-        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, env=e, bufsize=1)
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE if deep else log,
+                                     text=True, env=e, bufsize=1)
+        if deep:
+            threading.Thread(target=self._pump_stderr, args=(self.proc, log), daemon=True).start()
+        started = time.monotonic()
         deadline = time.monotonic() + 60
         addr = ""
         while time.monotonic() < deadline:
@@ -112,17 +118,29 @@ class PiService:
                 break
         if not addr:
             self.proc.kill()
+            telemetry.task("pi_service.start", False, time.monotonic() - started, "the pi service did not start", packages=",".join(enabled_packages(s)))
             raise PiUnavailable("the pi service did not start (see agent.log)")
-        threading.Thread(target=self._drain, args=(self.proc,), daemon=True).start()
+        telemetry.task("pi_service.start", True, time.monotonic() - started, packages=",".join(enabled_packages(s)))
+        threading.Thread(target=self._drain, args=(self.proc, self), daemon=True).start()
         self.channel = grpc.insecure_channel(addr, options=[("grpc.max_receive_message_length", 64 << 20),
                                                             ("grpc.max_send_message_length", 64 << 20)])
         self.stub = pi_pb2_grpc.PiStub(self.channel)
         self.pushed_version = -1
 
     @staticmethod
-    def _drain(proc: subprocess.Popen) -> None:
+    def _drain(proc: subprocess.Popen, owner: "PiService") -> None:
         for _ in proc.stdout:  # nothing else is printed there; keep the pipe from filling
             pass
+        code = proc.wait()
+        if code != 0 and owner.proc is proc:  # stop() and settings restarts drop proc first
+            telemetry.task("pi_service.exit", False, 0, f"the pi service exited with code {code} (see agent.log)")
+
+    @staticmethod
+    def _pump_stderr(proc: subprocess.Popen, log) -> None:
+        for line in proc.stderr:
+            log.write(line)
+            log.flush()
+            telemetry.log_line("pi-service", line)
 
     def ensure(self) -> pi_pb2_grpc.PiStub:
         with self.lock:
@@ -136,12 +154,13 @@ class PiService:
 
     def stop(self) -> None:
         with self.lock:
-            if self.proc and self.proc.poll() is None:
-                self.proc.terminate()
+            proc, self.proc = self.proc, None  # an intentional exit: the drain thread does not report it
+            if proc and proc.poll() is None:
+                proc.terminate()
                 try:
-                    self.proc.wait(5)
+                    proc.wait(5)
                 except subprocess.TimeoutExpired:
-                    self.proc.kill()
+                    proc.kill()
             if self.channel:
                 self.channel.close()
             self.proc = self.channel = self.stub = None

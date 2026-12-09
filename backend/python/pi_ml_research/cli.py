@@ -16,6 +16,10 @@ def serve(port: int = 8765, host: str = "127.0.0.1") -> None:
     """Run the HTTP/WebSocket backend used by the UI."""
     import uvicorn
 
+    from . import telemetry
+
+    telemetry.init()  # before the app is imported, so the FastAPI integration sees it
+
     from .api import app as api
     from .chat import runner
     from .jobs import jobs

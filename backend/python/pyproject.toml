@@ -21,6 +21,7 @@ dependencies = [
   "python-multipart>=0.0.20",
   "grpcio>=1.66",
   "protobuf>=5.28",
+  "sentry-sdk[fastapi]>=2.40",
 ]
 
 [project.scripts]

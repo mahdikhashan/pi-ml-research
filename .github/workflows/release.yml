@@ -120,6 +120,11 @@ jobs:
         if: steps.version.outputs.version != ''
         env:
           VERSION: ${{ steps.version.outputs.version }}
+          # Sentry (issue #50): the DSNs baked into the app (none set: the app sends nothing) and the
+          # token that uploads source maps (none set: no upload). See docs/telemetry.md.
+          MAIN_VITE_SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          MAIN_VITE_SENTRY_BACKEND_DSN: ${{ secrets.SENTRY_BACKEND_DSN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           # Unsigned build (ui/electron-builder.yml has mac.identity: null). To sign and notarize,
           # add these repository secrets and follow docs/releasing.md ("Signing"):
           # CSC_LINK: ${{ secrets.CSC_LINK }}
