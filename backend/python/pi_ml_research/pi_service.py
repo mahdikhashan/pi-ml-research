@@ -34,7 +34,7 @@ class PiUnavailable(RuntimeError):
 
 
 # pi packages the app ships (agent/src/packages.ts), with whether each is on by default.
-PACKAGE_DEFAULTS: dict[str, bool] = {"billion-context": True}
+PACKAGE_DEFAULTS: dict[str, bool] = {"billion-context": True, "opencode-pi": True}
 
 
 def enabled_packages(settings=None) -> list[str]:

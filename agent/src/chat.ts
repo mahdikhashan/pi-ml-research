@@ -186,8 +186,8 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
   emit({ kind: "start" });
   try {
     const rt = await chatRuntime();
+    // Models of providers that pi packages register (e.g. opencode-cli) exist once a session loaded them.
     let model = rt.getModel(cmd.model.provider, cmd.model.id);
-    if (!model) throw new Error(`Unknown model ${cmd.model.provider}/${cmd.model.id}`);
     if (chat.state.provider !== cmd.model.provider) chat.state.claude_session_id = undefined; // a Claude session only resumes under Claude Code
     chat.state.provider = cmd.model.provider;
     chat.state.model = cmd.model.id;
@@ -205,10 +205,15 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
       }
       chat.session = await buildSession(chat, cmd, tools, model);
       chat.sessionKey = key;
-    } else {
-      if (chat.session.model?.id !== model.id || chat.session.model?.provider !== model.provider) await chat.session.setModel(model);
-      chat.session.setThinkingLevel((cmd.model.reasoning || "off") as any);
     }
+    model ??= rt.getModel(cmd.model.provider, cmd.model.id);
+    if (!model) {
+      throw new Error(cmd.model.provider === "opencode-cli"
+        ? `OpenCode model ${cmd.model.id} is not available. Install the OpenCode CLI (https://opencode.ai) and check \`opencode models\`, or pick another model in Settings → Agent.`
+        : `Unknown model ${cmd.model.provider}/${cmd.model.id}. Pick another model in Settings → Agent.`);
+    }
+    if (chat.session.model?.id !== model.id || chat.session.model?.provider !== model.provider) await chat.session.setModel(model);
+    chat.session.setThinkingLevel((cmd.model.reasoning || "off") as any);
 
     if (cmd.model.provider === CLAUDE_CODE_PROVIDER) {
       const c = chat;

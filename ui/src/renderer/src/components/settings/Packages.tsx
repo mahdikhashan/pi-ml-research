@@ -16,6 +16,15 @@ const PACKAGES: { id: string; name: string; version: string; on: boolean; descri
     description: 'Context compression: the model folds old parts of a long conversation into summaries and restores them when it needs the details, so long runs use fewer tokens and fit small context windows.',
     note: 'Applies to the chat and the pipeline agents on API providers (Kimi, Anthropic, OpenAI…); Claude Code models run through the Claude CLI, which it cannot compress. Runs a local proxy on 127.0.0.1; self-update and downloads are off in the app.',
     url: 'https://pi.dev/packages/billion-context'
+  },
+  {
+    id: 'opencode-pi',
+    name: 'opencode-pi',
+    version: '1.6.0',
+    on: true,
+    description: 'OpenCode models through the local OpenCode CLI, including its free ones (Big Pickle, DeepSeek, GLM, Nemotron, …), without an OpenCode login or API key. Pick "OpenCode (CLI)" as the provider for the chat or any pipeline role in Settings → Agent.',
+    note: 'Needs the OpenCode CLI (https://opencode.ai) installed; models are discovered from `opencode models`. Runs `opencode serve` on 127.0.0.1.',
+    url: 'https://pi.dev/packages/opencode-pi'
   }
 ]
 

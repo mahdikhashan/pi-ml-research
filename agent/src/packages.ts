@@ -1,8 +1,9 @@
 // pi packages the app ships and can turn on (Settings → Packages). Each one is a pi extension loaded into
 // the subagent host and into every pipeline child. The list is fixed here: packages are pinned in
 // package.json and shipped with the app, never installed or updated at runtime.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
 
 import { log } from "./runtime.ts";
 
@@ -34,7 +35,39 @@ export const PACKAGES: PiPackage[] = [
       process.env.BILI_PARENT_PID = String(process.pid);
     },
   },
+  {
+    // OpenCode models (https://pi.dev/packages/opencode-pi): an `opencode-cli` provider that runs the
+    // local OpenCode CLI, so OpenCode's free models (Big Pickle, DeepSeek, GLM, Nemotron, …) work without an
+    // OpenCode login or API key. Models are discovered from `opencode models`; streaming goes through
+    // `opencode serve` on 127.0.0.1. Pi tools (research, MCP) are passed through its tool-call protocol.
+    id: "opencode-pi",
+    entry: "opencode-pi/src/index.ts",
+    setup(home) {
+      // The app gives OpenCode its own data folder (its session database), so a database left by another
+      // OpenCode install cannot break it ("Database is not empty and has no session table"). The user's
+      // OpenCode login (auth.json) is linked in, so a signed-in CLI keeps its models. Only the opencode
+      // process the app runs sees this: a wrapper script sets XDG_DATA_HOME for it.
+      const real = process.env.OPENCODE_PI_BIN?.trim() || findOnPath("opencode");
+      if (!real) return; // opencode-pi reports the missing CLI itself
+      const data = join(home, "opencode", "data");
+      mkdirSync(join(data, "opencode"), { recursive: true });
+      const userAuth = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "opencode", "auth.json");
+      const linked = join(data, "opencode", "auth.json");
+      if (existsSync(userAuth) && !existsSync(linked)) symlinkSync(userAuth, linked);
+      const wrapper = join(home, "opencode", "opencode");
+      writeFileSync(wrapper, `#!/bin/sh\nXDG_DATA_HOME=${JSON.stringify(data)} exec ${JSON.stringify(real)} "$@"\n`, { mode: 0o755 });
+      process.env.OPENCODE_PI_BIN = wrapper;
+    },
+  },
 ];
+
+function findOnPath(bin: string): string | undefined {
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    const p = join(dir, bin);
+    if (dir && existsSync(p)) return p;
+  }
+  return undefined;
+}
 
 let active: { id: string; path: string }[] = [];
 /** The enabled packages of this service run (set once at start): loaded into chats and pipeline agents. */
