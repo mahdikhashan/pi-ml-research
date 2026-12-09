@@ -79,7 +79,25 @@ echo "==> 3/4 Electron app (electron-builder)"
 cd "$ROOT/ui"
 [ -d node_modules ] || npm install
 rm -rf "$ROOT/ui/dist"
-npm run dist:mac
+# electron-builder leaves node_modules folders out of extraResources, so the app is packed as a folder
+# first, the pi service's node_modules is copied into it, the service is checked to start from inside the
+# app, and only then is the dmg made from that same app (--prepackaged).
+npx electron-vite build
+npx electron-builder --mac dir --config electron-builder.yml --publish never
+APP_DIR="$(ls -d "$ROOT"/ui/dist/mac*/"$PRODUCT".app | head -1)"
+ditto "$ROOT/agent/app/node_modules" "$APP_DIR/Contents/Resources/agent/node_modules"
+CHECK_OUT="$(mktemp)"
+PMR_PI_TOKEN="build-check-$RANDOM" PMR_PI_HOME="$(mktemp -d)" ELECTRON_RUN_AS_NODE=1 \
+  "$APP_DIR/Contents/MacOS/$PRODUCT" "$APP_DIR/Contents/Resources/agent/agent.mjs" < /dev/zero > "$CHECK_OUT" 2>&1 &
+CHECK_PID=$!
+for _ in $(seq 1 60); do grep -q '^PMR_PI_READY ' "$CHECK_OUT" && break; sleep 0.5; done
+kill "$CHECK_PID" 2>/dev/null || true
+if grep -q '^PMR_PI_READY ' "$CHECK_OUT"; then
+  echo "pi service starts from inside the app: $(grep '^PMR_PI_READY ' "$CHECK_OUT")"
+else
+  echo "the pi service does not start from inside the app:"; tail -20 "$CHECK_OUT"; exit 1
+fi
+npx electron-builder --mac dmg --prepackaged "$APP_DIR" --config electron-builder.yml --publish never
 
 echo "==> 4/4 Release assets -> release/"
 OUT="$ROOT/release"
