@@ -12,6 +12,17 @@ from pydantic import BaseModel, Field, model_validator
 from .paths import data_dir
 
 NEURIPS_MCP_NAME = "neurips-2026"
+# Today's arXiv papers (arxivsignals.io), from this repository's mcps/arxivsignals.
+ARXIVSIGNALS_MCP_NAME = "arxivsignals"
+ARXIVSIGNALS_MCP_COMMAND = [
+    "uvx",
+    "--from",
+    "git+https://github.com/mahdikhashan/pi-ml-research#subdirectory=mcps/arxivsignals",
+    "arxivsignals-mcp",
+]
+# MCP servers added by default (besides neurips-2026, which older settings already carry), each once:
+# a server the user removed is not added again (tracked in extensions["mcp_defaults_added"]).
+DEFAULT_MCP_SERVERS = {ARXIVSIGNALS_MCP_NAME: ARXIVSIGNALS_MCP_COMMAND}
 NEURIPS_MCP_COMMAND = [
     "uvx",
     "--from",
@@ -95,6 +106,14 @@ class Settings(BaseModel):
         if self.mcp_servers is None:
             cmd = self.neurips_mcp_command or NEURIPS_MCP_COMMAND
             self.mcp_servers = [McpServer(name=NEURIPS_MCP_NAME, command=cmd[0], args=cmd[1:], enabled=self.neurips_mcp)]
+        added = list(self.extensions.get("mcp_defaults_added") or [])
+        for name, cmd in DEFAULT_MCP_SERVERS.items():
+            if name in added:
+                continue
+            if not any(m.name == name for m in self.mcp_servers):
+                self.mcp_servers.append(McpServer(name=name, command=cmd[0], args=cmd[1:]))
+            added.append(name)
+        self.extensions = {**self.extensions, "mcp_defaults_added": added}
         # Keep the old fields in step for readers of the old shape.
         neurips = next((m for m in self.mcp_servers if m.name == NEURIPS_MCP_NAME), None)
         self.neurips_mcp = bool(neurips and neurips.enabled)
