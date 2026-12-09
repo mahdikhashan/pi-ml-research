@@ -261,6 +261,24 @@ def list_jobs(research: str | None = None) -> list[dict]:
     return jobs.list(research)
 
 
+@app.post("/api/jobs/{job_id}/cancel")
+def cancel_job(job_id: str) -> dict:
+    try:
+        return jobs.cancel(job_id)
+    except KeyError:
+        raise HTTPException(404, f"unknown job {job_id}")
+
+
+@app.post("/api/jobs/{job_id}/retry")
+def retry_job(job_id: str) -> dict:
+    try:
+        return jobs.retry(job_id)
+    except KeyError:
+        raise HTTPException(404, f"unknown job {job_id}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
 # ---- researches --------------------------------------------------------------------------------------
 
 

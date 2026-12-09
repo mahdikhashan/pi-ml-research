@@ -11,7 +11,7 @@ export function QuestionDetail({ qid, onBack }: { qid: string; onBack: () => voi
   const s = useStore()
   const [d, setD] = useState<any>(null)
   useEffect(() => { setD(null); if (s.slug) api.get(`/api/r/${s.slug}/questions/${qid}`).then(setD).catch(() => setD({ error: true })) }, [qid, s.slug, s.questions])
-  const P = ({ id }: { id: string }) => <Anchor size="xs" onClick={() => s.set({ tab: 'papers', focused: id, selection: [id] })}>{d?.papers?.[id] || s.papers[id]?.title || id}</Anchor>
+  const P = ({ id }: { id: string }) => <Anchor size="xs" onClick={() => { s.openPage('papers'); s.set({ focused: id, selection: [id] }) }}>{d?.papers?.[id] || s.papers[id]?.title || id}</Anchor>
   const saveGap = async (gap: string) => {
     await api.post(`/api/r/${s.slug}/opportunities`, { title: gap.slice(0, 120), kind: 'fix_limitation', rationale: `Gap from research question “${d.question.label}”: ${gap}`,
       supporting_evidence: [], from: { saved_by: 'user', question_id: qid } })

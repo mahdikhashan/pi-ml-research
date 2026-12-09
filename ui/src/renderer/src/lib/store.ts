@@ -5,12 +5,28 @@ import { api, enc } from './api'
 import { setCategoryOrder } from './colors'
 import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow, QuestionRow, Research, Snapshot, Trajectory } from './types'
 
-export type View = 'explorer' | 'lineage'
-export type ExplorerTab = 'papers' | 'questions' | 'categories' | 'opportunities'
 export type Direction = 'up' | 'down' | 'both'
-export type LineageTab = 'trajectory' | 'graph' | 'gaps'
+/** The right-side panel's pages: the Explorer subpages, the remaining Lineage subpages and Jobs. */
+export type PageId = 'papers' | 'questions' | 'categories' | 'opportunities' | 'graph' | 'gaps' | 'jobs'
+export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportunities', 'graph', 'gaps', 'jobs']
+/** The center shows either the timeline (step list) or the PR-style chat feed, never both. */
+export type CenterView = 'chat' | 'timeline'
+/** Toolbar/branch dialogs of the trajectory views (New branch, Ask question, Add method, Fork, Merge, Checkout). */
+export type DialogKind = 'branch' | 'question' | 'method' | 'fork' | 'merge' | 'checkout'
+export interface DialogState { kind: DialogKind; from?: string; branch?: string }
+/** Right-click menu over a step row or a branch row in the nav rail. */
+export interface CtxMenuState { x: number; y: number; stepId?: string; branchName?: string }
 
-/** Read-only state at a step, shown in the Explorer instead of the live research (Snapshot tab). */
+/** Does the research have unanalysed changes since the last completed analysis? Drives the Analyse icon. */
+export function needsAnalyse(s: Pick<State, 'trajectory' | 'papers'>): boolean {
+  const steps = s.trajectory?.steps ?? []
+  let lastAnalysis = -1
+  for (let i = steps.length - 1; i >= 0; i--) if (steps[i].kind === 'analysis_completed') { lastAnalysis = i; break }
+  if (lastAnalysis === -1) return Object.values(s.papers).some((p) => p.origin === 'extracted')
+  return steps.slice(lastAnalysis + 1).some((x) => ['paper_added', 'node_removed', 'node_restored', 'entity_linked', 'method_added'].includes(x.kind))
+}
+
+/** Read-only state at a step, shown in the Papers/Questions pages instead of the live research (Snapshot tab). */
 export interface Preview {
   step: string
   title: string
@@ -34,8 +50,6 @@ interface State {
   questions: QuestionRow[]
   opportunities: Opportunity[]
   jobs: Record<string, Job>
-  view: View
-  tab: ExplorerTab
   mapMode: MapName
   filter: Filter
   selection: string[]
@@ -43,9 +57,25 @@ interface State {
   focusedQuestion: string | null
   lineage: { seeds: string[]; depth: number; direction: Direction; kinds: string[]; basis: string[] }
   highlightGap: { row: string; col: string } | null
-  chat: { open: boolean; id: string | null; messages: ChatMsg[]; busy: boolean; draft: string; mcp?: Record<string, string> }
+  chat: { id: string | null; messages: ChatMsg[]; busy: boolean; draft: string; mcp?: Record<string, string> }
+  chatMode: 'review' | 'research'
   lastRemoved: string | null
-  lineageTab: LineageTab
+  /** Center pane: the PR-style chat feed or the trajectory timeline. */
+  centerView: CenterView
+  /** Left trajectory-nav rail: open (pinned in layout) or closed; width in px, draggable. */
+  railPinned: boolean
+  railWidth: number
+  /** Right pages panel: open or closed; width in px, draggable. */
+  pagesPinned: boolean
+  pagesWidth: number
+  /** Open pages of the right-side panel, in tab order. */
+  pages: PageId[]
+  activePage: PageId | null
+  /** Open trajectory dialog and right-click menu, shared by the nav rail and the center (one shell-level mount each). */
+  dlg: DialogState | null
+  ctxMenu: CtxMenuState | null
+  /** Opens the Settings dialog on a given section (e.g. 'providers' or 'agent' from the model picker). */
+  settingsSection: string | null
   trajectory: Trajectory | null
   trajectoryError: string | null
   selectedStep: string | null
@@ -62,12 +92,17 @@ interface State {
   select: (ids: string[]) => void
   focus: (id: string | null) => void
   showLineage: (ids: string[], depth?: number, direction?: Direction) => void
+  openPage: (page: PageId) => void
+  closePage: (page: PageId) => void
+  openDialog: (d: DialogState) => void
+  openCtxMenu: (m: CtxMenuState) => void
+  setPanelWidth: (side: 'rail' | 'pages', width: number) => void
   removeNode: (id: string) => Promise<void>
   restoreNode: (id: string) => Promise<void>
   uiContext: () => Record<string, any>
   refreshTrajectory: () => Promise<void>
   selectStep: (id: string | null) => void
-  /** Loads GET snapshot?step= and shows it in the Explorer, read-only; null (or the tip) goes back to live data. */
+  /** Loads GET snapshot?step= and shows it in the Explorer pages, read-only; null (or the tip) goes back to live data. */
   previewStep: (id: string | null) => Promise<void>
   checkout: (branch: string) => Promise<void>
 }
@@ -80,6 +115,11 @@ export const DEFAULT_KINDS = ['introduces', 'uses', 'extends', 'originates_in', 
 export const DEFAULT_BASIS = ['citation', 'method', 'dataset', 'task']
 export const ALL_KINDS = ['introduces', 'uses', 'extends', 'compares', 'originates_in', 'evaluates_on', 'cites', 'addresses', 'asks']
 
+/** Starts a fresh chat session (used when a new line of inquiry — branch, question, method — opens). */
+export function startChat() {
+  useStore.setState((st) => ({ chat: { ...st.chat, id: null, messages: [], busy: false, draft: '' }, centerView: 'chat' }))
+}
+
 export const useStore = create<State>((set, get) => ({
   connected: false,
   researches: [],
@@ -91,8 +131,6 @@ export const useStore = create<State>((set, get) => ({
   questions: [],
   opportunities: [],
   jobs: {},
-  view: 'explorer',
-  tab: 'papers',
   mapMode: 'topic',
   filter: { text: '', category: null, paper_type: null },
   selection: [],
@@ -100,16 +138,35 @@ export const useStore = create<State>((set, get) => ({
   focusedQuestion: null,
   lineage: { seeds: [], depth: 2, direction: 'up', kinds: DEFAULT_KINDS, basis: DEFAULT_BASIS },
   highlightGap: null,
-  chat: { open: localStorage.getItem('pmr.chatOpen') !== '0', id: null, messages: [], busy: false, draft: '' },
+  chat: { id: null, messages: [], busy: false, draft: '' },
+  chatMode: localStorage.getItem('pmr.chatMode') === 'review' ? 'review' : 'research',
   lastRemoved: null,
-  lineageTab: (['trajectory', 'graph', 'gaps'].includes(localStorage.getItem('pmr.lineageTab') || '') ? localStorage.getItem('pmr.lineageTab') : 'trajectory') as LineageTab,
+  centerView: localStorage.getItem('pmr.centerView') === 'timeline' ? 'timeline' : 'chat',
+  railPinned: localStorage.getItem('pmr.railPinned') === '1',
+  railWidth: Math.max(220, Math.min(600, Number(localStorage.getItem('pmr.railWidth')) || 300)),
+  pagesPinned: localStorage.getItem('pmr.pagesPinned') !== '0',
+  pagesWidth: Math.max(340, Math.min(960, Number(localStorage.getItem('pmr.pagesWidth')) || 480)),
+  pages: (() => { try { return (JSON.parse(localStorage.getItem('pmr.pages') || '[]') as PageId[]).filter((p) => PAGE_IDS.includes(p)) } catch { return [] } })(),
+  activePage: (() => {
+    const pages = (() => { try { return (JSON.parse(localStorage.getItem('pmr.pages') || '[]') as PageId[]).filter((p) => PAGE_IDS.includes(p)) } catch { return [] } })()
+    const a = localStorage.getItem('pmr.activePage') as PageId
+    return pages.includes(a) ? a : pages[0] ?? null
+  })(),
   trajectory: null,
   trajectoryError: null,
   selectedStep: null,
   preview: null,
+  dlg: null,
+  ctxMenu: null,
+  settingsSection: null,
 
   set: (p) => {
-    if (p.lineageTab) localStorage.setItem('pmr.lineageTab', p.lineageTab)
+    if (p.centerView) localStorage.setItem('pmr.centerView', p.centerView)
+    if (p.chatMode) localStorage.setItem('pmr.chatMode', p.chatMode)
+    if (p.railPinned != null) localStorage.setItem('pmr.railPinned', p.railPinned ? '1' : '0')
+    if (p.pagesPinned != null) localStorage.setItem('pmr.pagesPinned', p.pagesPinned ? '1' : '0')
+    if (p.pages) localStorage.setItem('pmr.pages', JSON.stringify(p.pages))
+    if (p.activePage !== undefined) localStorage.setItem('pmr.activePage', p.activePage ?? '')
     set(p)
   },
 
@@ -240,7 +297,36 @@ export const useStore = create<State>((set, get) => ({
   focus: (id) => set({ focused: id }),
   showLineage: (ids, depth, direction) => {
     const l = get().lineage
-    set({ view: 'lineage', lineage: { ...l, seeds: ids, depth: depth ?? l.depth, direction: direction ?? l.direction }, selection: ids })
+    get().openPage('graph')
+    set({ lineage: { ...l, seeds: ids, depth: depth ?? l.depth, direction: direction ?? l.direction }, selection: ids })
+  },
+
+  openPage: (page) => {
+    const { pages, activePage } = get()
+    if (pages.includes(page) && activePage === page) return
+    const next = pages.includes(page) ? pages : [...pages, page]
+    localStorage.setItem('pmr.pages', JSON.stringify(next))
+    set({ pages: next, activePage: page })
+  },
+
+  closePage: (page) => {
+    const { pages, activePage } = get()
+    const i = pages.indexOf(page)
+    if (i === -1) return
+    const next = pages.filter((p) => p !== page)
+    const act = activePage === page ? next[Math.min(i, next.length - 1)] ?? null : activePage
+    localStorage.setItem('pmr.pages', JSON.stringify(next))
+    localStorage.setItem('pmr.activePage', act ?? '')
+    set({ pages: next, activePage: act })
+  },
+
+  openDialog: (d) => set({ dlg: d }),
+  openCtxMenu: (m) => set({ ctxMenu: m }),
+
+  setPanelWidth: (side, width) => {
+    const w = side === 'rail' ? Math.max(220, Math.min(600, width)) : Math.max(340, Math.min(960, width))
+    localStorage.setItem(side === 'rail' ? 'pmr.railWidth' : 'pmr.pagesWidth', String(w))
+    set(side === 'rail' ? { railWidth: w } : { pagesWidth: w })
   },
 
   removeNode: async (id) => {
@@ -259,19 +345,22 @@ export const useStore = create<State>((set, get) => ({
   uiContext: () => {
     const s = get()
     const label = (id: string) => s.papers[id]?.title || s.nodes[id]?.label || id
+    const explorerPage = ['papers', 'questions', 'categories', 'opportunities'].includes(s.activePage ?? '') ? s.activePage : undefined
     return {
       research: s.slug,
-      view: s.view,
-      explorer_tab: s.view === 'explorer' ? s.tab : undefined,
-      map: s.view === 'explorer' ? s.mapMode : undefined,
+      chat_mode: s.chatMode,
+      // The shell is fixed (trajectory center + page panel); the chat reads the open page as the "view".
+      view: 'trajectory',
+      explorer_tab: explorerPage ?? undefined,
+      map: s.activePage === 'papers' ? s.mapMode : undefined,
       selection: s.selection.slice(0, 40).map((id) => ({ id, label: label(id) })),
       focused: s.focused ? { id: s.focused, label: label(s.focused) } : undefined,
       question: s.focusedQuestion || undefined,
-      lineage: s.view === 'lineage' ? { seeds: s.lineage.seeds, depth: s.lineage.depth, direction: s.lineage.direction } : undefined,
+      lineage: s.activePage === 'graph' ? { seeds: s.lineage.seeds, depth: s.lineage.depth, direction: s.lineage.direction } : undefined,
       highlighted_gap: s.highlightGap || undefined,
       filter: s.filter.text || s.filter.category || s.filter.paper_type ? s.filter : undefined,
       n_papers_visible: Object.keys(s.preview ? s.preview.papers : s.papers).length,
-      lineage_tab: s.view === 'lineage' ? s.lineageTab : undefined,
+      lineage_tab: s.activePage === 'graph' ? 'graph' : s.activePage === 'gaps' ? 'gaps' : 'trajectory',
       branch: s.trajectory?.checked_out,
       tip: s.trajectory?.tip,
       selected_step: s.selectedStep ? { id: s.selectedStep, title: s.trajectory?.steps.find((x) => x.id === s.selectedStep)?.title } : undefined,
@@ -336,11 +425,16 @@ function runUiCommand(c: any): void {
   const s = useStore.getState()
   switch (c.action) {
     case 'set_view':
-      s.set({ view: c.view ?? s.view, tab: c.tab ?? s.tab, mapMode: c.map ?? s.mapMode })
+      // From the chat's ui_set_view tool: {view: 'explorer' | 'lineage', tab?, map?}. The shell has
+      // no views anymore: explorer tabs open their page, lineage opens the graph page.
+      if (PAGE_IDS.includes(c.tab)) s.openPage(c.tab)
+      else if (c.view === 'lineage') s.openPage('graph')
+      if (c.map) s.set({ mapMode: c.map })
       break
     case 'focus':
       if (String(c.id).startsWith('q:') || s.questions.find((q) => q.id === c.id)) {
-        s.set({ view: 'explorer', tab: 'questions', focusedQuestion: String(c.id).replace(/^q:/, '') })
+        s.openPage('questions')
+        s.set({ focusedQuestion: String(c.id).replace(/^q:/, '') })
       } else s.set({ focused: c.id, selection: [c.id] })
       break
     case 'select':
@@ -350,11 +444,13 @@ function runUiCommand(c: any): void {
       s.showLineage(c.ids || [], c.depth, c.direction)
       break
     case 'filter':
-      s.set({ view: 'explorer', tab: 'papers', filter: { text: c.text || '', category: c.category || null, paper_type: c.paper_type || null } })
+      s.openPage('papers')
+      s.set({ filter: { text: c.text || '', category: c.category || null, paper_type: c.paper_type || null } })
       break
     case 'show_trajectory':
       // From the chat's ui_show_trajectory tool: {tab?: 'trajectory' | 'graph' | 'gaps', step?, branch?}
-      s.set({ view: 'lineage', lineageTab: c.tab === 'graph' || c.tab === 'gaps' ? c.tab : 'trajectory' })
+      if (c.tab === 'graph' || c.tab === 'gaps') s.openPage(c.tab)
+      else s.set({ centerView: 'timeline' })
       if (c.step) s.selectStep(c.step)
       else if (c.branch) {
         const b = s.trajectory?.branches.find((x) => x.name === c.branch)
@@ -363,7 +459,8 @@ function runUiCommand(c: any): void {
       void s.refreshTrajectory()
       break
     case 'highlight_gap':
-      s.set({ highlightGap: { row: c.row, col: c.col }, view: 'lineage', lineageTab: 'gaps' })
+      s.openPage('gaps')
+      s.set({ highlightGap: { row: c.row, col: c.col } })
       break
   }
 }

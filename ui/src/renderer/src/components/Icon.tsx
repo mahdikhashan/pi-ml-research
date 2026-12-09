@@ -3,9 +3,9 @@
 // Add a name here before using a new icon; do not import from lucide-react elsewhere.
 import {
   ArrowLeft, ArrowUp, ArrowUpRight, BadgeCheck, Box, Check, ChevronDown, ChevronRight, CircleDot,
-  Diamond, ExternalLink, FileText, GitBranch, GitFork, GitMerge, Hammer, KeyRound, LayoutGrid, Link2,
+  Copy, Diamond, ExternalLink, FileText, GitBranch, GitFork, GitMerge, Grid2x2, Hammer, KeyRound, LayoutGrid, Link2,
   Maximize2, Package, MessageCircle, MessageSquare, Minus, Palette, Pause, Pencil, Play, Plug, Plus,
-  RefreshCw, Search, Settings, Sigma, SkipBack, SkipForward, Sparkles, Square, SquareDashedMousePointer,
+  RefreshCw, Search, Settings, Share2, Sigma, SkipBack, SkipForward, SlidersHorizontal, Sparkles, Square, SquareDashedMousePointer,
   Star, TriangleAlert, Undo2, X, type LucideIcon, type LucideProps
 } from 'lucide-react'
 
@@ -13,9 +13,11 @@ export const ICONS = {
   // app chrome
   chat: MessageSquare,
   settings: Settings,
+  sliders: SlidersHorizontal,
   send: ArrowUp,
   stop: Square,
   close: X,
+  copy: Copy,
   back: ArrowLeft,
   external: ExternalLink,
   refresh: RefreshCw,
@@ -34,6 +36,10 @@ export const ICONS = {
   // map and graph
   boxSelect: SquareDashedMousePointer,
   fit: Maximize2,
+  graph: Share2,
+  gaps: Grid2x2,
+  papers: FileText,
+  categories: LayoutGrid,
   // annotations
   like: Star,
   comment: MessageCircle,

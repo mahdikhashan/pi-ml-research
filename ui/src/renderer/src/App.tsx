@@ -1,20 +1,37 @@
-import { Alert, Center, Drawer, Loader, MantineProvider, createTheme } from '@mantine/core'
-import { useMediaQuery } from '@mantine/hooks'
+import { Alert, Center, Loader, MantineProvider, createTheme } from '@mantine/core'
 import { Notifications, notifications } from '@mantine/notifications'
 import { useEffect, useState } from 'react'
-import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
-import { ChatPanel } from './components/ChatPanel'
+import { PaperDrawer } from './components/PaperDrawer'
 import { TopBar } from './components/TopBar'
 import { UpdateBar } from './components/UpdateBar'
 import { WhatsNewModal } from './components/Updates'
 import { connectWs, initApi } from './lib/api'
 import { useStore } from './lib/store'
 import { ThemeSync, colorSchemeManager } from './lib/theme'
-import { Explorer } from './views/Explorer'
-import { Lineage } from './views/Lineage'
+import { PagesPanel } from './views/PagesPanel'
+import { Sidebar } from './views/trajectory/Sidebar'
+import { Trajectory } from './views/trajectory/Trajectory'
+import { TrajectoryDialogs } from './views/trajectory/Dialogs'
+import { TrajContextMenu } from './views/trajectory/ContextMenu'
 import { Welcome } from './views/Welcome'
 
-const theme = createTheme({ primaryColor: 'indigo', defaultRadius: 'sm', fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif' })
+const theme = createTheme({
+  primaryColor: 'indigo',
+  defaultRadius: 'sm',
+  fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif',
+  // Every modal in the app shares the model picker's look: centered, rounded, dimmed backdrop, pop-in.
+  components: {
+    Modal: {
+      defaultProps: {
+        centered: true,
+        radius: 'lg',
+        shadow: 'xl',
+        transitionProps: { transition: 'pop' },
+        overlayProps: { backgroundOpacity: 0.45 },
+      },
+    },
+  },
+})
 
 export function App() {
   const [boot, setBoot] = useState<{ ready: boolean; error?: string }>({ ready: false })
@@ -44,16 +61,38 @@ export function App() {
   )
 }
 
-function Shell() {
-  const narrow = useMediaQuery('(max-width: 900px)')
-  const chatOpen = useStore((s) => s.chat.open)
-  const slug = useStore((s) => s.slug)
-  const view = useStore((s) => s.view)
-  const lastRemoved = useStore((s) => s.lastRemoved)
-  const setChat = (open: boolean) => {
-    localStorage.setItem('pmr.chatOpen', open ? '1' : '0')
-    useStore.setState((s) => ({ chat: { ...s.chat, open } }))
+// Drag-resize handle on the inner edge of a side region. Widths live in the store and persist.
+function DragHandle({ side }: { side: 'rail' | 'pages' }) {
+  const start = (e: React.MouseEvent) => {
+    e.preventDefault()
+    const startX = e.clientX
+    const st = useStore.getState()
+    const startW = side === 'rail' ? st.railWidth : st.pagesWidth
+    const move = (ev: MouseEvent) => {
+      const dx = ev.clientX - startX
+      st.setPanelWidth(side, side === 'rail' ? startW + dx : startW - dx)
+    }
+    const up = () => {
+      window.removeEventListener('mousemove', move)
+      window.removeEventListener('mouseup', up)
+    }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
   }
+  return <div className={`panel-resizer ${side}`} onMouseDown={start} role="separator" aria-orientation="vertical" aria-label="Resize panel" />
+}
+
+// The shell: [trajectory nav] [center: timeline or the PR-style chat feed] [pages]. Each side region
+// opens/closes only from its TopBar icon (click), and its width is dragged on its inner edge. The
+// dialogs, the step/branch right-click menu and the paper drawer are mounted once here.
+function Shell() {
+  const slug = useStore((s) => s.slug)
+  const dlg = useStore((s) => s.dlg)
+  const railPinned = useStore((s) => s.railPinned)
+  const railWidth = useStore((s) => s.railWidth)
+  const pagesPinned = useStore((s) => s.pagesPinned)
+  const pagesWidth = useStore((s) => s.pagesWidth)
+  const lastRemoved = useStore((s) => s.lastRemoved)
   useEffect(() => {
     if (!lastRemoved) return
     const id = lastRemoved
@@ -65,34 +104,34 @@ function Shell() {
     })
   }, [lastRemoved])
 
-  const workspace = !slug ? <Welcome /> : view === 'explorer' ? <Explorer /> : <Lineage />
   return (
     <>
-      <TopBar onToggleChat={() => setChat(!chatOpen)} />
-      <div className="shell">
-        {narrow ? (
-          <>
-            <div className="workspace">{workspace}</div>
-            <Drawer opened={chatOpen} onClose={() => setChat(false)} position="left" size="90%" withCloseButton={false} padding={0}
-              styles={{ body: { height: '100%' }, content: { display: 'flex' } }}>
-              <div style={{ height: '100vh', width: '100%' }}><ChatPanel onClose={() => setChat(false)} /></div>
-            </Drawer>
-          </>
+      <TopBar />
+      <div className="shell" onClick={() => useStore.getState().set({ ctxMenu: null })}>
+        {!slug ? (
+          <div className="workspace"><Welcome /></div>
         ) : (
-          <PanelGroup direction="horizontal" autoSaveId="pmr.layout">
-            {chatOpen && (
-              <>
-                <Panel id="chat" order={1} defaultSize={30} minSize={18} maxSize={60}>
-                  <ChatPanel onClose={() => setChat(false)} />
-                </Panel>
-                <PanelResizeHandle className="resize-handle" />
-              </>
+          <>
+            {railPinned && (
+              <div className="rail-region" style={{ width: railWidth }}>
+                <Sidebar />
+                <DragHandle side="rail" />
+              </div>
             )}
-            <Panel id="workspace" order={2} minSize={35}>
-              <div className="workspace">{workspace}</div>
-            </Panel>
-          </PanelGroup>
+            <div className="center">
+              <Trajectory />
+            </div>
+            {pagesPinned && (
+              <div className="pages-region" style={{ width: pagesWidth }}>
+                <DragHandle side="pages" />
+                <PagesPanel />
+              </div>
+            )}
+          </>
         )}
+        <PaperDrawer />
+        <TrajectoryDialogs dlg={dlg} onClose={() => useStore.getState().set({ dlg: null })} />
+        <TrajContextMenu />
       </div>
     </>
   )
