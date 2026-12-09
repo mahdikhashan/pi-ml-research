@@ -12,11 +12,12 @@ extraResources:
   # PyInstaller one-folder backend produced by scripts/build-mac.sh
   - from: ../backend/dist/pi-ml-research-backend
     to: backend
-  # pi service (agent.mjs, child-tools.mjs, proto/, production node_modules), staged by
-  # scripts/build-mac.sh in agent/app and run with ELECTRON_RUN_AS_NODE
+  # pi service (agent.mjs, child-tools.mjs, proto/), staged by scripts/build-mac.sh in agent/app and run
+  # with ELECTRON_RUN_AS_NODE. Its node_modules is copied in by build-mac.sh after packing, because
+  # electron-builder leaves node_modules folders out of extraResources.
   - from: ../agent/app
     to: agent
-    filter: ["**/*"]
+    filter: ["**/*", "!node_modules/**"]
 # Releases are uploaded by .github/workflows/release.yml, not by electron-builder; the app does not
 # use electron-updater. Asset names are part of the release contract (docs/releasing.md).
 publish: null
