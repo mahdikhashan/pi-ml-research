@@ -42,6 +42,21 @@ class TrackingStore extends InMemoryCredentialStore {
 }
 
 export const credentials = new TrackingStore();
+
+/** Called after any credential change (keys, sign-in, sign-out), e.g. to refresh the subagent host's models. */
+const credentialListeners: (() => void | Promise<void>)[] = [];
+export function onCredentialsChanged(fn: () => void | Promise<void>): void {
+  credentialListeners.push(fn);
+}
+async function credentialsChanged(): Promise<void> {
+  for (const fn of credentialListeners) {
+    try {
+      await fn();
+    } catch (e) {
+      log(`credential listener failed: ${String((e as Error)?.message ?? e)}`);
+    }
+  }
+}
 export const models = builtinModels({ credentials });
 models.setProvider(claudeCodeProvider());
 
@@ -76,6 +91,7 @@ export async function setCredentials(keys: Record<string, string>, signIns: Reco
       log(`ignored an unreadable sign-in for ${id}`);
     }
   }
+  await credentialsChanged();
 }
 
 export async function getSignIns(): Promise<{ sign_ins: Record<string, string>; version: number }> {
@@ -159,6 +175,7 @@ export async function beginLogin(provider: string, emit: (e: LoginEvent) => void
         });
       },
     });
+    await credentialsChanged();
     emit({ kind: "done" });
   } finally {
     logins.delete(login.id);
@@ -174,4 +191,5 @@ export function answerLogin(loginId: string, promptId: string, value: string): v
 export async function logout(provider: string): Promise<void> {
   if (!SIGN_IN_PROVIDERS.has(provider)) throw new Error(`Sign-in is not offered for ${provider}.`);
   await models.logout(provider);
+  await credentialsChanged();
 }
