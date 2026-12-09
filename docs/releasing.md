@@ -2,6 +2,8 @@
 
 Every merge to `main` builds the macOS app (Apple Silicon, unsigned) and publishes a GitHub Release, if there is anything new since the last release. There are no manual steps: **to cut a release, merge to `main`.**
 
+**Docs-only changes do not build or release.** A push to `main`, a pull request or a branch push whose files are all under `docs/`, root `*.md` files (`README.md`, `AGENTS.md`, `CLAUDE.md`) or `.github/ISSUE_TEMPLATE/` runs neither the release nor the CI checks (`paths-ignore` in both workflows). The docs commits are released with the next change that touches anything else and appear in its notes. The shipped prompts (`backend/python/pi_ml_research/prompts/*.md`) are app content, not docs: changing them still releases. To release a docs-only change anyway, run the *Release* workflow by hand.
+
 - Workflow: [`.github/workflows/release.yml`](../.github/workflows/release.yml) (runs on `macos-latest`). Pull requests and other branches run fast checks only: [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 - Scripts (Node, no dependencies): [`scripts/release/`](../scripts/release/).
 - Build: [`scripts/build-mac.sh`](../scripts/build-mac.sh).

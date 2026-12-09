@@ -1,4 +1,4 @@
-# Build the macOS app and publish a GitHub Release on every push to main.
+# Build the macOS app and publish a GitHub Release on every push to main that changes more than docs.
 #
 # The version comes from Conventional Commits since the last vX.Y.Z tag (scripts/release/next-version.mjs);
 # if there is nothing new since that tag, the run ends without a release. The release is tagged
@@ -13,6 +13,14 @@ name: Release
 on:
   push:
     branches: [main]
+    paths-ignore:
+      # A push that changes only documentation builds and releases nothing. Its commits are not lost:
+      # the next release (the next push that touches anything else) includes them in its notes.
+      # App code, the shipped prompts (backend/python/pi_ml_research/prompts/*.md) and workflows
+      # are not in this list.
+      - "docs/**"
+      - "*.md" # README.md, AGENTS.md, CLAUDE.md at the repository root
+      - ".github/ISSUE_TEMPLATE/**"
   workflow_dispatch:
     inputs:
       release_as:

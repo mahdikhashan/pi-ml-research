@@ -3,8 +3,18 @@ name: CI
 
 on:
   pull_request:
+    paths-ignore:
+      # Documentation only: no checks. App code, the shipped prompts
+      # (backend/python/pi_ml_research/prompts/*.md) and workflows are not in this list.
+      - "docs/**"
+      - "*.md" # README.md, AGENTS.md, CLAUDE.md at the repository root
+      - ".github/ISSUE_TEMPLATE/**"
   push:
     branches-ignore: [main]
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+      - ".github/ISSUE_TEMPLATE/**"
 
 # A newer push to the same branch or PR supersedes the running checks.
 concurrency:
