@@ -9,10 +9,12 @@ import { log } from "./runtime.ts";
 
 export interface PiPackage {
   id: string;
-  /** The pi extension entry, relative to node_modules. */
-  entry: string;
+  /** The pi extension entry (or entries), relative to node_modules. */
+  entry: string | string[];
   /** Prepare the environment before the extension loads (state folder, switches). */
   setup?: (home: string) => void;
+  /** Packages that register the same tools: only the first enabled one of a group is loaded. */
+  conflicts?: string[];
 }
 
 export const PACKAGES: PiPackage[] = [
@@ -59,7 +61,22 @@ export const PACKAGES: PiPackage[] = [
       process.env.OPENCODE_PI_BIN = wrapper;
     },
   },
+  // From the review of the top pi packages (issue #48). All pinned in package.json; see Settings → Packages
+  // for defaults. Tracing packages send data to a third-party service and are off unless turned on.
+  { id: "pi-web-access", entry: "pi-web-access/dist/index.js", conflicts: ["pi-web-search"] },
+  { id: "@getpipher/vision", entry: ["@getpipher/vision/extensions/vision.ts", "@getpipher/vision/extensions/paste.ts"] },
+  { id: "pi-memory", entry: "pi-memory/index.ts" },
+  { id: "pi-sleep-agent", entry: "pi-sleep-agent/extension/index.ts" },
+  { id: "@quintinshaw/pi-dynamic-workflows", entry: "@quintinshaw/pi-dynamic-workflows/extensions/workflow.ts" },
+  { id: "pi-web-search", entry: "pi-web-search/src/index.ts", conflicts: ["pi-web-access"] }, // both register web_search
+  { id: "pi-mcp-adapter", entry: "pi-mcp-adapter/index.ts" },
+  { id: "@langchain/langsmith-pi-extension", entry: "@langchain/langsmith-pi-extension/dist/index.js" },
+  { id: "@braintrust/pi-extension", entry: "@braintrust/pi-extension/dist/index.mjs" },
+  { id: "pi-claude-bridge", entry: "pi-claude-bridge/src/index.ts" },
 ];
+
+/** A package id as a registry-safe extension id (pi-subagents allows [A-Za-z0-9._-]). */
+export const safeId = (id: string) => id.replace(/^@/, "").replace(/[^A-Za-z0-9._-]/g, "-");
 
 function findOnPath(bin: string): string | undefined {
   for (const dir of (process.env.PATH ?? "").split(delimiter)) {
@@ -70,6 +87,8 @@ function findOnPath(bin: string): string | undefined {
 }
 
 let active: { id: string; path: string }[] = [];
+/** Enabled packages that were not loaded (conflicts), for Health. */
+export const skipped: string[] = [];
 /** The enabled packages of this service run (set once at start): loaded into chats and pipeline agents. */
 export const activePackages = () => active;
 export function setActivePackages(list: { id: string; path: string }[]): void {
@@ -79,16 +98,25 @@ export function setActivePackages(list: { id: string; path: string }[]): void {
 /** Extension paths of the enabled packages (PMR_PI_PACKAGES: comma-separated ids), after their setup. */
 export function enabledPackagePaths(enabled: string[], home: string, nodeModules: string[]): { id: string; path: string }[] {
   const out: { id: string; path: string }[] = [];
+  const loaded = new Set<string>();
   for (const pkg of PACKAGES) {
     if (!enabled.includes(pkg.id)) continue;
-    const path = nodeModules.map((d) => resolve(d, pkg.entry)).find((p) => existsSync(p));
-    if (!path) {
+    const clash = (pkg.conflicts ?? []).find((c) => loaded.has(c));
+    if (clash) {
+      log(`package ${pkg.id} is enabled but conflicts with ${clash} (same tools); not loaded`);
+      skipped.push(`${pkg.id} not loaded: it conflicts with ${clash}`);
+      continue;
+    }
+    const entries = Array.isArray(pkg.entry) ? pkg.entry : [pkg.entry];
+    const paths = entries.map((e) => nodeModules.map((d) => resolve(d, e)).find((p) => existsSync(p)));
+    if (paths.some((p) => !p)) {
       log(`package ${pkg.id} is enabled but not installed`);
       continue;
     }
     try {
       pkg.setup?.(home);
-      out.push({ id: pkg.id, path });
+      paths.forEach((path, i) => out.push({ id: entries.length > 1 ? `${pkg.id}#${i + 1}` : pkg.id, path: path! }));
+      loaded.add(pkg.id);
     } catch (e) {
       log(`package ${pkg.id} setup failed: ${String((e as Error)?.message ?? e)}`);
     }
