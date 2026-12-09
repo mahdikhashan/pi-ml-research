@@ -1,5 +1,5 @@
-// Lineage: tabs Trajectory (the research's steps and branches, git-client style), Timeline (the same as a
-// state graph over time) and Graph: a left-to-right DAG of papers, methods and datasets around a set of
+// Lineage: tabs Trajectory (the research's steps and branches, git-client style)
+// and Graph: a left-to-right DAG of papers, methods and datasets around a set of
 // seeds (the selection, a box-selected set, or one node plus depth). Right-click a node for actions.
 // The Graph's basis filter says what a link rests on: citation, method, similarity, dataset or task.
 import dagre from '@dagrejs/dagre'
@@ -15,7 +15,6 @@ import { useIsDark } from '../lib/theme'
 import { BASES, BASIS_KINDS, basisOf } from '../lib/trajectory'
 import type { GEdge, GNode, SimilarLink } from '../lib/types'
 import { PreviewBanner } from './trajectory/PreviewBanner'
-import { Timeline } from './trajectory/Timeline'
 import { Trajectory } from './trajectory/Trajectory'
 
 type LEdge = GEdge & { score?: number }
@@ -28,14 +27,12 @@ export function Lineage() {
       style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
       <Tabs.List px="sm" style={{ background: 'var(--pmr-surface)' }}>
         <Tabs.Tab value="trajectory">Trajectory</Tabs.Tab>
-        <Tabs.Tab value="timeline">Timeline</Tabs.Tab>
         <Tabs.Tab value="graph">Graph</Tabs.Tab>
         <Tabs.Tab value="gaps">Gaps</Tabs.Tab>
       </Tabs.List>
       <PreviewBanner />
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         {tab === 'trajectory' && <Trajectory />}
-        {tab === 'timeline' && <Timeline />}
         {tab === 'graph' && <LineageGraph />}
         {tab === 'gaps' && <div className="gaps-page"><GapMatrix paperIds={null} /></div>}
       </div>

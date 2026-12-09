@@ -614,7 +614,7 @@ class Trajectory:
 
 
 def analysis_status(statuses: list[str]) -> str | None:
-    """Timeline marker for an analysis step: disputed when any answer found no consensus, verified when all are."""
+    """Status marker for an analysis step: disputed when any answer found no consensus, verified when all are."""
     if not statuses:
         return None
     if any(s == "no_consensus" for s in statuses):

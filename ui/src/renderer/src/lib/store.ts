@@ -8,9 +8,9 @@ import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow,
 export type View = 'explorer' | 'lineage'
 export type ExplorerTab = 'papers' | 'questions' | 'categories' | 'opportunities'
 export type Direction = 'up' | 'down' | 'both'
-export type LineageTab = 'trajectory' | 'timeline' | 'graph' | 'gaps'
+export type LineageTab = 'trajectory' | 'graph' | 'gaps'
 
-/** Read-only state at a step, shown in the Explorer instead of the live research (Snapshot tab, Timeline scrubber). */
+/** Read-only state at a step, shown in the Explorer instead of the live research (Snapshot tab). */
 export interface Preview {
   step: string
   title: string
@@ -102,7 +102,7 @@ export const useStore = create<State>((set, get) => ({
   highlightGap: null,
   chat: { open: localStorage.getItem('pmr.chatOpen') !== '0', id: null, messages: [], busy: false, draft: '' },
   lastRemoved: null,
-  lineageTab: (localStorage.getItem('pmr.lineageTab') as LineageTab) || 'trajectory',
+  lineageTab: (['trajectory', 'graph', 'gaps'].includes(localStorage.getItem('pmr.lineageTab') || '') ? localStorage.getItem('pmr.lineageTab') : 'trajectory') as LineageTab,
   trajectory: null,
   trajectoryError: null,
   selectedStep: null,
@@ -353,8 +353,8 @@ function runUiCommand(c: any): void {
       s.set({ view: 'explorer', tab: 'papers', filter: { text: c.text || '', category: c.category || null, paper_type: c.paper_type || null } })
       break
     case 'show_trajectory':
-      // From the chat's ui_show_trajectory tool: {tab?: 'trajectory' | 'timeline' | 'graph' | 'gaps', step?, branch?}
-      s.set({ view: 'lineage', lineageTab: c.tab === 'timeline' || c.tab === 'graph' || c.tab === 'gaps' ? c.tab : 'trajectory' })
+      // From the chat's ui_show_trajectory tool: {tab?: 'trajectory' | 'graph' | 'gaps', step?, branch?}
+      s.set({ view: 'lineage', lineageTab: c.tab === 'graph' || c.tab === 'gaps' ? c.tab : 'trajectory' })
       if (c.step) s.selectStep(c.step)
       else if (c.branch) {
         const b = s.trajectory?.branches.find((x) => x.name === c.branch)
