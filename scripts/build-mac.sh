@@ -71,6 +71,17 @@ cp dist/agent.mjs dist/child-tools.mjs "$STAGE/"
 cp "$ROOT/proto/pi/v1/pi.proto" "$STAGE/proto/pi/v1/"
 cp package.json package-lock.json "$STAGE/"
 (cd "$STAGE" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+# Drop what only development needs (source maps, type declarations, Markdown, package docs and
+# examples): about half the size. Code files are never matched.
+(
+  cd "$STAGE/node_modules"
+  find . -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.d.cts" -o -name "*.md" \) \
+    -not -path "./pi-subagents/prompts/*" -not -path "./pi-subagents/skills/*" -delete
+  rm -rf @types
+  find . -mindepth 2 -maxdepth 2 -type d \( -name docs -o -name examples \) -exec rm -rf {} +
+  find . -mindepth 3 -maxdepth 3 -path "./@*/*/*" -type d \( -name docs -o -name examples \) -exec rm -rf {} +
+)
+echo "pi service node_modules: $(du -sh "$STAGE/node_modules" | cut -f1)"
 for f in agent.mjs child-tools.mjs proto/pi/v1/pi.proto node_modules/pi-subagents/bundle/index.js node_modules/typebox/package.json; do
   [ -e "$STAGE/$f" ] || { echo "missing $f in the staged pi service"; exit 1; }
 done
