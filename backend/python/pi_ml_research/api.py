@@ -71,6 +71,9 @@ def get_settings() -> dict:
 @app.put("/api/settings")
 def put_settings(s: Settings) -> dict:
     save_settings(s)
+    from .pi_service import service
+
+    service.apply_settings(s)  # packages / concurrency are read when the pi service starts
     return s.model_dump()
 
 

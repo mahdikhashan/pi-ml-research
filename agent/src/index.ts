@@ -22,6 +22,7 @@ import { disposeAllClaudeSessions } from "./claude-code/session.ts";
 import { complete, CompleteError, hostProblems, hostReady, startHost, stopHost } from "./pipeline.ts";
 import { answerLogin, beginLogin, getSignIns, listProviders, log, logout, models, setCredentials } from "./runtime.ts";
 import { closeMcp, mcpTools, type McpServerSpec } from "./tools/mcp.ts";
+import { enabledPackagePaths } from "./packages.ts";
 
 const VERSION = "1";
 const here = dirname(fileURLToPath(import.meta.url));
@@ -175,6 +176,11 @@ server.bindAsync("127.0.0.1:0", grpc.ServerCredentials.createInsecure(), (err, p
     subagentsPath: locate("PMR_PI_SUBAGENTS", join(here, "node_modules", "pi-subagents", "bundle", "index.js"), resolve(here, "..", "node_modules", "pi-subagents", "bundle", "index.js")),
     childToolsPath: locate("PMR_PI_CHILD_TOOLS", join(here, "child-tools.mjs")),
     concurrency: Number(process.env.PMR_PI_CONCURRENCY ?? 4),
+    packages: enabledPackagePaths(
+      (process.env.PMR_PI_PACKAGES ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+      home,
+      [join(here, "node_modules"), resolve(here, "..", "node_modules")],
+    ),
   }).catch((e) => log(`subagent host did not start: ${String(e?.message ?? e)}`));
   process.stdout.write(`PMR_PI_READY 127.0.0.1:${port}\n`);
   log(`listening on 127.0.0.1:${port}`);

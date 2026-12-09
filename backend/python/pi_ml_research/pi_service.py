@@ -33,6 +33,15 @@ class PiUnavailable(RuntimeError):
     pass
 
 
+# pi packages the app ships (agent/src/packages.ts), with whether each is on by default.
+PACKAGE_DEFAULTS: dict[str, bool] = {"billion-context": True}
+
+
+def enabled_packages(settings=None) -> list[str]:
+    chosen = (settings or load_settings()).pi_packages or {}
+    return [p for p, default in PACKAGE_DEFAULTS.items() if chosen.get(p, default)]
+
+
 def _command() -> tuple[list[str], dict[str, str]]:
     """How to start the service: PMR_NODE/PMR_AGENT from Electron, else `node` + the repo build."""
     e = cli_env()
@@ -55,6 +64,12 @@ class PiService:
         self.token = ""
         self.lock = threading.Lock()
         self.pushed_version = -1  # api_keys.version() last sent with SetCredentials
+        self.started_with: tuple | None = None  # (pi_concurrency, packages) the process was started with
+
+    def apply_settings(self, settings) -> None:
+        """Restart the service (on its next call) when a setting it reads at start changed."""
+        if self.started_with is not None and self.started_with != (settings.pi_concurrency, tuple(enabled_packages(settings))):
+            self.stop()
 
     # ---- process ---------------------------------------------------------------------------------
 
@@ -66,8 +81,10 @@ class PiService:
         self.token = secrets.token_hex(24)
         home = data_dir() / "pi"
         home.mkdir(exist_ok=True)
+        s = load_settings()
+        self.started_with = (s.pi_concurrency, tuple(enabled_packages(s)))
         e.update({"PMR_PI_TOKEN": self.token, "PMR_PI_HOME": str(home),
-                  "PMR_PI_CONCURRENCY": str(load_settings().pi_concurrency)})
+                  "PMR_PI_CONCURRENCY": str(s.pi_concurrency), "PMR_PI_PACKAGES": ",".join(enabled_packages(s))})
         log = open(data_dir() / "agent.log", "a")
         # stdin stays open: the service exits when the backend (and with it this pipe) goes away.
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log, text=True, env=e, bufsize=1)
