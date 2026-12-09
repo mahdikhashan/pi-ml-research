@@ -1,5 +1,7 @@
 // Electron main process: spawns the Python backend sidecar, opens the window, small IPC surface,
 // and runs the self-updater (updater.ts).
+// Sentry first, so it sees everything after it (telemetry.ts).
+import { registerTelemetryIpc, telemetryEnv, trackLaunch } from './telemetry'
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, net, safeStorage, shell } from 'electron'
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -69,7 +71,7 @@ async function startBackend(): Promise<string> {
     const agentEnv: Record<string, string> = app.isPackaged
       ? { PMR_NODE: process.execPath, PMR_NODE_IS_ELECTRON: '1', PMR_AGENT: join(process.resourcesPath, 'agent', 'agent.mjs') }
       : {}
-    backend = spawn(cmd, args, { cwd, env: { ...process.env, ...agentEnv, PATH, PYTHONUNBUFFERED: '1', PMR_SECRETS_TOKEN: secrets.token } })
+    backend = spawn(cmd, args, { cwd, env: { ...process.env, ...agentEnv, PATH, PYTHONUNBUFFERED: '1', PMR_SECRETS_TOKEN: secrets.token, ...telemetryEnv() } })
     const timer = setTimeout(() => rej(new Error('backend did not start within 90 s')), 90_000)
     backend.stdout?.on('data', (b: Buffer) => {
       const s = b.toString()
@@ -137,6 +139,7 @@ ipcMain.handle('open-data-folder', async () => {
   return typeof dir === 'string' ? shell.openPath(dir) : 'No data folder.'
 })
 registerSecretsIpc(ipcMain, secrets)
+registerTelemetryIpc()
 
 const updater = createUpdater(app, {
   fetch: (url, init) => net.fetch(url, init),
@@ -148,6 +151,7 @@ registerUpdaterIpc(ipcMain, updater)
 
 app.whenReady().then(async () => {
   void updater.init()
+  trackLaunch()
   if (process.platform === 'darwin' && !app.isPackaged && existsSync(ICON)) app.dock?.setIcon(nativeImage.createFromPath(ICON))
   try {
     apiBase = await startBackend()

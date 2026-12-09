@@ -11,6 +11,7 @@ is any pi-ai provider; the default `claude-code` runs the Claude Code CLI in the
 from __future__ import annotations
 
 import json
+import time
 import mimetypes
 import threading
 import uuid
@@ -21,6 +22,7 @@ import grpc
 from .live import bus
 from .llm.claude_code import claude_version, cli_env, find_claude
 from .pi_grpc import pi_pb2
+from . import telemetry
 from .pi_service import model_msg, on_error, provider_dict, service
 from .prompting import compose
 from .research import get_workspace, now
@@ -138,6 +140,9 @@ class ChatRunner:
             self._emit(slug, chat_id, ev)
 
         finished = False
+        t0 = time.monotonic()
+        chat_model = _chat_model()
+        where = {"provider": chat_model.provider, "model": chat_model.id}
         try:
             claude_path = ""
             try:
@@ -164,10 +169,13 @@ class ChatRunner:
                     finished = True
             if not finished:
                 raise RuntimeError("The pi service ended the turn without an answer.")
+            failed = assistant.get("error")
+            telemetry.task("chat_turn", not failed, time.monotonic() - t0, failed, tools=len(assistant["tools"]), **where)
         except Exception as e:
             message = e.details() if isinstance(e, grpc.RpcError) else str(e)
             assistant["error"] = message
             self._emit(slug, chat_id, {"kind": "error", "message": message})
+            telemetry.task("chat_turn", False, time.monotonic() - t0, message, **where)
         finally:
             self.calls.pop(chat_id, None)
             h["messages"].append(assistant)

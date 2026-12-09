@@ -7,11 +7,13 @@ schema (and retries once when it is not); it is validated again here against the
 from __future__ import annotations
 
 import json
+import time
 from functools import lru_cache
 
 import grpc
 from pydantic import BaseModel
 
+from .. import telemetry
 from ..pi_grpc import pi_pb2
 from ..pi_service import PiUnavailable, model_msg, service
 from ..prompting import compose
@@ -37,17 +39,23 @@ class PiBackend:
             run_id=agent,
             timeout_ms=TIMEOUT_S * 1000,
         )
+        t0 = time.monotonic()
+        where = {"agent": agent, "provider": model.provider, "model": model.id}
         try:
             r = service.call("Complete", req, timeout=TIMEOUT_S + 60)
         except grpc.RpcError as e:
+            telemetry.task("model_call", False, time.monotonic() - t0, e.details() or e.code().name, **where)
             raise LLMError(f"{agent}: {e.details() or e.code().name}") from None
         except PiUnavailable as e:
+            telemetry.task("model_call", False, time.monotonic() - t0, e, **where)
             raise LLMError(f"{agent}: {e}") from None
         try:
             data = json.loads(r.json)
             schema.model_validate(data)
         except (json.JSONDecodeError, ValueError) as e:
+            telemetry.task("model_call", False, time.monotonic() - t0, f"answer does not match {schema.__name__}", **where)
             raise LLMError(f"{agent}: the answer does not match {schema.__name__}: {str(e)[:500]}") from None
+        telemetry.task("model_call", True, time.monotonic() - t0, attempts=r.attempts, cost_usd=r.cost_usd if r.HasField("cost_usd") else None, **where)
         meta = CallMeta(
             backend=self.name,
             model=model.label if r.provider == model.provider else f"{r.provider}/{r.model}",

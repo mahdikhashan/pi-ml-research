@@ -30,6 +30,25 @@ export interface Bridge {
   openDataFolder?: () => Promise<string>
   /** Provider API keys, kept encrypted by the main process. Keys are write-only from here. */
   secrets?: SecretsBridge
+  /** Diagnostics (Sentry): read and change the switches; changes apply at the next start. */
+  telemetry?: TelemetryBridge
+}
+
+export interface TelemetryState {
+  enabled: boolean
+  troubleshoot: boolean
+  installId: string
+  /** False when the build has no Sentry DSN (local builds): nothing is ever sent. */
+  available: boolean
+  /** What this run started with. */
+  running: { active: boolean; troubleshoot: boolean }
+}
+
+export interface TelemetryBridge {
+  get: () => Promise<TelemetryState>
+  set: (patch: { enabled?: boolean; troubleshoot?: boolean }) => Promise<{ enabled: boolean; troubleshoot: boolean }>
+  /** Restart the app so the new switches take effect. */
+  relaunch: () => Promise<void>
 }
 
 export interface SecretsBridge {

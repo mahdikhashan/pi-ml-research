@@ -49,7 +49,7 @@ uv run --with pyinstaller pyinstaller \
   --add-data "$ROOT/backend/python/pi_ml_research/prompts:pi_ml_research/prompts" \
   --collect-all fastembed --collect-all onnxruntime --collect-all tokenizers \
   --collect-submodules pi_ml_research --collect-submodules uvicorn --collect-submodules langgraph \
-  --collect-submodules mcp --hidden-import pi_ml_research_index --hidden-import sklearn.cluster \
+  --collect-submodules mcp --collect-submodules sentry_sdk --hidden-import pi_ml_research_index --hidden-import sklearn.cluster \
   --collect-data pymupdf --copy-metadata fastembed \
   --copy-metadata pynndescent --copy-metadata umap-learn \
   "$ROOT/backend/python/pi_ml_research/__main__.py"

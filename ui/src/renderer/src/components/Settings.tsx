@@ -2,7 +2,8 @@
 // MCP servers, Tools and Appearance. Pages live in components/settings/.
 import { Anchor, Button, Code, Group, Modal, NavLink, Progress, ScrollArea, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { useEffect, useState } from 'react'
-import { api } from '../lib/api'
+import { api, type TelemetryState } from '../lib/api'
+import { reportProblem } from '../lib/telemetry'
 import { useSettings } from '../lib/settings'
 import { openExternal, restartToUpdate, updateStatusText, updatesBridge, useUpdates } from '../lib/updates'
 import { AgentPanel } from './settings/Agent'
@@ -91,6 +92,7 @@ function GeneralPanel() {
       )}
       <YourName />
       <DataFolder />
+      <Diagnostics />
     </Stack>
   )
 }
@@ -113,6 +115,50 @@ function YourName() {
       <Text size="xs" c="dimmed">Shown as the author of steps, comments and likes in the research trajectory (Lineage).</Text>
       <TextInput size="xs" maw={320} value={name} disabled={!settings} placeholder="you" aria-label="Your name"
         onChange={(e) => setName(e.currentTarget.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} />
+    </Stack>
+  )
+}
+
+/** Sentry (issue #50): crash reports and usage events, plus a troubleshooting mode. Saved in the main
+ *  process (telemetry.json); applies at the next start. */
+function Diagnostics() {
+  const bridge = window.pmr?.telemetry
+  const [t, setT] = useState<TelemetryState | null>(null)
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    bridge?.get().then(setT, () => undefined)
+  }, [])
+  if (!bridge || !t) return null
+  const change = async (patch: { enabled?: boolean; troubleshoot?: boolean }) => {
+    const r = await bridge.set(patch)
+    setT({ ...t, ...r })
+  }
+  const pending = t.available && (t.enabled !== t.running.active || (t.enabled && t.troubleshoot !== t.running.troubleshoot))
+  return (
+    <Stack gap={8}>
+      <Text size="sm" fw={600}>Diagnostics</Text>
+      {!t.available && <Text size="xs" c="dimmed">This build has no Sentry project configured, so nothing is sent.</Text>}
+      <Switch checked={t.enabled} disabled={!t.available} onChange={(e) => void change({ enabled: e.currentTarget.checked })}
+        label="Send crash reports and usage events"
+        description="Crashes, errors, installs, updates, and which tasks and model calls succeed or fail (kind, model and duration, no research content). Sent to Sentry with an anonymous install id." />
+      <Switch checked={t.enabled && t.troubleshoot} disabled={!t.available || !t.enabled} onChange={(e) => void change({ troubleshoot: e.currentTarget.checked })}
+        label="Troubleshooting mode"
+        description="Also sends full logs (app, backend and pi service), performance traces, profiles and a session replay of this window (typed text masked). Logs and replays can include research content and prompts. Turn on while you need help, then off." />
+      {pending && (
+        <Group gap="xs">
+          <Text size="xs" c="orange">Applies after a restart.</Text>
+          <Button size="compact-xs" variant="default" onClick={() => void bridge.relaunch()}>Restart now</Button>
+        </Group>
+      )}
+      <Group gap="xs" wrap="nowrap">
+        <Text size="xs" c="dimmed">Install id</Text>
+        <Code fz={11}>{t.installId}</Code>
+      </Group>
+      <Group gap="xs">
+        <Button size="xs" variant="default" disabled={!t.running.active}
+          onClick={async () => setNote((await reportProblem()) ? '' : 'Diagnostics are off, so the report cannot be sent.')}>Report a problem</Button>
+        {note && <Text size="xs" c="red">{note}</Text>}
+      </Group>
     </Stack>
   )
 }
