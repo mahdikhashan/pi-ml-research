@@ -1,5 +1,5 @@
 // Explorer: NeurIPS-explorer-style map + list. Tabs: Papers / Questions / Categories / Opportunities.
-// While a step is previewed (Lineage → Trajectory / Timeline), the map and lists show that step's
+// While a step is previewed (Lineage → Trajectory), the map and lists show that step's
 // snapshot, read-only, under a banner; exiting the preview restores the live research.
 import { Badge, Button, Card, Group, ScrollArea, SegmentedControl, Select, Stack, Tabs, Text, TextInput } from '@mantine/core'
 import { useMemo, useState } from 'react'

@@ -218,7 +218,7 @@ function StepList({ onOpen, onMenu }: { onOpen: (d: DialogState) => void; onMenu
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  // Keep the selected row in view (keyboard, or selection from the sidebar / timeline).
+  // Keep the selected row in view (keyboard, or selection from the sidebar).
   useEffect(() => {
     const el = ref.current
     const i = selected ? index.get(selected) : undefined
@@ -299,7 +299,6 @@ function ContextMenu({ menu, onOpen, onClose }: { menu: { x: number; y: number; 
       {step && <button onClick={() => onOpen({ kind: 'question', from: step.id })}>Ask a question from here…</button>}
       {step && <button onClick={() => onOpen({ kind: 'method', from: step.id })}>Add a method from here…</button>}
       {step && <button onClick={() => onOpen({ kind: 'fork', from: step.id })}>Fork research from here…</button>}
-      {step && <button onClick={() => { s.set({ lineageTab: 'timeline' }); s.selectStep(step.id); onClose() }}>Show in Timeline</button>}
     </div>
   )
 }

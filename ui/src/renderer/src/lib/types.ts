@@ -20,7 +20,7 @@ export interface JobCall { role: string; model: string; duration_ms?: number; co
 export interface ChatMsg { role: 'user' | 'assistant'; text: string; images?: string[]; tools?: { id: string; name: string; input: any; done?: boolean; is_error?: boolean }[]; error?: string; context?: any; pending?: boolean }
 export interface Opportunity { id: string; title: string; kind: string; rationale: string; from: Record<string, any>; supporting_evidence: { paper: string; evidence: string }[]; related_methods: string[]; related_datasets: string[]; novelty_check?: string; created_at: string }
 
-// Research trajectory (Lineage → Trajectory / Timeline): shapes of the /api/r/{slug} trajectory endpoints.
+// Research trajectory (Lineage → Trajectory): shapes of the /api/r/{slug} trajectory endpoints.
 export type StepKind = 'research_created' | 'paper_added' | 'node_removed' | 'node_restored' | 'entity_linked' | 'analysis_completed'
   | 'opportunity_saved' | 'corpus_loaded' | 'question_asked' | 'method_added' | 'branch_created' | 'merge' | 'fork' | 'note'
 export interface StepRefs { papers: string[]; methods: string[]; questions: string[]; opportunities: string[] }

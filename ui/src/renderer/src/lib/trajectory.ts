@@ -1,4 +1,4 @@
-// Shared helpers for the trajectory views (Lineage → Trajectory, Timeline): icons, branch colours,
+// Shared helpers for the trajectory views (Lineage → Trajectory): icons, branch colours,
 // dates, and the edge-kind → basis mapping of the Graph tab.
 import type { IconName } from '../components/Icon'
 import type { Basis, Branch, Step, Trajectory } from './types'

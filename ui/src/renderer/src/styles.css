@@ -99,7 +99,7 @@ body { background: var(--pmr-bg); }
 .update-bar button, .update-bar a { -webkit-app-region: no-drag; }
 [data-mantine-color-scheme='dark'] .update-bar { border-bottom-color: var(--mantine-color-dark-4); }
 [data-mantine-color-scheme='dark'] .update-bar-icon { color: var(--mantine-color-blue-4); }
-/* Lineage → Trajectory (git-client layout), Timeline (state graph) and the snapshot preview banner. */
+/* Lineage → Trajectory (git-client layout) and the snapshot preview banner. */
 .preview-banner { display: flex; align-items: center; gap: 8px; padding: 5px 12px; min-height: 34px; flex-shrink: 0; overflow: hidden;
   background: var(--mantine-color-blue-light); border-bottom: 1px solid var(--pmr-border); color: var(--mantine-color-text); }
 .resize-handle-h { height: 5px; background: transparent; position: relative; cursor: row-resize; }
@@ -155,8 +155,3 @@ body { background: var(--pmr-bg); }
 .chg-add, .chg-del { width: 14px; text-align: center; font-weight: 700; font-family: ui-monospace, Menlo, monospace; }
 .chg-add { color: var(--mantine-color-teal-6); }
 .chg-del { color: var(--mantine-color-red-6); }
-.timeline { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; background: var(--pmr-bg); }
-.timeline-controls { display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
-.timeline-card { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--pmr-border); border-radius: 10px; background: var(--pmr-surface); overflow: hidden; }
-.timeline-scroll { flex: 1; min-height: 0; overflow: auto; }
-.timeline-svg { display: block; font-family: inherit; user-select: none; }
