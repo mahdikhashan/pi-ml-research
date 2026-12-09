@@ -36,6 +36,13 @@ export const PACKAGES: PiPackage[] = [
   },
 ];
 
+let active: { id: string; path: string }[] = [];
+/** The enabled packages of this service run (set once at start): loaded into chats and pipeline agents. */
+export const activePackages = () => active;
+export function setActivePackages(list: { id: string; path: string }[]): void {
+  active = list;
+}
+
 /** Extension paths of the enabled packages (PMR_PI_PACKAGES: comma-separated ids), after their setup. */
 export function enabledPackagePaths(enabled: string[], home: string, nodeModules: string[]): { id: string; path: string }[] {
   const out: { id: string; path: string }[] = [];
