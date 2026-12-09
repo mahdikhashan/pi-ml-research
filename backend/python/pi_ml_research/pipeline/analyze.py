@@ -28,7 +28,7 @@ from pydantic import BaseModel, Field
 from .. import library
 from ..embed import embed
 from ..llm.base import LLMBackend
-from ..llm.claude_code import default_backend
+from ..llm.pi import default_backend
 from ..research import MAPS, Workspace, now
 from ..schema import Answer, AnswerBody, Convergence, Opportunity, OpportunityList, Paper, Qualify, Question, Verification
 from ..settings import load_settings
@@ -140,7 +140,7 @@ def name(state: AnalyzeState, config) -> AnalyzeState:
         recs = [ws.record(pid) for pid in cluster]
         content = "Papers in this cluster:\n\n" + json.dumps(
             [{"id": p.id, "title": p.title, "problem": p.problem_statement, "summary": p.summary} for p in recs if p], indent=1)
-        data, _ = backend.complete_json("namer", content, NamedQuestion, s.models.namer)
+        data, _ = backend.complete_json("namer", content, NamedQuestion, s.models.ref("namer"))
         nq = NamedQuestion.model_validate(data)
         return Question(id=f"aq{i + 1}", question=nq.question, label=nq.label, approaches=nq.approaches,
                         paper_ids=cluster, n_papers=len(cluster), rank=i + 1, origin="analysis")
@@ -184,7 +184,7 @@ def maps(state: AnalyzeState, config) -> AnalyzeState:
                 recs = [ws.record(p) for p in members[:12]]
                 content = ("Name this group of papers as a research category (2-5 words) and describe it in one sentence.\n\n"
                            + "\n".join(f"- {r.title}: {r.summary}" for r in recs if r))
-                data, _ = backend.complete_json("namer", content, CategoryName, s.models.namer)
+                data, _ = backend.complete_json("namer", content, CategoryName, s.models.ref("namer"))
                 return lab, CategoryName.model_validate(data)
 
             for lab, cn in _pmap(one, list(groups.items())):
@@ -221,7 +221,7 @@ def answer(state: AnalyzeState, config) -> AnalyzeState:
         recs = [_compact(ws.record(pid)) for pid in q.paper_ids if ws.record(pid)]
         content = (f"Research question ({q.id}): {q.question}\nApproaches: {', '.join(q.approaches)}\n\n"
                    f"Paper records:\n{json.dumps(recs, indent=1)}")
-        data, _ = backend.complete_json("synthesizer", content, AnswerBody, s.models.synthesizer)
+        data, _ = backend.complete_json("synthesizer", content, AnswerBody, s.models.ref("synthesizer"))
         body = AnswerBody.model_validate(data)
         body.verification = {}
         for c in body.convergence:
@@ -259,7 +259,7 @@ def verify(state: AnalyzeState, config) -> AnalyzeState:
                    f"gap.<k>; contested.<i>; isolated.<i>):\n{json.dumps(draft_json, indent=1)}\n\n"
                    f"Paper records:\n{json.dumps(recs, indent=1)}")
         try:
-            data, cm = backend.complete_json("verifier", content, Verification, s.models.verifier)
+            data, cm = backend.complete_json("verifier", content, Verification, s.models.ref("verifier"))
             v = Verification.model_validate(data)
         except Exception as e:
             body.verification = {"error": str(e)[:300]}
@@ -290,8 +290,8 @@ def verify(state: AnalyzeState, config) -> AnalyzeState:
         body.convergence = [c for c in body.convergence if c.supports or c.qualifies]
         status = v.status if caught else "partially_verified" if v.status == "verified" else v.status
         body.verification = {"counts": counts, "log": log, "bottom_line_ok": v.bottom_line_ok,
-                             "judges": {"a": {"model": s.models.verifier, "canaries": {"planted": 1, "caught": int(caught)}}},
-                             "drafted_by": s.models.synthesizer, "checked_at": now()}
+                             "judges": {"a": {"model": s.models.ref("verifier").label, "canaries": {"planted": 1, "caught": int(caught)}}},
+                             "drafted_by": s.models.ref("synthesizer").label, "checked_at": now()}
         return qid, Answer(question_id=qid, status=status, answer=body)
 
     results = dict(_pmap(one, list(state["answers"].items())))
@@ -335,7 +335,7 @@ def opportunities(state: AnalyzeState, config) -> AnalyzeState:
     content = json.dumps({"research": ws.meta.name, "n_papers": len(papers), "answers": answers,
                           "coverage_holes": holes[:20], "limitations_and_future_work": shared[:60],
                           "papers": [{"id": p.id, "title": p.title} for p in papers]}, indent=1)
-    data, _ = backend.complete_json("strategist", content, OpportunityList, s.models.strategist)
+    data, _ = backend.complete_json("strategist", content, OpportunityList, s.models.ref("strategist"))
     ops = []
     for o in OpportunityList.model_validate(data).opportunities:
         o.from_ = {**o.from_, "saved_by": "analysis"}

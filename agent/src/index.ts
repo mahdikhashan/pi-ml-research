@@ -1,308 +1,179 @@
-// pi-ml-research agent sidecar. The Python backend starts it and talks JSON lines over stdio.
+// The pi service: every model call in pi-ml-research goes through here, over gRPC (proto/pi/v1/pi.proto).
 //
-//   stdin  {"type":"prompt", chat_id, research, api, system_prompt, model:{provider,id}, text, images?, state_path,
-//           cwd, mcp_servers?, claude_path?, reasoning?, api_keys?}
-//          {"type":"abort", chat_id}   {"type":"close", chat_id}   {"type":"shutdown"}
-//          requests, answered by {"type":"response", req_id, ...} (or {..., error}):
-//          {"type":"providers", req_id, api_keys?}        → {providers:[{id, name, models:[{id, name, reasoning,
-//                                                            thinking_levels}], configured, auth_source?, api_key}]}
-//          {"type":"refresh_models", req_id, api_keys?}   → {errors:{provider: message}, providers}
-//          {"type":"mcp_status", req_id, mcp_servers}      → {status:{name: connected|failed}, tools:{name: count}}
-//   stdout {"type":"ready", providers}  {"type":"event", chat_id, event:{kind, ...}}  {"type":"response", ...}
+//   Chat       Prompt (server stream of chat events), Abort, CloseChat   → chat.ts (pi-agent-core Agent)
+//   Pipelines  Complete                                                  → pipeline.ts (pi-subagents child)
+//   Settings   ListProviders, RefreshModels, McpStatus
+//   Auth       SetCredentials, GetSignIns, BeginLogin, AnswerLogin, Logout → runtime.ts
 //
-// Each chat is one pi Agent (pi-agent-core): pi runs the loop and the tools. The model is any pi-ai
-// provider; the default, "claude-code", runs the Claude Code CLI in the background (claude-code/).
-// API keys arrive with each command (the app keeps them in the Keychain) and live in memory only.
-// Logs go to stderr and never contain command bodies (they can carry keys); stdout carries protocol lines only.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
-import { createInterface } from "node:readline";
+// Started by the backend (dev: `node agent/dist/agent.mjs`; packaged: Electron's binary in Node mode).
+// Listens on 127.0.0.1 only, on a free port, and prints `PMR_PI_READY 127.0.0.1:<port>` on stdout.
+// Every call must carry `authorization: Bearer $PMR_PI_TOKEN`. Logs go to stderr and never contain
+// request bodies (they carry credentials and paper text).
+import { timingSafeEqual } from "node:crypto";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-import { Agent, type AgentEvent, type AgentMessage } from "@earendil-works/pi-agent-core";
-import { InMemoryCredentialStore, getSupportedThinkingLevels, type ImageContent } from "@earendil-works/pi-ai";
-import { builtinModels } from "@earendil-works/pi-ai/providers/all";
+import * as grpc from "@grpc/grpc-js";
+import * as protoLoader from "@grpc/proto-loader";
 
-import { CLAUDE_CODE_PROVIDER, claudeCodeProvider } from "./claude-code/provider.ts";
-import { claudeSession, disposeAllClaudeSessions, disposeClaudeSession } from "./claude-code/session.ts";
+import { abort, abortAll, close, prompt } from "./chat.ts";
+import { disposeAllClaudeSessions } from "./claude-code/session.ts";
+import { complete, CompleteError, hostProblems, hostReady, startHost, stopHost } from "./pipeline.ts";
+import { answerLogin, beginLogin, getSignIns, listProviders, log, logout, models, setCredentials } from "./runtime.ts";
 import { closeMcp, mcpTools, type McpServerSpec } from "./tools/mcp.ts";
-import { researchTools, type ResearchContext } from "./tools/research.ts";
 
-interface PromptCommand {
-  type: "prompt";
-  chat_id: string;
-  research: string;
-  api: string;
-  system_prompt: string;
-  model: { provider: string; id: string };
-  text: string;
-  images?: { data: string; mimeType: string }[];
-  state_path: string;
-  cwd: string;
-  mcp_servers?: McpServerSpec[];
-  claude_path?: string;
-  reasoning?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
-  api_keys?: Record<string, string>;
+const VERSION = "1";
+const here = dirname(fileURLToPath(import.meta.url));
+
+/** A file next to the bundle (packaged app) or in the repo (dev), unless an env var names it. */
+function locate(envName: string, ...candidates: string[]): string {
+  const fromEnv = process.env[envName];
+  if (fromEnv) return fromEnv;
+  for (const c of candidates) if (existsSync(c)) return c;
+  return candidates[0];
 }
 
-interface ChatState {
-  version: 1;
-  provider: string;
-  model: string;
-  claude_session_id?: string;
-  messages: AgentMessage[];
+const protoPath = locate("PMR_PI_PROTO", join(here, "proto", "pi", "v1", "pi.proto"), resolve(here, "..", "..", "proto", "pi", "v1", "pi.proto"));
+const token = process.env.PMR_PI_TOKEN ?? "";
+if (!token) {
+  log("PMR_PI_TOKEN is not set; refusing to start");
+  process.exit(2);
 }
 
-interface Chat {
-  id: string;
-  agent?: Agent;
-  ctx: ResearchContext;
-  statePath: string;
-  state: ChatState;
-  busy: boolean;
-  emittedText: boolean;
+const pkg = grpc.loadPackageDefinition(protoLoader.loadSync(protoPath, { keepCase: true, longs: Number, enums: String, defaults: true, oneofs: true })) as any;
+
+function authorized(call: grpc.ServerUnaryCall<any, any> | grpc.ServerWritableStream<any, any>): boolean {
+  const got = String(call.metadata.get("authorization")[0] ?? "");
+  const want = `Bearer ${token}`;
+  return got.length === want.length && timingSafeEqual(Buffer.from(got), Buffer.from(want));
 }
 
-const log = (msg: string) => process.stderr.write(`[agent] ${msg}\n`);
-const send = (obj: object) => process.stdout.write(JSON.stringify(obj) + "\n");
-const emit = (chatId: string, event: Record<string, unknown>) => send({ type: "event", chat_id: chatId, event });
+const deny = { code: grpc.status.UNAUTHENTICATED, details: "missing or wrong token" };
 
-// Keys from the app, also put into pi's (in-memory) credential store so auth checks and catalog
-// refreshes see them. Ambient keys (e.g. ANTHROPIC_API_KEY in the environment) still work.
-const credentials = new InMemoryCredentialStore();
-const apiKeys = new Map<string, string>();
-const models = builtinModels({ credentials });
-models.setProvider(claudeCodeProvider());
+/** Wrap a unary handler: auth, errors as gRPC status, never log the request. */
+function unary<Req, Res>(name: string, fn: (req: Req, call: grpc.ServerUnaryCall<Req, Res>) => Promise<Res>) {
+  return (call: grpc.ServerUnaryCall<Req, Res>, cb: grpc.sendUnaryData<Res>) => {
+    if (!authorized(call)) return cb(deny);
+    fn(call.request, call).then(
+      (res) => cb(null, res),
+      (e: any) => {
+        const status = e instanceof CompleteError
+          ? e.status === "invalid_request" ? grpc.status.INVALID_ARGUMENT
+            : e.status === "unavailable" ? grpc.status.UNAVAILABLE
+            : e.status === "cancelled" ? grpc.status.CANCELLED
+            : e.status === "timed_out" ? grpc.status.DEADLINE_EXCEEDED
+            : grpc.status.INTERNAL
+          : grpc.status.INTERNAL;
+        log(`${name} failed: ${String(e?.message ?? e).slice(0, 300)}`);
+        cb({ code: status, details: String(e?.message ?? e).slice(0, 2000) });
+      },
+    );
+  };
+}
 
-async function setApiKeys(keys: Record<string, string> | undefined): Promise<void> {
-  if (!keys) return;
-  for (const id of [...apiKeys.keys()]) {
-    if (!keys[id]) {
-      apiKeys.delete(id);
-      await credentials.delete(id);
+const specs = (servers: any[]): McpServerSpec[] => (servers ?? []).map((s) => ({ name: s.name, command: s.command, args: s.args ?? [], env: s.env ?? {} }));
+
+function cancelSignal(call: grpc.ServerUnaryCall<any, any> | grpc.ServerWritableStream<any, any>): AbortSignal {
+  const ac = new AbortController();
+  call.on("cancelled", () => ac.abort());
+  return ac.signal;
+}
+
+const service = {
+  Complete: unary("Complete", async (req: any, call) => {
+    const out = await complete({
+      agent: req.agent, system_prompt: req.system_prompt, content: req.content, json_schema: req.json_schema,
+      model: { provider: req.model?.provider, id: req.model?.id, reasoning: req.model?.reasoning },
+      allowed_tools: req.allowed_tools ?? [], research: req.research, api: req.api, run_id: req.run_id, timeout_ms: Number(req.timeout_ms ?? 0),
+    }, cancelSignal(call));
+    return out;
+  }),
+
+  Prompt(call: grpc.ServerWritableStream<any, any>) {
+    if (!authorized(call)) {
+      call.destroy(Object.assign(new Error(deny.details), deny));
+      return;
     }
-  }
-  for (const [id, key] of Object.entries(keys)) {
-    if (typeof key !== "string" || !key || apiKeys.get(id) === key) continue;
-    apiKeys.set(id, key);
-    await credentials.modify(id, async () => ({ type: "api_key", key }));
-  }
-}
-
-const chats = new Map<string, Chat>();
-
-async function listProviders() {
-  const out = [];
-  for (const p of models.getProviders()) {
-    if (!p.auth.apiKey && p.id !== CLAUDE_CODE_PROVIDER) continue; // OAuth-only providers need a login flow
-    let check: { source?: string } | undefined;
-    try {
-      check = await models.checkAuth(p.id);
-    } catch {
-      check = undefined;
-    }
-    out.push({
-      id: p.id,
-      name: p.name,
-      api_key: !!p.auth.apiKey && p.id !== CLAUDE_CODE_PROVIDER,
-      configured: !!check,
-      auth_source: apiKeys.has(p.id) ? "app" : check?.source,
-      models: models.getModels(p.id).map((m) => ({ id: m.id, name: m.name, reasoning: !!m.reasoning, thinking_levels: getSupportedThinkingLevels(m) })),
-    });
-  }
-  return out;
-}
-
-async function request(cmd: any): Promise<void> {
-  const reply = (body: object): void => void send({ type: "response", req_id: cmd.req_id, ...body });
-  try {
-    switch (cmd.type) {
-      case "providers":
-        await setApiKeys(cmd.api_keys);
-        return reply({ providers: await listProviders() });
-      case "refresh_models": {
-        await setApiKeys(cmd.api_keys);
-        const r = await models.refresh({ allowNetwork: true, force: true });
-        const errors: Record<string, string> = {};
-        for (const [id, e] of r.errors) errors[id] = String(e?.message ?? e);
-        return reply({ errors, providers: await listProviders() });
-      }
-      case "mcp_status": {
-        const { tools, status } = await mcpTools(cmd.mcp_servers ?? [], log);
-        const counts: Record<string, number> = {};
-        for (const t of tools) {
-          const server = (t.label ?? "").split(":")[0];
-          counts[server] = (counts[server] ?? 0) + 1;
-        }
-        return reply({ status, tools: counts });
-      }
-    }
-  } catch (e) {
-    reply({ error: String((e as Error)?.message ?? e) });
-  }
-}
-
-function loadState(path: string): ChatState | undefined {
-  try {
-    if (existsSync(path)) return JSON.parse(readFileSync(path, "utf8")) as ChatState;
-  } catch (e) {
-    log(`could not read ${path}: ${String(e)}`);
-  }
-  return undefined;
-}
-
-function saveState(chat: Chat): void {
-  if (chat.agent) chat.state.messages = chat.agent.state.messages.filter((m) => (m as any).role !== "system");
-  mkdirSync(dirname(chat.statePath), { recursive: true });
-  writeFileSync(chat.statePath, JSON.stringify(chat.state));
-}
-
-function onAgentEvent(chat: Chat, event: AgentEvent): void {
-  switch (event.type) {
-    case "message_start":
-      if ((event.message as any).role === "assistant" && chat.emittedText) emit(chat.id, { kind: "text", text: "\n\n" });
-      break;
-    case "message_update": {
-      const e = event.assistantMessageEvent;
-      if (e.type === "text_delta") {
-        chat.emittedText = true;
-        emit(chat.id, { kind: "text", text: e.delta });
-      }
-      break;
-    }
-    case "tool_execution_start":
-      emit(chat.id, { kind: "tool", id: event.toolCallId, name: event.toolName, input: event.args });
-      break;
-    case "tool_execution_end":
-      emit(chat.id, { kind: "tool_result", id: event.toolCallId, name: event.toolName, is_error: event.isError, ms: event.durationMs });
-      break;
-    default:
-      break;
-  }
-}
-
-async function prompt(cmd: PromptCommand): Promise<void> {
-  let chat = chats.get(cmd.chat_id);
-  if (chat?.busy) {
-    emit(cmd.chat_id, { kind: "error", message: "This chat is still answering. Stop it first." });
-    return;
-  }
-  if (!chat) {
-    const saved = loadState(cmd.state_path);
-    chat = {
-      id: cmd.chat_id,
-      ctx: { api: cmd.api, slug: cmd.research },
-      statePath: cmd.state_path,
-      state: saved ?? { version: 1, provider: cmd.model.provider, model: cmd.model.id, messages: [] },
-      busy: false,
-      emittedText: false,
+    const r = call.request;
+    const emit = (event: Record<string, unknown>) => {
+      if (!call.writable) return;
+      call.write({ kind: String(event.kind ?? ""), json: JSON.stringify(event) });
     };
-    chats.set(cmd.chat_id, chat);
-  }
-  chat.ctx = { api: cmd.api, slug: cmd.research };
-  chat.busy = true;
-  chat.emittedText = false;
-  emit(chat.id, { kind: "start" });
-  try {
-    await setApiKeys(cmd.api_keys);
-    const model = models.getModel(cmd.model.provider, cmd.model.id);
-    if (!model) throw new Error(`Unknown model ${cmd.model.provider}/${cmd.model.id}`);
-    if (chat.state.provider !== cmd.model.provider) chat.state.claude_session_id = undefined; // a Claude session only resumes under Claude Code
-    chat.state.provider = cmd.model.provider;
-    chat.state.model = cmd.model.id;
+    call.on("cancelled", () => abort(r.chat_id));
+    void prompt({
+      chat_id: r.chat_id, research: r.research, api: r.api, system_prompt: r.system_prompt,
+      model: { provider: r.model?.provider, id: r.model?.id, reasoning: r.model?.reasoning },
+      text: r.text, images: (r.images ?? []).map((i: any) => ({ mimeType: i.mime_type, data: Buffer.from(i.data).toString("base64") })),
+      state_path: r.state_path, cwd: r.cwd, mcp_servers: specs(r.mcp_servers), claude_path: r.claude_path,
+    }, emit).finally(() => call.end());
+  },
 
-    if (cmd.model.provider === CLAUDE_CODE_PROVIDER) {
-      const c = chat;
-      claudeSession(chat.id, {
-        cwd: cmd.cwd,
-        resumeId: chat.state.claude_session_id,
-        claudePath: cmd.claude_path,
-        log,
-        onSessionId: (id) => {
-          c.state.claude_session_id = id;
-        },
-      });
+  Abort: unary("Abort", async (req: any) => (abort(req.chat_id), {})),
+  CloseChat: unary("CloseChat", async (req: any) => (await close(req.chat_id), {})),
+
+  ListProviders: unary("ListProviders", async () => ({ providers: await listProviders() })),
+  RefreshModels: unary("RefreshModels", async () => {
+    const r = await models.refresh({ allowNetwork: true, force: true });
+    const errors: Record<string, string> = {};
+    for (const [id, e] of r.errors) errors[id] = String((e as any)?.message ?? e);
+    return { errors, providers: await listProviders() };
+  }),
+  McpStatus: unary("McpStatus", async (req: any) => {
+    const { tools, status } = await mcpTools(specs(req.servers), log);
+    const counts: Record<string, number> = {};
+    for (const t of tools) {
+      const server = (t.label ?? "").split(":")[0];
+      counts[server] = (counts[server] ?? 0) + 1;
     }
+    return { status, tools: counts };
+  }),
 
-    const external = await mcpTools(cmd.mcp_servers ?? [], log);
-    emit(chat.id, { kind: "init", mcp: { "pi-ml-research": "connected", ...external.status }, provider: cmd.model.provider, model: cmd.model.id });
-    const tools = [...researchTools(() => chat!.ctx), ...external.tools];
-
-    if (!chat.agent) {
-      const c = chat;
-      chat.agent = new Agent({
-        initialState: { systemPrompt: cmd.system_prompt, model, tools, messages: chat.state.messages, thinkingLevel: cmd.reasoning ?? "off" },
-        streamFn: models.streamSimple.bind(models),
-        getApiKey: (provider) => apiKeys.get(provider),
-        sessionId: chat.id,
-        toolExecution: "parallel",
-        identity: { attribution: { name: "pi-ml-research", url: "https://github.com/mahdikhashan/pi-ml-research" } },
-      });
-      chat.agent.subscribe((event) => onAgentEvent(c, event));
-    } else {
-      chat.agent.state.model = model;
-      chat.agent.state.tools = tools;
-      chat.agent.state.thinkingLevel = cmd.reasoning ?? "off";
+  SetCredentials: unary("SetCredentials", async (req: any) => (await setCredentials(req.api_keys ?? {}, req.sign_ins ?? {}), {})),
+  GetSignIns: unary("GetSignIns", async () => getSignIns()),
+  BeginLogin(call: grpc.ServerWritableStream<any, any>) {
+    if (!authorized(call)) {
+      call.destroy(Object.assign(new Error(deny.details), deny));
+      return;
     }
+    beginLogin(call.request.provider, (e) => call.writable && call.write(e), cancelSignal(call))
+      .catch((e) => call.writable && call.write({ kind: "error", message: String(e?.message ?? e).slice(0, 1000) }))
+      .finally(() => call.end());
+  },
+  AnswerLogin: unary("AnswerLogin", async (req: any) => (answerLogin(req.login_id, req.prompt_id, req.value), {})),
+  Logout: unary("Logout", async (req: any) => (await logout(req.provider), {})),
 
-    const before = chat.agent.state.messages.length;
-    const images: ImageContent[] = (cmd.images ?? []).map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType }));
-    await chat.agent.prompt(cmd.text, images.length ? images : undefined);
+  Health: unary("Health", async () => ({ ok: true, version: VERSION, subagents: hostReady(), problems: hostProblems() })),
+};
 
-    const produced = chat.agent.state.messages.slice(before);
-    const cost = produced.reduce((sum, m: any) => sum + (m.role === "assistant" ? m.usage?.cost?.total ?? 0 : 0), 0);
-    const last = [...produced].reverse().find((m: any) => m.role === "assistant") as any;
-    saveState(chat);
-    if (last && (last.stopReason === "error" || last.stopReason === "aborted")) {
-      emit(chat.id, { kind: last.stopReason === "aborted" ? "done" : "error", message: last.errorMessage ?? "stopped", cost_usd: cost });
-    } else {
-      emit(chat.id, { kind: "done", cost_usd: cost });
-    }
-  } catch (e) {
-    emit(chat.id, { kind: "error", message: String((e as Error)?.message ?? e) });
-  } finally {
-    chat.busy = false;
-  }
-}
+const server = new grpc.Server({ "grpc.max_receive_message_length": 64 * 1024 * 1024, "grpc.max_send_message_length": 64 * 1024 * 1024 });
+server.addService(pkg.pi.v1.Pi.service, service as any);
 
 async function shutdown(): Promise<void> {
-  for (const chat of chats.values()) chat.agent?.abort();
+  abortAll();
+  stopHost();
   await disposeAllClaudeSessions();
   await closeMcp();
+  server.forceShutdown();
   process.exit(0);
 }
-
-createInterface({ input: process.stdin }).on("line", (line) => {
-  if (!line.trim()) return;
-  let cmd: any;
-  try {
-    cmd = JSON.parse(line);
-  } catch {
-    log(`bad command (${line.length} chars, not logged)`);
-    return;
-  }
-  switch (cmd.type) {
-    case "providers":
-    case "refresh_models":
-    case "mcp_status":
-      void request(cmd);
-      break;
-    case "prompt":
-      void prompt(cmd as PromptCommand);
-      break;
-    case "abort":
-      chats.get(cmd.chat_id)?.agent?.abort();
-      break;
-    case "close":
-      chats.delete(cmd.chat_id);
-      void disposeClaudeSession(cmd.chat_id);
-      break;
-    case "shutdown":
-      void shutdown();
-      break;
-  }
-});
-process.stdin.on("end", () => void shutdown());
 process.on("SIGTERM", () => void shutdown());
+process.on("SIGINT", () => void shutdown());
+process.stdin.on("end", () => void shutdown()); // the backend went away
+process.stdin.resume();
 
-send({ type: "ready", providers: models.getProviders().map((p) => p.id) });
-log("ready");
+server.bindAsync("127.0.0.1:0", grpc.ServerCredentials.createInsecure(), (err, port) => {
+  if (err) {
+    log(`could not listen: ${err.message}`);
+    process.exit(1);
+  }
+  const home = process.env.PMR_PI_HOME ?? join(process.cwd(), ".pi-service");
+  startHost({
+    home,
+    subagentsPath: locate("PMR_PI_SUBAGENTS", join(here, "node_modules", "pi-subagents", "bundle", "index.js"), resolve(here, "..", "node_modules", "pi-subagents", "bundle", "index.js")),
+    childToolsPath: locate("PMR_PI_CHILD_TOOLS", join(here, "child-tools.mjs")),
+    concurrency: Number(process.env.PMR_PI_CONCURRENCY ?? 4),
+  }).catch((e) => log(`subagent host did not start: ${String(e?.message ?? e)}`));
+  process.stdout.write(`PMR_PI_READY 127.0.0.1:${port}\n`);
+  log(`listening on 127.0.0.1:${port}`);
+});

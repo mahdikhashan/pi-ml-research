@@ -1,9 +1,10 @@
-"""Provider API keys for the chat agent, held in memory only.
+"""Provider credentials for the pi service, held in memory only: API keys and subscription sign-ins.
 
-The Electron main process keeps the keys encrypted with the OS keychain (safeStorage) and pushes the
-decrypted set here at startup and whenever it changes (PUT /api/secrets). They are never written to
-disk, never logged and never returned by the API; the chat runner forwards them to the pi sidecar with
-each request, which hands them to pi through `getApiKey(provider)`.
+The Electron main process keeps them encrypted with the OS keychain (safeStorage) and pushes the decrypted
+set here at startup and whenever it changes (PUT /api/secrets). They are never written to disk, never
+logged and never returned by the API, except sign-ins to the main process (GET /api/secrets/sign-ins, with
+its token) so it can store a new sign-in or a refreshed token. pi_service.py forwards them to the pi
+service with SetCredentials whenever `version()` changes.
 """
 from __future__ import annotations
 
@@ -14,12 +15,34 @@ from .paths import env
 
 _lock = threading.Lock()
 _keys: dict[str, str] = {}
+_sign_ins: dict[str, str] = {}  # provider -> pi OAuth credential (JSON)
+_version = 0
 
 
-def replace_all(keys: dict[str, str]) -> None:
+def _clean(d: dict) -> dict[str, str]:
+    return {p: k for p, k in (d or {}).items() if isinstance(p, str) and isinstance(k, str) and k}
+
+
+def replace_all(keys: dict[str, str], sign_ins: dict[str, str] | None = None) -> None:
+    """Replace the API keys, and the sign-ins when given."""
+    global _version
     with _lock:
         _keys.clear()
-        _keys.update({p: k for p, k in keys.items() if isinstance(p, str) and isinstance(k, str) and k})
+        _keys.update(_clean(keys))
+        if sign_ins is not None:
+            _sign_ins.clear()
+            _sign_ins.update(_clean(sign_ins))
+        _version += 1
+
+
+def sign_ins() -> dict[str, str]:
+    with _lock:
+        return dict(_sign_ins)
+
+
+def version() -> int:
+    with _lock:
+        return _version
 
 
 def snapshot() -> dict[str, str]:

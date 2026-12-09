@@ -1,0 +1,259 @@
+// Pipeline model calls as pi-subagents children.
+//
+// A headless pi-coding-agent session (the "host") loads the pi-subagents extension. Each pipeline role
+// (extractor, auditor, namer, synthesizer, verifier, strategist) is a runtime agent registered with
+// pi-subagents from the system prompt the backend sends, so a prompt override applies on the next call.
+// `complete()` runs one foreground child through pi-subagents' structured delegation API: the child gets
+// the task, its role's model and tools, and must answer with JSON valid against the request's schema.
+// Children inherit the host's providers (claude-code, kimi-coding, API-key providers) and credentials.
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  createAgentSession,
+  DefaultResourceLoader,
+  ModelRuntime,
+  SessionManager,
+  SettingsManager,
+  type ExtensionAPI,
+} from "@earendil-works/pi-coding-agent";
+
+import { claudeCodeProvider } from "./claude-code/provider.ts";
+import { setDefaultClaudeConfig } from "./claude-code/session.ts";
+import { credentials, log } from "./runtime.ts";
+
+// pi-subagents' structured delegation events (pi-subagents/delegation); plain strings, so the bundle does
+// not need a second copy of the package.
+const REQUEST = "prompt-template:subagent:request";
+const RESPONSE = "prompt-template:subagent:response";
+const CANCEL = "prompt-template:subagent:cancel";
+const REGISTER_AGENT = "pi-subagents:runtime-agent-register:v1";
+const API_KEY = Symbol.for("pi-ml-research.api.v1");
+
+/** Research tools each role may call (provided by child-tools.mjs). Roles not listed get no tools. */
+const ROLE_TOOLS: Record<string, string[]> = { auditor: ["search_entities", "get_node"] };
+const ROLES = new Set(["extractor", "auditor", "namer", "synthesizer", "verifier", "strategist"]);
+
+export interface HostOptions {
+  home: string;            // service state: pi agent dir, subagent artifacts (in the app's data folder)
+  subagentsPath: string;   // pi-subagents' extension entry (node_modules/pi-subagents/bundle/index.js)
+  childToolsPath: string;  // dist/child-tools.mjs
+  concurrency: number;     // children running at once
+}
+
+export interface CompleteInput {
+  agent: string;
+  system_prompt: string;
+  content: string;
+  json_schema: string;
+  model: { provider: string; id: string; reasoning?: string };
+  allowed_tools: string[];
+  research: string;
+  api: string;
+  run_id: string;
+  timeout_ms: number;
+}
+
+export interface CompleteOutput {
+  json: string;
+  provider: string;
+  model: string;
+  cost_usd?: number;
+  duration_ms: number;
+  usage: { input: number; output: number; cache_read: number; cache_write: number; turns: number; tool_calls: number };
+  attempts: number;
+}
+
+export class CompleteError extends Error {
+  constructor(message: string, readonly status: string) {
+    super(message);
+  }
+}
+
+class Semaphore {
+  private queue: (() => void)[] = [];
+  constructor(private free: number) {}
+  async run<T>(fn: () => Promise<T>): Promise<T> {
+    if (this.free > 0) this.free--;
+    else await new Promise<void>((r) => this.queue.push(r));
+    try {
+      return await fn();
+    } finally {
+      const next = this.queue.shift();
+      if (next) next();
+      else this.free++;
+    }
+  }
+}
+
+let host: { pi: ExtensionAPI; dispose: () => void; opts: HostOptions } | undefined;
+let starting: Promise<void> | undefined;
+let gate = new Semaphore(4);
+const problems: string[] = [];
+const agents = new Map<string, { dispose(): void }>(); // registered agent name -> registration
+
+export const hostProblems = () => [...problems];
+export const hostReady = () => !!host;
+
+/** Start the host session once: pi-subagents, the claude-code provider, the child research tools. */
+export function startHost(opts: HostOptions): Promise<void> {
+  starting ??= (async () => {
+    mkdirSync(opts.home, { recursive: true });
+    const cwd = join(opts.home, "work");
+    mkdirSync(cwd, { recursive: true });
+    gate = new Semaphore(Math.max(1, opts.concurrency));
+    setDefaultClaudeConfig({ cwd, log });
+
+    let api: ExtensionAPI | undefined;
+    const loader = new DefaultResourceLoader({
+      cwd,
+      agentDir: opts.home,
+      noSkills: true,
+      noPromptTemplates: true,
+      noContextFiles: true,
+      additionalExtensionPaths: [opts.subagentsPath],
+      extensionFactories: [
+        (pi: ExtensionAPI) => {
+          api = pi;
+          pi.registerProvider(claudeCodeProvider() as any);
+        },
+      ],
+    } as any);
+    await loader.reload();
+    const loaded = loader.getExtensions() as any;
+    for (const e of loaded.errors ?? []) problems.push(`extension ${e.path}: ${e.error}`);
+    if (!api) throw new Error("the host extension did not load");
+
+    const modelRuntime = await ModelRuntime.create({ credentials, authPath: join(opts.home, "auth.json"), modelsPath: join(opts.home, "models.json") } as any);
+    const { session } = await createAgentSession({
+      cwd,
+      agentDir: opts.home,
+      modelRuntime,
+      resourceLoader: loader,
+      sessionManager: SessionManager.inMemory(cwd),
+      settingsManager: SettingsManager.inMemory({ compaction: { enabled: false } } as any),
+      noTools: "all",
+    } as any);
+    await (session as any).bindExtensions?.({});
+
+    // Every child loads the research tools extension; the role's `tools` list decides what it may call.
+    const sessionId = (session as any).sessionManager?.getSessionId?.() ?? (session as any).sessionId;
+    try {
+      const { registerRequiredChildExtensions } = (await import("pi-subagents/required-child-extensions" as any)) as any;
+      registerRequiredChildExtensions({ sessionId, extensions: [{ id: "pmr-research-tools", path: opts.childToolsPath }] });
+    } catch (e) {
+      problems.push(`research tools for children: ${String((e as Error)?.message ?? e)}; the auditor runs without lookup tools`);
+    }
+    host = { pi: api, dispose: () => session.dispose(), opts };
+    log(`subagent host ready (${loaded.extensions?.length ?? 0} extensions)`);
+  })().catch((e) => {
+    starting = undefined;
+    problems.push(`subagent host: ${String(e?.message ?? e)}`);
+    throw e;
+  });
+  return starting;
+}
+
+export function stopHost(): void {
+  host?.dispose();
+  host = undefined;
+  starting = undefined;
+}
+
+/** The runtime agent for a role and prompt; a changed prompt or tool list registers a new one. */
+function roleAgent(pi: ExtensionAPI, role: string, systemPrompt: string, tools: string[]): string {
+  const digest = createHash("sha256").update(JSON.stringify([systemPrompt, tools])).digest("hex").slice(0, 10);
+  const name = `pmr-${role}-${digest}`;
+  if (agents.has(name)) return name;
+  const request: any = {
+    version: 1,
+    name,
+    definition: {
+      description: `pi-ml-research ${role} (pipeline role)`,
+      systemPrompt: `${systemPrompt}\n\nAnswer with the structured output only, matching the given schema exactly.`,
+      tools,
+    },
+  };
+  pi.events.emit(REGISTER_AGENT, request);
+  if (!request.result) throw new CompleteError("pi-subagents is not loaded", "unavailable");
+  if (!request.result.ok) throw new CompleteError(`could not register the ${role} agent: ${request.result.error?.message ?? request.result.error}`, "unavailable");
+  agents.set(name, request.result.registration);
+  return name;
+}
+
+function delegate(pi: ExtensionAPI, request: Record<string, unknown>, signal: AbortSignal): Promise<any> {
+  return new Promise((resolve) => {
+    const off = pi.events.on(RESPONSE, (payload: any) => {
+      if (payload?.requestId !== request.requestId) return;
+      off();
+      resolve(payload);
+    });
+    signal.addEventListener("abort", () => pi.events.emit(CANCEL, { requestId: request.requestId, ownerRunId: request.ownerRunId, nodeId: request.nodeId }));
+    pi.events.emit(REQUEST, request);
+  });
+}
+
+/** One pipeline call: a pi-subagents child with the role's prompt, model and tools; retried once. */
+export async function complete(input: CompleteInput, signal: AbortSignal): Promise<CompleteOutput> {
+  if (!ROLES.has(input.agent)) throw new CompleteError(`unknown pipeline role ${input.agent}`, "invalid_request");
+  if (!host && starting) await starting.catch(() => undefined);
+  if (!host) throw new CompleteError("the subagent host is not running", "unavailable");
+  let schema: Record<string, unknown>;
+  try {
+    schema = JSON.parse(input.json_schema);
+  } catch {
+    throw new CompleteError("json_schema is not valid JSON", "invalid_request");
+  }
+  const allowed = (ROLE_TOOLS[input.agent] ?? []).filter((t) => input.allowed_tools.includes(t));
+  (globalThis as any)[API_KEY] = input.api || (globalThis as any)[API_KEY];
+  const { pi, opts } = host;
+  const name = roleAgent(pi, input.agent, input.system_prompt, allowed);
+  const model = `${input.model.provider}/${input.model.id}`;
+  const thinking = input.model.reasoning && input.model.reasoning !== "off" ? input.model.reasoning : undefined;
+  const task = (allowed.length ? `Research id (for the lookup tools): ${input.research}\n\n` : "") + input.content;
+  const ownerRunId = `${input.run_id || "run"}:${randomUUID()}`;
+
+  return gate.run(async () => {
+    let feedback = "";
+    let usage = { input: 0, output: 0, cache_read: 0, cache_write: 0, turns: 0, tool_calls: 0 };
+    let cost = 0;
+    let duration = 0;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (signal.aborted) throw new CompleteError("cancelled", "cancelled");
+      const r = await delegate(pi, {
+        requestId: randomUUID(),
+        ownerRunId,
+        nodeId: `${input.agent}-${attempt}`,
+        agent: name,
+        task: feedback ? `${task}\n\nYour previous answer was rejected: ${feedback}\nAnswer again, matching the schema exactly.` : task,
+        context: "fresh",
+        cwd: join(opts.home, "work"),
+        model,
+        ...(thinking ? { thinking } : {}),
+        timeoutMs: input.timeout_ms > 0 ? input.timeout_ms : 15 * 60_000,
+        intercomBridge: { mode: "off" },
+        result: { kind: "structured", schema },
+      }, signal);
+      const u = r.usage ?? {};
+      usage = {
+        input: usage.input + (u.input ?? 0), output: usage.output + (u.output ?? 0),
+        cache_read: usage.cache_read + (u.cacheRead ?? 0), cache_write: usage.cache_write + (u.cacheWrite ?? 0),
+        turns: usage.turns + (u.turns ?? 0), tool_calls: usage.tool_calls + (u.toolCalls ?? 0),
+      };
+      cost += u.cost ?? 0;
+      duration += u.durationMs ?? 0;
+      if (r.status === "completed" && r.result?.kind === "structured") {
+        const [provider, ...rest] = String(r.model ?? model).split("/");
+        return { json: JSON.stringify(r.result.value), provider, model: rest.join("/") || input.model.id, cost_usd: cost || undefined, duration_ms: duration, usage, attempts: attempt };
+      }
+      log(`${input.agent} attempt ${attempt}: ${r.status}${r.error ? ` (${String(r.error).slice(0, 200)})` : ""}`);
+      // Only an answer that failed the schema is worth asking again; other failures are final.
+      if (r.status !== "structured_output_failed" || attempt === 2) {
+        throw new CompleteError(`${input.agent}: ${r.status}${r.error ? `: ${r.error}` : ""}`, r.status ?? "failed");
+      }
+      feedback = String(r.error ?? "it did not match the schema").slice(0, 2000);
+    }
+    throw new CompleteError(`${input.agent}: no answer`, "failed");
+  });
+}

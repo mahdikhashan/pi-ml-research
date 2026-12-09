@@ -40,6 +40,8 @@ export interface SessionConfig {
   onSessionId?: (id: string) => void;
   claudePath?: string;
   log?: (msg: string) => void;
+  /** One-shot session (a pipeline subagent child): end the CLI process after its final answer. */
+  ephemeral?: boolean;
 }
 
 type InboxItem = { kind: "line"; data: any } | { kind: "call"; call: HeldCall } | { kind: "exit"; code: number | null; stderr: string };
@@ -429,6 +431,7 @@ export class ClaudeCodeSession {
             message.stopReason = "stop";
             out.push({ type: "done", reason: "stop", message });
           }
+          if (this.config.ephemeral) setImmediate(() => void disposeClaudeSession(this.chatId));
           return;
         }
         default:
@@ -439,11 +442,17 @@ export class ClaudeCodeSession {
 }
 
 const sessions = new Map<string, ClaudeCodeSession>();
+let defaults: SessionConfig = { cwd: process.cwd() };
+
+/** Config for sessions nobody configured: pipeline subagent children, which are one-shot. */
+export function setDefaultClaudeConfig(config: Partial<SessionConfig>): void {
+  defaults = { ...defaults, ...config };
+}
 
 export function claudeSession(chatId: string, config?: SessionConfig): ClaudeCodeSession {
   let s = sessions.get(chatId);
   if (!s) {
-    s = new ClaudeCodeSession(chatId, config ?? { cwd: process.cwd() });
+    s = new ClaudeCodeSession(chatId, config ?? { ...defaults, ephemeral: true });
     sessions.set(chatId, s);
   } else if (config) s.configure(config);
   return s;
