@@ -11,6 +11,8 @@ interface SecretsFile {
   version: 1
   /** provider id -> base64 of safeStorage.encryptString(key) */
   keys: Record<string, string>
+  /** provider id -> base64 of safeStorage.encryptString(pi OAuth credential JSON): subscription sign-ins */
+  signIns?: Record<string, string>
 }
 
 const PROVIDER_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/
@@ -21,8 +23,10 @@ export interface Secrets {
   list(): string[]
   set(provider: string, key: string): void
   delete(provider: string): void
-  /** Send every key to the backend (apiBase '' = the last one); resolves false if it could not. */
+  /** Send every key and sign-in to the backend (apiBase '' = the last one); resolves false if it could not. */
   push(apiBase: string, attempts?: number): Promise<boolean>
+  /** Store the sign-ins the backend's pi service holds now (new sign-in, refreshed token, sign-out). */
+  syncSignIns(): Promise<void>
 }
 
 export function createSecrets(userData: string, safeStorage: SafeStorage, log: (m: string) => void = () => {}): Secrets {
@@ -47,10 +51,10 @@ export function createSecrets(userData: string, safeStorage: SafeStorage, log: (
     writeFileSync(tmp, JSON.stringify(f, null, 1), { mode: 0o600 })
     renameSync(tmp, file)
   }
-  const decryptAll = (): Record<string, string> => {
+  const decryptAll = (which: 'keys' | 'signIns' = 'keys'): Record<string, string> => {
     const out: Record<string, string> = {}
     if (!safeStorage.isEncryptionAvailable()) return out
-    for (const [provider, blob] of Object.entries(read().keys)) {
+    for (const [provider, blob] of Object.entries(read()[which] ?? {})) {
       try {
         out[provider] = safeStorage.decryptString(Buffer.from(blob, 'base64'))
       } catch {
@@ -86,7 +90,7 @@ export function createSecrets(userData: string, safeStorage: SafeStorage, log: (
           const r = await fetch(`${apiBase}/api/secrets`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json', 'X-PMR-Secrets-Token': token },
-            body: JSON.stringify(decryptAll())
+            body: JSON.stringify({ api_keys: decryptAll('keys'), sign_ins: decryptAll('signIns') })
           })
           if (!r.ok) log(`secrets: backend answered ${r.status}`)
           return r.ok
@@ -96,8 +100,28 @@ export function createSecrets(userData: string, safeStorage: SafeStorage, log: (
         }
       }
       return false
+    },
+    async syncSignIns() {
+      if (!apiBase || !safeStorage.isEncryptionAvailable()) return
+      try {
+        const r = await fetch(`${apiBase}/api/secrets/sign-ins`, { headers: { 'X-PMR-Secrets-Token': token } })
+        if (!r.ok) return
+        const { sign_ins } = (await r.json()) as { sign_ins: Record<string, string> }
+        const current = decryptAll('signIns')
+        if (JSON.stringify(current) === JSON.stringify(sign_ins)) return
+        const f = read()
+        f.signIns = {}
+        for (const [provider, cred] of Object.entries(sign_ins)) {
+          if (PROVIDER_RE.test(provider) && cred) f.signIns[provider] = safeStorage.encryptString(cred).toString('base64')
+        }
+        write(f)
+      } catch (e) {
+        log(`secrets: could not sync sign-ins: ${String((e as Error)?.message ?? e)}`)
+      }
     }
   }
+  // pi refreshes sign-in tokens on its own; keep the stored copy current.
+  setInterval(() => void s.syncSignIns(), 5 * 60_000).unref?.()
   return s
 }
 
@@ -107,6 +131,9 @@ export function registerSecretsIpc(ipc: IpcMain, s: Secrets): void {
     s.set(String(provider), String(key))
     await s.push('')
     return s.list()
+  })
+  ipc.handle('secrets:sync-sign-ins', async () => {
+    await s.syncSignIns()
   })
   ipc.handle('secrets:delete', async (_e, provider: string) => {
     s.delete(String(provider))

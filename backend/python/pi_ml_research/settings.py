@@ -20,14 +20,34 @@ NEURIPS_MCP_COMMAND = [
 ]
 
 
+class ModelRef(BaseModel):
+    """A model through the pi service: a pi-ai provider id and a model id within it."""
+
+    provider: str = "claude-code"
+    id: str
+
+    @property
+    def label(self) -> str:
+        """For records: the bare id under claude-code (as before), else provider/id."""
+        return self.id if self.provider == "claude-code" else f"{self.provider}/{self.id}"
+
+
+# A role's model is a ModelRef, or a plain model id (the older form) meaning provider claude-code.
+RoleModel = str | ModelRef
+
+
 class ModelSettings(BaseModel):
-    extractor: str = "sonnet"
-    auditor: str = "haiku"
-    namer: str = "haiku"
-    synthesizer: str = "sonnet"
-    verifier: str = "haiku"  # a different model than the synthesizer: a second judge
-    strategist: str = "sonnet"
-    chat: str = "sonnet"
+    extractor: RoleModel = "sonnet"
+    auditor: RoleModel = "haiku"
+    namer: RoleModel = "haiku"
+    synthesizer: RoleModel = "sonnet"
+    verifier: RoleModel = "haiku"  # a different model than the synthesizer: a second judge
+    strategist: RoleModel = "sonnet"
+    chat: str = "sonnet"  # the chat's provider is `chat_provider`
+
+    def ref(self, role: str) -> ModelRef:
+        m = getattr(self, role)
+        return m if isinstance(m, ModelRef) else ModelRef(provider="claude-code", id=m)
 
 
 class McpServer(BaseModel):
@@ -46,6 +66,8 @@ class Settings(BaseModel):
     # haiku); e.g. "anthropic" with models.chat = "claude-sonnet-4-5" uses an API key instead
     # (Settings → Providers; kept in the macOS Keychain by the app, never in this file).
     chat_provider: str = "claude-code"
+    # Pipeline model calls (pi-subagents children) running at once in the pi service.
+    pi_concurrency: int = 4
     # Thinking level for the chat model (pi's thinkingLevel): off, minimal, low, medium, high, xhigh, max.
     chat_reasoning: str = "off"
     # Provider switches: provider id -> offered as a chat provider. Missing means on.

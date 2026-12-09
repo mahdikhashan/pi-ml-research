@@ -1,0 +1,201 @@
+// The pi service: every model call in pi-ml-research goes through it (chat and pipelines).
+//
+// Server: TypeScript (agent/), loads this file at runtime with @grpc/proto-loader.
+// Clients: Python (backend/python/pi_ml_research/pi_grpc/, generated with grpcio-tools) and Rust
+// (backend/rust/pi-client-example, generated with tonic-build). See docs/architecture.md, "The pi service".
+//
+// Transport: 127.0.0.1 only, random port, printed as `PMR_PI_READY <host:port>` on stdout.
+// Every call carries `authorization: Bearer <token>` metadata; the token is PMR_PI_TOKEN, set per launch.
+// Breaking changes go in pi.v2; fields are only added here.
+syntax = "proto3";
+
+package pi.v1;
+
+service Pi {
+  // One structured call for a pipeline agent, run as a pi-subagents child: JSON in, schema-valid JSON out.
+  rpc Complete(CompleteRequest) returns (CompleteResponse);
+
+  // The chat: one user turn, streamed as events until `done` or `error`.
+  rpc Prompt(PromptRequest) returns (stream ChatEvent);
+  rpc Abort(ChatRef) returns (Empty);
+  rpc CloseChat(ChatRef) returns (Empty);
+
+  // Providers, models and MCP servers, for Settings.
+  rpc ListProviders(Empty) returns (ListProvidersResponse);
+  rpc RefreshModels(Empty) returns (RefreshModelsResponse);
+  rpc McpStatus(McpStatusRequest) returns (McpStatusResponse);
+
+  // Credentials. API keys and subscription sign-ins live in memory here; the app keeps them in the Keychain.
+  rpc SetCredentials(Credentials) returns (Empty);
+  rpc GetSignIns(Empty) returns (SignIns);
+  rpc BeginLogin(LoginRequest) returns (stream LoginEvent);
+  rpc AnswerLogin(LoginAnswer) returns (Empty);
+  rpc Logout(ProviderRef) returns (Empty);
+
+  rpc Health(Empty) returns (HealthResponse);
+}
+
+message Empty {}
+
+message Model {
+  string provider = 1;  // pi-ai provider id, e.g. "claude-code", "kimi-coding", "anthropic"
+  string id = 2;        // model id within the provider, e.g. "sonnet"
+  string reasoning = 3; // thinking level: off, minimal, low, medium, high, xhigh, max ("" = off)
+}
+
+message Usage {
+  int64 input = 1;
+  int64 output = 2;
+  int64 cache_read = 3;
+  int64 cache_write = 4;
+  int32 turns = 5;
+  int32 tool_calls = 6;
+}
+
+// ---- pipelines -----------------------------------------------------------------------------------
+
+message CompleteRequest {
+  string agent = 1;          // role: extractor, auditor, namer, synthesizer, verifier, strategist
+  string system_prompt = 2;  // composed by the backend (prompt fragments + Settings overrides)
+  string content = 3;        // the task
+  string json_schema = 4;    // JSON Schema of the result (refs inlined)
+  Model model = 5;
+  repeated string allowed_tools = 6;  // research tools the role may call, e.g. search_entities, get_node
+  string research = 7;       // research slug, for the research tools
+  string api = 8;            // backend base URL, for the research tools
+  string run_id = 9;         // the backend job, for logs and run artifacts
+  int64 timeout_ms = 10;     // 0 = the service default
+}
+
+message CompleteResponse {
+  string json = 1;           // the result, valid against json_schema
+  string provider = 2;
+  string model = 3;
+  optional double cost_usd = 4;
+  int64 duration_ms = 5;
+  Usage usage = 6;
+  int32 attempts = 7;        // 2 when the first answer failed validation and was retried
+}
+
+// ---- chat ----------------------------------------------------------------------------------------
+
+message McpServer {
+  string name = 1;
+  string command = 2;
+  repeated string args = 3;
+  map<string, string> env = 4;
+}
+
+message Image {
+  string mime_type = 1;
+  bytes data = 2;
+}
+
+message PromptRequest {
+  string chat_id = 1;
+  string research = 2;
+  string api = 3;            // backend base URL, for the research tools
+  string system_prompt = 4;
+  Model model = 5;
+  string text = 6;
+  repeated Image images = 7;
+  string state_path = 8;     // where the chat's pi transcript is kept
+  string cwd = 9;
+  repeated McpServer mcp_servers = 10;
+  string claude_path = 11;
+}
+
+message ChatRef {
+  string chat_id = 1;
+}
+
+// One chat event. `json` holds the same object the old stdio protocol sent:
+// {kind: start|init|text|tool|tool_result|done|error, ...}.
+message ChatEvent {
+  string kind = 1;
+  string json = 2;
+}
+
+// ---- providers -----------------------------------------------------------------------------------
+
+message ModelInfo {
+  string id = 1;
+  string name = 2;
+  bool reasoning = 3;
+  repeated string thinking_levels = 4;
+}
+
+message ProviderInfo {
+  string id = 1;
+  string name = 2;
+  bool api_key = 3;          // takes an API key
+  bool configured = 4;       // usable now (key, sign-in or ambient credentials)
+  string auth_source = 5;    // "app", "sign-in", "claude CLI", an env var, …
+  repeated ModelInfo models = 6;
+  bool sign_in = 7;          // offers a subscription sign-in in the app (BeginLogin)
+  string sign_in_label = 8;  // e.g. "Sign in with Kimi Code"
+  bool signed_in = 9;
+}
+
+message ListProvidersResponse {
+  repeated ProviderInfo providers = 1;
+}
+
+message RefreshModelsResponse {
+  map<string, string> errors = 1;
+  repeated ProviderInfo providers = 2;
+}
+
+message McpStatusRequest {
+  repeated McpServer servers = 1;
+}
+
+message McpStatusResponse {
+  map<string, string> status = 1;  // name -> connected | failed
+  map<string, int32> tools = 2;    // name -> tool count
+}
+
+// ---- credentials and sign-in ---------------------------------------------------------------------
+
+message Credentials {
+  map<string, string> api_keys = 1;  // provider -> key
+  map<string, string> sign_ins = 2;  // provider -> pi OAuth credential (JSON), as returned by GetSignIns
+}
+
+message SignIns {
+  map<string, string> sign_ins = 1;  // provider -> current credential (JSON); changes when pi refreshes it
+  int64 version = 2;                 // increases on every sign-in, refresh or sign-out
+}
+
+message ProviderRef {
+  string provider = 1;
+}
+
+message LoginRequest {
+  string provider = 1;
+}
+
+// A sign-in in progress. `kind`: started (login_id), auth_url (url), device_code (user_code, url),
+// info / progress (message), prompt (prompt_id, message, secret), done, error (message).
+message LoginEvent {
+  string kind = 1;
+  string login_id = 2;
+  string message = 3;
+  string url = 4;
+  string user_code = 5;
+  string prompt_id = 6;
+  bool secret = 7;
+}
+
+message LoginAnswer {
+  string login_id = 1;
+  string prompt_id = 2;
+  string value = 3;
+}
+
+message HealthResponse {
+  bool ok = 1;
+  string version = 2;
+  bool subagents = 3;           // pi-subagents loaded and the role agents registered
+  repeated string problems = 4;
+}

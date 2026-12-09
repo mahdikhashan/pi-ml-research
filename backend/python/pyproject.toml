@@ -18,6 +18,8 @@ dependencies = [
   "mcp>=1.9",
   "typer>=0.15",
   "python-multipart>=0.0.20",
+  "grpcio>=1.66",
+  "protobuf>=5.28",
 ]
 
 [project.scripts]
@@ -30,6 +32,11 @@ pi-ml-research-index = { path = "../rust/pi-ml-research-index" }
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "grpcio-tools>=1.66",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["pi_ml_research"]

@@ -12,9 +12,11 @@ extraResources:
   # PyInstaller one-folder backend produced by scripts/build-mac.sh
   - from: ../backend/dist/pi-ml-research-backend
     to: backend
-  # pi agent sidecar (agent/dist/agent.mjs, one bundled file), run with ELECTRON_RUN_AS_NODE
-  - from: ../agent/dist/agent.mjs
-    to: agent/agent.mjs
+  # pi service (agent.mjs, child-tools.mjs, proto/, production node_modules), staged by
+  # scripts/build-mac.sh in agent/app and run with ELECTRON_RUN_AS_NODE
+  - from: ../agent/app
+    to: agent
+    filter: ["**/*"]
 # Releases are uploaded by .github/workflows/release.yml, not by electron-builder; the app does not
 # use electron-updater. Asset names are part of the release contract (docs/releasing.md).
 publish: null

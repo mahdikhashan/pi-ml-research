@@ -2,18 +2,24 @@
   "name": "pi-ml-research-agent",
   "version": "0.1.0",
   "private": true,
-  "description": "pi-ml-research chat agent: a pi-agent-core loop with a Claude Code provider, research tools and MCP tools",
+  "description": "pi-ml-research pi service: every model call (chat and pipelines) over gRPC; pipelines run as pi-subagents children",
   "type": "module",
   "scripts": {
-    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --outfile=dist/agent.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node20 --log-level=warning --packages=external --outfile=dist/agent.mjs --banner:js=\"import { createRequire as __pmrCreateRequire } from 'node:module'; const require = __pmrCreateRequire(import.meta.url);\" && esbuild src/child-tools.ts --bundle --platform=node --format=esm --target=node20 --log-level=warning --external:@earendil-works/* --outfile=dist/child-tools.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@earendil-works/pi-agent-core": "1.8.0",
     "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-coding-agent": "1.8.0",
     "@earendil-works/pi-mcp": "1.8.0",
     "@earendil-works/pi-schema": "1.8.0",
-    "@modelcontextprotocol/sdk": "^1.20.0"
+    "@earendil-works/pi-tui": "1.8.0",
+    "@grpc/grpc-js": "1.14.7",
+    "@grpc/proto-loader": "0.8.1",
+    "@modelcontextprotocol/sdk": "^1.20.0",
+    "pi-subagents": "0.90.0",
+    "typebox": "1.4.8"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

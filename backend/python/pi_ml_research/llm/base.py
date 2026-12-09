@@ -1,11 +1,14 @@
-"""LLM backend protocol. Pipelines depend only on this, so other harnesses or APIs plug in
-by adding one class (see docs/architecture.md: "Adding a backend")."""
+"""LLM backend protocol. Pipelines depend only on this. The backend in use is the pi service
+(llm/pi.py); tests or another harness can pass their own (see docs/architecture.md: "Adding a backend")."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    from ..settings import ModelRef
 
 
 class LLMError(RuntimeError):
@@ -23,10 +26,11 @@ class CallMeta:
 
 @dataclass
 class ToolAccess:
-    """Optional tools for agentic calls: an MCP config file and the tool names allowed."""
+    """Research tools an agentic call may use (by name, e.g. search_entities), and which research they read."""
 
-    mcp_config: str | None = None
     allowed: list[str] = field(default_factory=list)
+    research: str | None = None
+    api: str | None = None  # backend base URL the tools call
 
 
 class LLMBackend(Protocol):
@@ -37,8 +41,8 @@ class LLMBackend(Protocol):
         agent: str,
         content: str,
         schema: type[BaseModel],
-        model: str,
+        model: "ModelRef",
         tools: ToolAccess | None = None,
     ) -> tuple[dict, CallMeta]:
-        """Run `agent` (its composed system prompt) on `content`; return JSON matching `schema`."""
+        """Run `agent` (its composed system prompt) on `content` with `model`; return JSON matching `schema`."""
         ...

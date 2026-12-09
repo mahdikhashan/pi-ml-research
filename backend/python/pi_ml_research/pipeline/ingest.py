@@ -23,7 +23,7 @@ from .. import library
 from ..embed import embed
 from ..library import PAPER_FIELDS
 from ..llm.base import LLMBackend, ToolAccess
-from ..llm.claude_code import default_backend
+from ..llm.pi import default_backend
 from ..paths import library_dir, sha256_bytes, slugify
 from ..research import Workspace, dataset_node, method_node, now
 from ..schema import Extraction, Paper, Provenance, Reference
@@ -151,7 +151,7 @@ def extract(state: IngestState, config) -> IngestState:
     if state.get("abstract_only"):
         parts += ["", "## Note", "Only the abstract is available. Extract conservatively; leave fields empty rather than guess."]
     parts += ["", "## Paper text", state.get("body") or ""]
-    data, cm = backend.complete_json("extractor", "\n".join(parts), Extraction, load_settings().models.extractor)
+    data, cm = backend.complete_json("extractor", "\n".join(parts), Extraction, load_settings().models.ref("extractor"))
     ex = Extraction.model_validate(data)
     prov = Provenance(backend=cm.backend, model=cm.model, extracted_at=now(), input_sha256=state.get("input_sha"),
                       cost_usd=cm.cost_usd).model_dump()
@@ -238,12 +238,12 @@ def audit(state: IngestState, config) -> IngestState:
     if ambiguous:
         progress("audit", {"ambiguous": len(ambiguous)})
         tools = None
-        if c.get("mcp_config"):
-            tools = ToolAccess(c["mcp_config"], ["mcp__pi-research__search_entities", "mcp__pi-research__get_node"])
+        if c.get("api_url"):
+            tools = ToolAccess(["search_entities", "get_node"], research=ws.slug, api=c["api_url"])
         content = ("Decide identity for each new entity. Existing entities are shown with similarity scores.\n\n"
                    + json.dumps(ambiguous, indent=1))
         try:
-            data, _ = backend.complete_json("auditor", content, AuditDecisions, s.models.auditor, tools)
+            data, _ = backend.complete_json("auditor", content, AuditDecisions, s.models.ref("auditor"), tools)
             for d in AuditDecisions.model_validate(data).decisions:
                 if d.action == "link" and d.target_id and ws.index.is_visible(d.target_id):
                     links[d.new_id] = d.target_id
@@ -286,12 +286,12 @@ _GRAPH = None
 
 
 def ingest(ws: Workspace, source: str, progress: Progress | None = None, backend: LLMBackend | None = None,
-           mcp_config: str | None = None) -> str:
+           api_url: str | None = None) -> str:
     global _GRAPH
     if _GRAPH is None:
         _GRAPH = build_graph()
     out: dict[str, Any] = _GRAPH.invoke(
         {"input": source, "research": ws.slug},
-        config={"configurable": {"workspace": ws, "progress": progress, "backend": backend, "mcp_config": mcp_config}},
+        config={"configurable": {"workspace": ws, "progress": progress, "backend": backend, "api_url": api_url}},
     )
     return out["paper_id"]

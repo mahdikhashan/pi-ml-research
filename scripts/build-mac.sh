@@ -59,10 +59,21 @@ for dist in pynndescent umap_learn fastembed; do
     || { echo "missing $dist metadata in the frozen backend"; exit 1; }
 done
 
-echo "==> pi agent sidecar (one bundled file, run by Electron in Node mode)"
+echo "==> pi service (run by Electron in Node mode): bundle + child tools + proto + runtime node_modules"
 cd "$ROOT/agent"
 [ -d node_modules ] || npm install
 npm run build
+# pi loads extensions (pi-subagents, the child research tools) from file paths at runtime, so the app
+# ships a production node_modules next to the bundle. Layout = Resources/agent/ in the app.
+STAGE="$ROOT/agent/app"
+rm -rf "$STAGE" && mkdir -p "$STAGE/proto/pi/v1"
+cp dist/agent.mjs dist/child-tools.mjs "$STAGE/"
+cp "$ROOT/proto/pi/v1/pi.proto" "$STAGE/proto/pi/v1/"
+cp package.json package-lock.json "$STAGE/"
+(cd "$STAGE" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund)
+for f in agent.mjs child-tools.mjs proto/pi/v1/pi.proto node_modules/pi-subagents/bundle/index.js node_modules/typebox/package.json; do
+  [ -e "$STAGE/$f" ] || { echo "missing $f in the staged pi service"; exit 1; }
+done
 
 echo "==> 3/4 Electron app (electron-builder)"
 cd "$ROOT/ui"

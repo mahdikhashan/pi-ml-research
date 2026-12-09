@@ -68,13 +68,6 @@ class Jobs:
         pool.submit(wrapper)
         return job
 
-    def mcp_config_for(self, slug: str) -> str | None:
-        if not self.api_url:
-            return None
-        from .chat import write_mcp_config
-
-        return write_mcp_config(slug, self.api_url, include_neurips=False)
-
     # ---- ingest -----------------------------------------------------------------------------
 
     def ingest(self, slug: str, inputs: list[str]) -> list[dict]:
@@ -88,7 +81,7 @@ class Jobs:
             job = self._new("ingest", slug, raw)
 
             def run(progress, raw=raw):
-                pid = ingest(ws, raw, progress=progress, mcp_config=self.mcp_config_for(slug))
+                pid = ingest(ws, raw, progress=progress, api_url=self.api_url)
                 p = library.get_paper(pid)
                 job["label"] = p.title if p else raw
                 job["paper_id"] = pid
