@@ -40,6 +40,7 @@ export interface HostOptions {
   subagentsPath: string;   // pi-subagents' extension entry (node_modules/pi-subagents/bundle/index.js)
   childToolsPath: string;  // dist/child-tools.mjs
   concurrency: number;     // children running at once
+  packages: { id: string; path: string }[]; // enabled pi packages (packages.ts), loaded into host and children
 }
 
 export interface CompleteInput {
@@ -140,7 +141,7 @@ export function startHost(opts: HostOptions): Promise<void> {
       noSkills: true,
       noPromptTemplates: true,
       noContextFiles: true,
-      additionalExtensionPaths: [opts.subagentsPath],
+      additionalExtensionPaths: [opts.subagentsPath, ...opts.packages.map((p) => p.path)],
       extensionFactories: [
         (pi: ExtensionAPI) => {
           api = pi;
@@ -170,7 +171,19 @@ export function startHost(opts: HostOptions): Promise<void> {
     const sessionId = (session as any).sessionManager?.getSessionId?.() ?? (session as any).sessionId;
     try {
       const { registerRequiredChildExtensions } = (await import("pi-subagents/required-child-extensions" as any)) as any;
-      registerRequiredChildExtensions({ sessionId, extensions: [{ id: "pmr-research-tools", path: opts.childToolsPath }] });
+      // A package (billion-context bundles its own pi-subagents) may already have registered child
+      // extensions for this session; there is one slot per session, so merge them into one registration.
+      const store = (globalThis as any)[Symbol.for("pi-subagents.required-child-extensions.v1")];
+      const existing: { id: string; path: string; requireForAllRunners?: boolean }[] = [...(store?.bySession?.get(sessionId) ?? [])];
+      if (existing.length) store.bySession.delete(sessionId);
+      const ours = [{ id: "pmr-research-tools", path: opts.childToolsPath }, ...opts.packages.map((p) => ({ id: `pkg-${p.id}`, path: p.path }))];
+      const paths = new Set(existing.map((e) => e.path));
+      const ids = new Set(existing.map((e) => e.id));
+      registerRequiredChildExtensions({
+        sessionId,
+        extensions: [...existing.map((e) => ({ id: e.id, path: e.path })), ...ours.filter((o) => !paths.has(o.path) && !ids.has(o.id))],
+        ...(existing.some((e) => e.requireForAllRunners) ? { requireForAllRunners: true } : {}),
+      });
     } catch (e) {
       problems.push(`research tools for children: ${String((e as Error)?.message ?? e)}; the auditor runs without lookup tools`);
     }

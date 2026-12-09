@@ -68,6 +68,8 @@ class Settings(BaseModel):
     chat_provider: str = "claude-code"
     # Pipeline model calls (pi-subagents children) running at once in the pi service.
     pi_concurrency: int = 4
+    # pi packages shipped with the app (Settings → Packages): id -> on. Missing means the package default.
+    pi_packages: dict[str, bool] = Field(default_factory=dict)
     # Thinking level for the chat model (pi's thinkingLevel): off, minimal, low, medium, high, xhigh, max.
     chat_reasoning: str = "off"
     # Provider switches: provider id -> offered as a chat provider. Missing means on.

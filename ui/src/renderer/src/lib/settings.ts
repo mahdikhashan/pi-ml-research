@@ -10,6 +10,8 @@ export interface Settings {
   models: Record<PipelineRole, string | ModelRef> & { chat: string }
   /** Pipeline model calls running at once in the pi service. */
   pi_concurrency?: number
+  /** pi packages shipped with the app: id -> on (missing = the package default). */
+  pi_packages?: Record<string, boolean>
   chat_provider: string
   chat_reasoning: string
   providers: Record<string, boolean>
