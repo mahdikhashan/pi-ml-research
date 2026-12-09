@@ -34,7 +34,20 @@ class PiUnavailable(RuntimeError):
 
 
 # pi packages the app ships (agent/src/packages.ts), with whether each is on by default.
-PACKAGE_DEFAULTS: dict[str, bool] = {"billion-context": True, "opencode-pi": True}
+PACKAGE_DEFAULTS: dict[str, bool] = {
+    "billion-context": True,
+    "opencode-pi": True,
+    "pi-web-access": True,
+    "@getpipher/vision": True,
+    "pi-memory": False,
+    "pi-sleep-agent": False,
+    "@quintinshaw/pi-dynamic-workflows": False,
+    "pi-web-search": False,  # conflicts with pi-web-access (both register web_search)
+    "pi-mcp-adapter": False,  # the app attaches MCP servers itself (Settings → MCP servers)
+    "@langchain/langsmith-pi-extension": False,  # sends traces to LangSmith
+    "@braintrust/pi-extension": False,  # sends traces to Braintrust
+    "pi-claude-bridge": False,  # alternative Claude Code provider, to evaluate
+}
 
 
 def enabled_packages(settings=None) -> list[str]:

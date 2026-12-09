@@ -21,6 +21,7 @@ import {
 
 import { claudeCodeProvider } from "./claude-code/provider.ts";
 import { setDefaultClaudeConfig } from "./claude-code/session.ts";
+import { safeId, skipped } from "./packages.ts";
 import { credentials, log, onCredentialsChanged } from "./runtime.ts";
 
 // pi-subagents' structured delegation events (pi-subagents/delegation); plain strings, so the bundle does
@@ -132,7 +133,7 @@ let gate = new Semaphore(4);
 const problems: string[] = [];
 const agents = new Map<string, { dispose(): void }>(); // registered agent name -> registration
 
-export const hostProblems = () => [...problems];
+export const hostProblems = () => [...problems, ...skipped];
 
 /**
  * pi-subagents builds each child's ModelRuntime with `ModelRuntime.create()` and no options, which would
@@ -171,6 +172,10 @@ export function startHost(opts: HostOptions): Promise<void> {
     await loader.reload();
     const loaded = loader.getExtensions() as any;
     for (const e of loaded.errors ?? []) problems.push(`extension ${e.path}: ${e.error}`);
+    // Only packages that loaded cleanly in the host are required in children: a package that fails to load
+    // must not take every pipeline call down with it.
+    const failed = new Set<string>((loaded.errors ?? []).map((e: any) => String(e.path)));
+    opts = { ...opts, packages: opts.packages.filter((p) => !failed.has(p.path)) };
     if (!api) throw new Error("the host extension did not load");
 
     const modelRuntime = await ModelRuntime.create({ credentials, authPath: join(opts.home, "auth.json"), modelsPath: join(opts.home, "models.json") } as any);
@@ -195,7 +200,7 @@ export function startHost(opts: HostOptions): Promise<void> {
       const store = (globalThis as any)[Symbol.for("pi-subagents.required-child-extensions.v1")];
       const existing: { id: string; path: string; requireForAllRunners?: boolean }[] = [...(store?.bySession?.get(sessionId) ?? [])];
       if (existing.length) store.bySession.delete(sessionId);
-      const ours = [{ id: "pmr-research-tools", path: opts.childToolsPath }, ...opts.packages.map((p) => ({ id: `pkg-${p.id}`, path: p.path }))];
+      const ours = [{ id: "pmr-research-tools", path: opts.childToolsPath }, ...opts.packages.map((p) => ({ id: `pkg-${safeId(p.id)}`, path: p.path }))];
       const paths = new Set(existing.map((e) => e.path));
       const ids = new Set(existing.map((e) => e.id));
       registerRequiredChildExtensions({
