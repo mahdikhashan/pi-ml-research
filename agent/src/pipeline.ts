@@ -21,7 +21,7 @@ import {
 
 import { claudeCodeProvider } from "./claude-code/provider.ts";
 import { setDefaultClaudeConfig } from "./claude-code/session.ts";
-import { credentials, log } from "./runtime.ts";
+import { credentials, log, onCredentialsChanged } from "./runtime.ts";
 
 // pi-subagents' structured delegation events (pi-subagents/delegation); plain strings, so the bundle does
 // not need a second copy of the package.
@@ -88,12 +88,40 @@ class Semaphore {
 }
 
 let host: { pi: ExtensionAPI; dispose: () => void; opts: HostOptions } | undefined;
+let runtime: ModelRuntime | undefined;
+
+/**
+ * Refresh the host's available-model snapshot. pi-subagents resolves a child's model against it
+ * (ctx.modelRegistry.getAvailable()), and ModelRuntime only refreshes it through its own login and key
+ * calls. The service writes credentials into the shared store directly, so it refreshes after each change.
+ */
+export async function refreshHostModels(): Promise<void> {
+  if (!runtime) return;
+  try {
+    await runtime.getAvailable();
+  } catch (e) {
+    log(`model availability refresh failed: ${String((e as Error)?.message ?? e)}`);
+  }
+}
+onCredentialsChanged(refreshHostModels);
+
+const isAvailable = (provider: string, id: string) =>
+  !!runtime && runtime.getAvailableSnapshot().some((m) => m.provider === provider && m.id === id);
 let starting: Promise<void> | undefined;
 let gate = new Semaphore(4);
 const problems: string[] = [];
 const agents = new Map<string, { dispose(): void }>(); // registered agent name -> registration
 
 export const hostProblems = () => [...problems];
+
+/**
+ * pi-subagents builds each child's ModelRuntime with `ModelRuntime.create()` and no options, which would
+ * read credentials from pi's default auth.json (~/.pi/agent). Make every runtime in this process default to
+ * the service's in-memory store instead, so children see the app's API keys and sign-ins and nothing is
+ * written to disk. (The bundle and pi-subagents load the same @earendil-works/pi-coding-agent module.)
+ */
+const originalCreate = ModelRuntime.create.bind(ModelRuntime);
+(ModelRuntime as any).create = (options: Record<string, unknown> = {}) => originalCreate({ credentials, ...options } as any);
 export const hostReady = () => !!host;
 
 /** Start the host session once: pi-subagents, the claude-code provider, the child research tools. */
@@ -126,6 +154,7 @@ export function startHost(opts: HostOptions): Promise<void> {
     if (!api) throw new Error("the host extension did not load");
 
     const modelRuntime = await ModelRuntime.create({ credentials, authPath: join(opts.home, "auth.json"), modelsPath: join(opts.home, "models.json") } as any);
+    runtime = modelRuntime;
     const { session } = await createAgentSession({
       cwd,
       agentDir: opts.home,
@@ -146,6 +175,7 @@ export function startHost(opts: HostOptions): Promise<void> {
       problems.push(`research tools for children: ${String((e as Error)?.message ?? e)}; the auditor runs without lookup tools`);
     }
     host = { pi: api, dispose: () => session.dispose(), opts };
+    await refreshHostModels(); // credentials may have arrived while the host was starting
     log(`subagent host ready (${loaded.extensions?.length ?? 0} extensions)`);
   })().catch((e) => {
     starting = undefined;
@@ -208,6 +238,17 @@ export async function complete(input: CompleteInput, signal: AbortSignal): Promi
   const allowed = (ROLE_TOOLS[input.agent] ?? []).filter((t) => input.allowed_tools.includes(t));
   (globalThis as any)[API_KEY] = input.api || (globalThis as any)[API_KEY];
   const { pi, opts } = host;
+  // A provider signed in (or given a key) a moment ago may not be in the snapshot yet: refresh once.
+  if (!isAvailable(input.model.provider, input.model.id)) await refreshHostModels();
+  if (!isAvailable(input.model.provider, input.model.id)) {
+    const known = !!runtime?.getModel(input.model.provider, input.model.id);
+    throw new CompleteError(
+      known
+        ? `${input.model.provider} is not signed in or has no API key, so ${input.model.provider}/${input.model.id} cannot run. Sign in or add a key under Settings → Providers, or pick another model for the ${input.agent} in Settings → Agent.`
+        : `Unknown model ${input.model.provider}/${input.model.id}. Pick another model for the ${input.agent} in Settings → Agent.`,
+      "unavailable",
+    );
+  }
   const name = roleAgent(pi, input.agent, input.system_prompt, allowed);
   const model = `${input.model.provider}/${input.model.id}`;
   const thinking = input.model.reasoning && input.model.reasoning !== "off" ? input.model.reasoning : undefined;

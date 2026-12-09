@@ -168,6 +168,8 @@ server.bindAsync("127.0.0.1:0", grpc.ServerCredentials.createInsecure(), (err, p
     process.exit(1);
   }
   const home = process.env.PMR_PI_HOME ?? join(process.cwd(), ".pi-service");
+  // pi's own config folder (settings, models.json, subagent agents) is the service's, never ~/.pi.
+  process.env.PI_CODING_AGENT_DIR = home;
   startHost({
     home,
     subagentsPath: locate("PMR_PI_SUBAGENTS", join(here, "node_modules", "pi-subagents", "bundle", "index.js"), resolve(here, "..", "node_modules", "pi-subagents", "bundle", "index.js")),
