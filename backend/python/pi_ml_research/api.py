@@ -1,6 +1,8 @@
 """HTTP + WebSocket API for the UI and the MCP server. Bound to 127.0.0.1 only."""
 from __future__ import annotations
 
+import os
+
 import asyncio
 import json
 from contextlib import asynccontextmanager
@@ -73,13 +75,98 @@ def put_settings(s: Settings) -> dict:
 
 
 @app.put("/api/secrets")
-def put_secrets(keys: dict[str, str], x_pmr_secrets_token: str | None = Header(default=None)) -> dict:
-    """Provider API keys from the app's main process (kept in the Keychain there). Memory only:
-    replaces the whole set, never written to disk and never returned."""
+def put_secrets(body: dict[str, Any], x_pmr_secrets_token: str | None = Header(default=None)) -> dict:
+    """Credentials from the app's main process (kept in the Keychain there): `{api_keys, sign_ins}`, or the
+    older flat `{provider: key}`. Memory only: replaces the whole set, never written to disk."""
     if not api_keys.token_ok(x_pmr_secrets_token):
         raise HTTPException(403, "forbidden")
-    api_keys.replace_all(keys)
+    if isinstance(body.get("api_keys"), dict):
+        api_keys.replace_all(body["api_keys"], body.get("sign_ins") if isinstance(body.get("sign_ins"), dict) else None)
+    else:
+        api_keys.replace_all(body)
     return {"providers": api_keys.providers()}
+
+
+@app.get("/api/secrets/sign-ins")
+def get_sign_ins(x_pmr_secrets_token: str | None = Header(default=None)) -> dict:
+    """Subscription sign-ins as the pi service holds them (new sign-ins, refreshed tokens), for the main
+    process to keep in the Keychain. Only with the main process's token; nothing else can read them."""
+    if not api_keys.token_ok(x_pmr_secrets_token) or not os.environ.get("PMR_SECRETS_TOKEN"):
+        raise HTTPException(403, "forbidden")
+    from .pi_service import service
+
+    r = _sidecar_call(service.sign_ins)
+    api_keys.adopt_sign_ins(r["sign_ins"])  # what the service holds is current; no need to push it back
+    return r
+
+
+_logins: dict[str, dict] = {}  # login id -> {"events": [...], "done": bool}
+
+
+@app.post("/api/agent/login/{provider}")
+def agent_login(provider: str) -> dict:
+    """Start a subscription sign-in (pi's own flow, e.g. Kimi Code's device code). Poll its events."""
+    import threading
+
+    from .pi_grpc import pi_pb2
+    from .pi_service import service
+
+    stream = _sidecar_call(lambda: service.stream("BeginLogin", pi_pb2.LoginRequest(provider=provider)))
+    first = next(iter(stream), None)
+    if first is None or first.kind != "started":
+        raise HTTPException(400, first.message if first is not None else "sign-in did not start")
+    state: dict = {"events": [], "done": False, "stream": stream}
+    _logins[first.login_id] = state
+
+    def pump() -> None:
+        try:
+            for e in stream:
+                state["events"].append({k: getattr(e, k) for k in ("kind", "message", "url", "user_code", "prompt_id", "secret") if getattr(e, k)})
+        except Exception as e:  # noqa: BLE001
+            state["events"].append({"kind": "error", "message": str(getattr(e, "details", lambda: e)())})
+        state["done"] = True
+
+    threading.Thread(target=pump, daemon=True).start()
+    return {"login_id": first.login_id}
+
+
+@app.get("/api/agent/login/{login_id}")
+def agent_login_status(login_id: str) -> dict:
+    st = _logins.get(login_id)
+    if not st:
+        raise HTTPException(404, "no such sign-in")
+    return {"events": st["events"], "done": st["done"]}
+
+
+class LoginAnswerBody(BaseModel):
+    prompt_id: str
+    value: str
+
+
+@app.post("/api/agent/login/{login_id}/answer")
+def agent_login_answer(login_id: str, body: LoginAnswerBody) -> dict:
+    from .pi_grpc import pi_pb2
+    from .pi_service import service
+
+    _sidecar_call(lambda: service.call("AnswerLogin", pi_pb2.LoginAnswer(login_id=login_id, prompt_id=body.prompt_id, value=body.value), timeout=15))
+    return {"ok": True}
+
+
+@app.delete("/api/agent/login/{login_id}")
+def agent_login_cancel(login_id: str) -> dict:
+    st = _logins.pop(login_id, None)
+    if st:
+        st["stream"].cancel()
+    return {"ok": True}
+
+
+@app.post("/api/agent/logout/{provider}")
+def agent_logout(provider: str) -> dict:
+    from .pi_grpc import pi_pb2
+    from .pi_service import service
+
+    _sidecar_call(lambda: service.call("Logout", pi_pb2.ProviderRef(provider=provider), timeout=15))
+    return {"ok": True}
 
 
 @app.get("/api/agent/claude-code")
@@ -92,8 +179,9 @@ def claude_code_status(refresh: bool = False) -> dict:
 def _sidecar_call(fn):
     try:
         return fn()
-    except Exception as e:  # noqa: BLE001 — Node missing, agent not built, timeout
-        raise HTTPException(503, f"chat agent unavailable: {e}")
+    except Exception as e:  # noqa: BLE001 — Node missing, service not built, timeout
+        details = getattr(e, "details", None)
+        raise HTTPException(503, f"pi service unavailable: {details() if callable(details) else e}")
 
 
 @app.get("/api/agent/providers")

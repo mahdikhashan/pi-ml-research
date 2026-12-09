@@ -35,6 +35,13 @@ def replace_all(keys: dict[str, str], sign_ins: dict[str, str] | None = None) ->
         _version += 1
 
 
+def adopt_sign_ins(current: dict[str, str]) -> None:
+    """Take the service's current sign-ins (after a sign-in, refresh or sign-out) without a new push."""
+    with _lock:
+        _sign_ins.clear()
+        _sign_ins.update(_clean(current))
+
+
 def sign_ins() -> dict[str, str]:
     with _lock:
         return dict(_sign_ins)

@@ -11,7 +11,8 @@ contextBridge.exposeInMainWorld('pmr', {
   secrets: {
     list: (): Promise<string[]> => ipcRenderer.invoke('secrets:list'),
     set: (provider: string, key: string): Promise<string[]> => ipcRenderer.invoke('secrets:set', provider, key),
-    delete: (provider: string): Promise<string[]> => ipcRenderer.invoke('secrets:delete', provider)
+    delete: (provider: string): Promise<string[]> => ipcRenderer.invoke('secrets:delete', provider),
+    syncSignIns: (): Promise<void> => ipcRenderer.invoke('secrets:sync-sign-ins')
   },
   updates: {
     getState: () => ipcRenderer.invoke('updates:get-state'),

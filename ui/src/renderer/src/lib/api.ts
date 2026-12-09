@@ -37,6 +37,8 @@ export interface SecretsBridge {
   list: () => Promise<string[]>
   set: (provider: string, key: string) => Promise<string[]>
   delete: (provider: string) => Promise<string[]>
+  /** Store the pi service's current sign-ins in the Keychain (after a sign-in or sign-out). */
+  syncSignIns?: () => Promise<void>
 }
 declare global {
   interface Window {
