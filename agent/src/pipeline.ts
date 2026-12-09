@@ -224,6 +224,9 @@ function delegate(pi: ExtensionAPI, request: Record<string, unknown>, signal: Ab
   });
 }
 
+const notConfigured = (provider: string, id: string, role: string) =>
+  `${provider} is not signed in or has no API key, so ${provider}/${id} cannot run. Sign in or add a key under Settings → Providers, or pick another model for the ${role} in Settings → Agent.`;
+
 /** One pipeline call: a pi-subagents child with the role's prompt, model and tools; retried once. */
 export async function complete(input: CompleteInput, signal: AbortSignal): Promise<CompleteOutput> {
   if (!ROLES.has(input.agent)) throw new CompleteError(`unknown pipeline role ${input.agent}`, "invalid_request");
@@ -244,7 +247,7 @@ export async function complete(input: CompleteInput, signal: AbortSignal): Promi
     const known = !!runtime?.getModel(input.model.provider, input.model.id);
     throw new CompleteError(
       known
-        ? `${input.model.provider} is not signed in or has no API key, so ${input.model.provider}/${input.model.id} cannot run. Sign in or add a key under Settings → Providers, or pick another model for the ${input.agent} in Settings → Agent.`
+        ? notConfigured(input.model.provider, input.model.id, input.agent)
         : `Unknown model ${input.model.provider}/${input.model.id}. Pick another model for the ${input.agent} in Settings → Agent.`,
       "unavailable",
     );
@@ -289,6 +292,10 @@ export async function complete(input: CompleteInput, signal: AbortSignal): Promi
         return { json: JSON.stringify(r.result.value), provider, model: rest.join("/") || input.model.id, cost_usd: cost || undefined, duration_ms: duration, usage, attempts: attempt };
       }
       log(`${input.agent} attempt ${attempt}: ${r.status}${r.error ? ` (${String(r.error).slice(0, 200)})` : ""}`);
+      // pi's own wording ("Use /login … See: <paths in the bundle>") means nothing in the app.
+      if (/No API key found for/i.test(String(r.error ?? ""))) {
+        throw new CompleteError(notConfigured(input.model.provider, input.model.id, input.agent), "unavailable");
+      }
       // Only an answer that failed the schema is worth asking again; other failures are final.
       if (r.status !== "structured_output_failed" || attempt === 2) {
         throw new CompleteError(`${input.agent}: ${r.status}${r.error ? `: ${r.error}` : ""}`, r.status ?? "failed");
