@@ -1,15 +1,27 @@
-// The chat: one pi Agent (pi-agent-core) per chat id; pi runs the loop and the tools. The model is any
-// pi-ai provider; the default, "claude-code", runs the Claude Code CLI in the background (claude-code/).
+// The chat: one pi session (pi-coding-agent AgentSession) per chat id. pi runs the loop and the tools, and
+// the session loads the enabled pi packages (Settings → Packages), so they apply to the chat as they do to
+// the pipeline agents. pi's own coding tools (shell, files) are off: the chat has the research tools and
+// the attached MCP servers only. The model is any pi-ai provider; the default, "claude-code", runs the
+// Claude Code CLI in the background (claude-code/).
 // Events go to the caller's `emit` (the Prompt stream): {kind: start|init|text|tool|tool_result|done|error}.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 
-import { Agent, type AgentEvent, type AgentMessage } from "@earendil-works/pi-agent-core";
+import type { AgentEvent, AgentMessage } from "@earendil-works/pi-agent-core";
 import type { ImageContent } from "@earendil-works/pi-ai";
+import {
+  createAgentSession,
+  DefaultResourceLoader,
+  ModelRuntime,
+  SessionManager,
+  SettingsManager,
+  type AgentSession,
+} from "@earendil-works/pi-coding-agent";
 
-import { CLAUDE_CODE_PROVIDER } from "./claude-code/provider.ts";
+import { CLAUDE_CODE_PROVIDER, claudeCodeProvider } from "./claude-code/provider.ts";
 import { claudeSession, disposeClaudeSession } from "./claude-code/session.ts";
-import { apiKeyFor, log, models } from "./runtime.ts";
+import { activePackages } from "./packages.ts";
+import { credentials, log, onCredentialsChanged } from "./runtime.ts";
 import { mcpTools, type McpServerSpec } from "./tools/mcp.ts";
 import { researchTools, type ResearchContext } from "./tools/research.ts";
 
@@ -39,7 +51,9 @@ interface ChatState {
 
 interface Chat {
   id: string;
-  agent?: Agent;
+  session?: AgentSession;
+  /** What the session was built with (system prompt, tools); a change builds a new session. */
+  sessionKey?: string;
   ctx: ResearchContext;
   statePath: string;
   state: ChatState;
@@ -49,6 +63,26 @@ interface Chat {
 }
 
 const chats = new Map<string, Chat>();
+let home = process.cwd();
+let runtime: Promise<ModelRuntime> | undefined;
+
+export function setChatHome(dir: string): void {
+  home = dir;
+}
+
+/** One model runtime for all chats, on the service's in-memory credentials, with claude-code registered. */
+function chatRuntime(): Promise<ModelRuntime> {
+  runtime ??= (async () => {
+    const r = await ModelRuntime.create({ credentials, authPath: join(home, "auth.json"), modelsPath: join(home, "models.json") } as any);
+    r.registerNativeProvider(claudeCodeProvider());
+    return r;
+  })();
+  return runtime;
+}
+// Keys and sign-ins change in the shared store; refresh what the chat runtime considers available.
+onCredentialsChanged(async () => {
+  if (runtime) await (await runtime).getAvailable().catch(() => undefined);
+});
 
 function loadState(path: string): ChatState | undefined {
   try {
@@ -60,7 +94,7 @@ function loadState(path: string): ChatState | undefined {
 }
 
 function saveState(chat: Chat): void {
-  if (chat.agent) chat.state.messages = chat.agent.state.messages.filter((m) => (m as any).role !== "system");
+  if (chat.session) chat.state.messages = chat.session.messages.filter((m) => (m as any).role !== "system");
   mkdirSync(dirname(chat.statePath), { recursive: true });
   writeFileSync(chat.statePath, JSON.stringify(chat.state));
 }
@@ -82,11 +116,47 @@ function onAgentEvent(chat: Chat, event: AgentEvent): void {
       chat.emit({ kind: "tool", id: event.toolCallId, name: event.toolName, input: event.args });
       break;
     case "tool_execution_end":
-      chat.emit({ kind: "tool_result", id: event.toolCallId, name: event.toolName, is_error: event.isError, ms: event.durationMs });
+      chat.emit({ kind: "tool_result", id: event.toolCallId, name: event.toolName, is_error: event.isError, ms: (event as any).durationMs });
       break;
     default:
       break;
   }
+}
+
+/** Build the chat's pi session: the chat prompt, the research and MCP tools, the enabled packages. */
+async function buildSession(chat: Chat, cmd: PromptInput, tools: any[], model: any): Promise<AgentSession> {
+  const cwd = join(home, "chat-work");
+  mkdirSync(cwd, { recursive: true });
+  const loader = new DefaultResourceLoader({
+    cwd,
+    agentDir: home,
+    noSkills: true,
+    noPromptTemplates: true,
+    noContextFiles: true,
+    systemPrompt: cmd.system_prompt,
+    additionalExtensionPaths: activePackages().map((p) => p.path),
+  } as any);
+  await loader.reload();
+  for (const e of (loader.getExtensions() as any).errors ?? []) log(`chat extension ${e.path}: ${e.error}`);
+  const { session } = await createAgentSession({
+    cwd,
+    agentDir: home,
+    modelRuntime: await chatRuntime(),
+    resourceLoader: loader,
+    sessionManager: SessionManager.inMemory(cwd),
+    settingsManager: SettingsManager.inMemory({ compaction: { enabled: false } } as any),
+    model,
+    thinkingLevel: (cmd.model.reasoning || "off") as any,
+    noTools: "builtin", // no shell or file tools in the chat
+    customTools: tools,
+  } as any);
+  await (session as any).bindExtensions?.({});
+  const loaded = ((loader.getExtensions() as any).extensions ?? []).map((e: any) => String(e.path ?? e.name).split("/node_modules/").pop());
+  log(`chat ${chat.id}: pi session with ${loaded.length} extension(s) [${loaded.join(", ")}], tools [${(session as any).getActiveToolNames?.()?.join(", ") ?? "?"}]`);
+  // Continue the saved conversation.
+  if (chat.state.messages.length) (session.agent.state as any).messages = chat.state.messages;
+  session.subscribe((event) => onAgentEvent(chat, event as AgentEvent));
+  return session;
 }
 
 /** Run one user turn; resolves after `done` or `error` was emitted. */
@@ -115,16 +185,35 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
   chat.emittedText = false;
   emit({ kind: "start" });
   try {
-    const model = models.getModel(cmd.model.provider, cmd.model.id);
+    const rt = await chatRuntime();
+    let model = rt.getModel(cmd.model.provider, cmd.model.id);
     if (!model) throw new Error(`Unknown model ${cmd.model.provider}/${cmd.model.id}`);
     if (chat.state.provider !== cmd.model.provider) chat.state.claude_session_id = undefined; // a Claude session only resumes under Claude Code
     chat.state.provider = cmd.model.provider;
     chat.state.model = cmd.model.id;
-    const reasoning = (cmd.model.reasoning || "off") as any;
+
+    const external = await mcpTools(cmd.mcp_servers, log);
+    emit({ kind: "init", mcp: { "pi-ml-research": "connected", ...external.status }, provider: cmd.model.provider, model: cmd.model.id, packages: activePackages().map((p) => p.id) });
+    const tools = [...researchTools(() => chat!.ctx), ...external.tools];
+
+    // A new system prompt or tool set (prompt override, MCP servers) needs a new session; the history carries over.
+    const key = JSON.stringify([cmd.system_prompt, tools.map((t) => t.name)]);
+    if (!chat.session || chat.sessionKey !== key) {
+      if (chat.session) {
+        saveState(chat);
+        chat.session.dispose();
+      }
+      chat.session = await buildSession(chat, cmd, tools, model);
+      chat.sessionKey = key;
+    } else {
+      if (chat.session.model?.id !== model.id || chat.session.model?.provider !== model.provider) await chat.session.setModel(model);
+      chat.session.setThinkingLevel((cmd.model.reasoning || "off") as any);
+    }
 
     if (cmd.model.provider === CLAUDE_CODE_PROVIDER) {
       const c = chat;
-      claudeSession(chat.id, {
+      // The claude-code provider keys its CLI process by the pi session id.
+      claudeSession((chat.session as any).sessionManager.getSessionId(), {
         cwd: cmd.cwd,
         resumeId: chat.state.claude_session_id,
         claudePath: cmd.claude_path || undefined,
@@ -135,32 +224,11 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
       });
     }
 
-    const external = await mcpTools(cmd.mcp_servers, log);
-    emit({ kind: "init", mcp: { "pi-ml-research": "connected", ...external.status }, provider: cmd.model.provider, model: cmd.model.id });
-    const tools = [...researchTools(() => chat!.ctx), ...external.tools];
-
-    if (!chat.agent) {
-      const c = chat;
-      chat.agent = new Agent({
-        initialState: { systemPrompt: cmd.system_prompt, model, tools, messages: chat.state.messages, thinkingLevel: reasoning },
-        streamFn: models.streamSimple.bind(models),
-        getApiKey: (provider) => apiKeyFor(provider),
-        sessionId: chat.id,
-        toolExecution: "parallel",
-        identity: { attribution: { name: "pi-ml-research", url: "https://github.com/mahdikhashan/pi-ml-research" } },
-      });
-      chat.agent.subscribe((event) => onAgentEvent(c, event));
-    } else {
-      chat.agent.state.model = model;
-      chat.agent.state.tools = tools;
-      chat.agent.state.thinkingLevel = reasoning;
-    }
-
-    const before = chat.agent.state.messages.length;
+    const before = chat.session.messages.length;
     const images: ImageContent[] = cmd.images.map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType }));
-    await chat.agent.prompt(cmd.text, images.length ? images : undefined);
+    await chat.session.prompt(cmd.text, { expandPromptTemplates: false, ...(images.length ? { images } : {}) });
 
-    const produced = chat.agent.state.messages.slice(before);
+    const produced = chat.session.messages.slice(before);
     const cost = produced.reduce((sum, m: any) => sum + (m.role === "assistant" ? m.usage?.cost?.total ?? 0 : 0), 0);
     const last = [...produced].reverse().find((m: any) => m.role === "assistant") as any;
     saveState(chat);
@@ -177,14 +245,17 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
 }
 
 export function abort(chatId: string): void {
-  chats.get(chatId)?.agent?.abort();
+  void chats.get(chatId)?.session?.abort();
 }
 
 export async function close(chatId: string): Promise<void> {
+  const chat = chats.get(chatId);
   chats.delete(chatId);
-  await disposeClaudeSession(chatId);
+  const sid = (chat?.session as any)?.sessionManager?.getSessionId?.();
+  chat?.session?.dispose();
+  if (sid) await disposeClaudeSession(sid);
 }
 
 export function abortAll(): void {
-  for (const chat of chats.values()) chat.agent?.abort();
+  for (const chat of chats.values()) void chat.session?.abort();
 }
