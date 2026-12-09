@@ -39,6 +39,8 @@ export function ProvidersPanel() {
     return [...ps, ...orphans].sort((a, b) => a.name.localeCompare(b.name))
   }, [st.providers, st.storedKeys])
   const addable = (st.providers ?? []).filter((p) => p.api_key && !p.sign_in && !shown.some((s) => s.id === p.id))
+  // Providers with free models (pi's catalog) that are not set up yet: offered with their free models.
+  const freeToAdd = addable.filter((p) => (p.free_models ?? 0) > 0 && !p.configured).sort((a, b) => (b.free_models ?? 0) - (a.free_models ?? 0))
   const signIns = (st.providers ?? []).filter((p) => p.sign_in)
 
   return (
@@ -59,6 +61,13 @@ export function ProvidersPanel() {
       )}
       {signIns.map((p) => <SignInProviderCard key={p.id} p={p} enabled={providerEnabled(st.settings, p.id)} onToggle={(on) => toggle(p.id, on)} onChanged={() => refresh(false)} />)}
       {shown.map((p) => <KeyProviderCard key={p.id} p={p} enabled={providerEnabled(st.settings, p.id)} onToggle={(on) => toggle(p.id, on)} onChanged={() => refresh(false)} />)}
+      {freeToAdd.length > 0 && (
+        <Stack gap={8} mt="sm">
+          <Text className="settings-section-title" fz={12}>Free models</Text>
+          <Text size="xs" c="dimmed">These providers have free models (zero price in pi's catalog). Add a key from their site (free sign-up) to use them for the chat or any pipeline role.</Text>
+          {freeToAdd.map((p) => <KeyProviderCard key={p.id} p={p} enabled={providerEnabled(st.settings, p.id)} onToggle={(on) => toggle(p.id, on)} onChanged={() => refresh(false)} />)}
+        </Stack>
+      )}
       {st.providers && shown.length === 0 && <Text size="sm" c="dimmed">No API-key providers yet. {st.providers.filter((p) => p.api_key).length} are available from pi.</Text>}
       <AddProviderModal opened={adding} onClose={() => setAdding(false)} providers={addable} onSaved={() => refresh(false)} />
     </Stack>
@@ -145,8 +154,11 @@ function KeyProviderCard({ p, enabled, onToggle, onChanged }: { p: ProviderInfo;
   const stored = useSettings((s) => s.storedKeys.includes(p.id))
   const n = p.models.length
   let subtitle: string, color: string | undefined
-  if (stored || p.key_set) [subtitle, color] = [`${n ? `${n} models · ` : ''}Key set`, undefined]
-  else if (p.configured) [subtitle, color] = [`${n} models · from ${p.auth_source ?? 'the environment'}`, undefined]
+  const free = p.free_models ?? 0
+  const freeNote = free ? ` · ${free} free` : ''
+  if (stored || p.key_set) [subtitle, color] = [`${n ? `${n} models${freeNote} · ` : ''}Key set`, undefined]
+  else if (p.configured) [subtitle, color] = [`${n} models${freeNote} · from ${p.auth_source ?? 'the environment'}`, undefined]
+  else if (free) [subtitle, color] = [`${free} free model${free === 1 ? '' : 's'} · add a key to use them`, 'teal']
   else [subtitle, color] = ['Not configured', 'orange']
   const replace = async () => {
     setErr('')
@@ -172,6 +184,9 @@ function KeyProviderCard({ p, enabled, onToggle, onChanged }: { p: ProviderInfo;
     <Card icon={p.name.slice(0, 1).toUpperCase()} title={p.name} subtitle={subtitle} subtitleColor={color}
       actions={<Switch checked={enabled} onChange={(e) => onToggle(e.currentTarget.checked)} aria-label={`Offer ${p.name} for the chat`} />}>
       <Stack gap={8}>
+        {free > 0 && !(stored || p.key_set || p.configured) && (
+          <Text size="xs" c="dimmed">Free: {p.models.filter((m) => m.free).slice(0, 4).map((m) => m.name || m.id).join(', ')}{free > 4 ? `, +${free - 4} more` : ''}</Text>
+        )}
         <Text size="xs" c="dimmed">pi provider id <Code fz={11}>{p.id}</Code>{n ? ` · ${n} models` : ''}{p.configured && !stored ? ` · configured from ${p.auth_source ?? 'the environment'}` : ''}</Text>
         {bridge ? (
           <>

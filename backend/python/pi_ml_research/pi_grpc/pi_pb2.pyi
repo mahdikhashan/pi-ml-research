@@ -146,19 +146,21 @@ class ChatEvent(_message.Message):
     def __init__(self, kind: _Optional[str] = ..., json: _Optional[str] = ...) -> None: ...
 
 class ModelInfo(_message.Message):
-    __slots__ = ("id", "name", "reasoning", "thinking_levels")
+    __slots__ = ("id", "name", "reasoning", "thinking_levels", "free")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     REASONING_FIELD_NUMBER: _ClassVar[int]
     THINKING_LEVELS_FIELD_NUMBER: _ClassVar[int]
+    FREE_FIELD_NUMBER: _ClassVar[int]
     id: str
     name: str
     reasoning: bool
     thinking_levels: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, id: _Optional[str] = ..., name: _Optional[str] = ..., reasoning: _Optional[bool] = ..., thinking_levels: _Optional[_Iterable[str]] = ...) -> None: ...
+    free: bool
+    def __init__(self, id: _Optional[str] = ..., name: _Optional[str] = ..., reasoning: _Optional[bool] = ..., thinking_levels: _Optional[_Iterable[str]] = ..., free: _Optional[bool] = ...) -> None: ...
 
 class ProviderInfo(_message.Message):
-    __slots__ = ("id", "name", "api_key", "configured", "auth_source", "models", "sign_in", "sign_in_label", "signed_in")
+    __slots__ = ("id", "name", "api_key", "configured", "auth_source", "models", "sign_in", "sign_in_label", "signed_in", "free_models")
     ID_FIELD_NUMBER: _ClassVar[int]
     NAME_FIELD_NUMBER: _ClassVar[int]
     API_KEY_FIELD_NUMBER: _ClassVar[int]
@@ -168,6 +170,7 @@ class ProviderInfo(_message.Message):
     SIGN_IN_FIELD_NUMBER: _ClassVar[int]
     SIGN_IN_LABEL_FIELD_NUMBER: _ClassVar[int]
     SIGNED_IN_FIELD_NUMBER: _ClassVar[int]
+    FREE_MODELS_FIELD_NUMBER: _ClassVar[int]
     id: str
     name: str
     api_key: bool
@@ -177,7 +180,8 @@ class ProviderInfo(_message.Message):
     sign_in: bool
     sign_in_label: str
     signed_in: bool
-    def __init__(self, id: _Optional[str] = ..., name: _Optional[str] = ..., api_key: _Optional[bool] = ..., configured: _Optional[bool] = ..., auth_source: _Optional[str] = ..., models: _Optional[_Iterable[_Union[ModelInfo, _Mapping]]] = ..., sign_in: _Optional[bool] = ..., sign_in_label: _Optional[str] = ..., signed_in: _Optional[bool] = ...) -> None: ...
+    free_models: int
+    def __init__(self, id: _Optional[str] = ..., name: _Optional[str] = ..., api_key: _Optional[bool] = ..., configured: _Optional[bool] = ..., auth_source: _Optional[str] = ..., models: _Optional[_Iterable[_Union[ModelInfo, _Mapping]]] = ..., sign_in: _Optional[bool] = ..., sign_in_label: _Optional[str] = ..., signed_in: _Optional[bool] = ..., free_models: _Optional[int] = ...) -> None: ...
 
 class ListProvidersResponse(_message.Message):
     __slots__ = ("providers",)
