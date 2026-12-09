@@ -103,6 +103,14 @@ export async function getSignIns(): Promise<{ sign_ins: Record<string, string>; 
   return { sign_ins: out, version: credentials.version };
 }
 
+/**
+ * Providers whose $0 models are covered by a paid plan (token or coding plans, subscriptions): never "free".
+ * A model is free when its input and output price are both zero and its provider is not listed here.
+ */
+const PLAN_BILLED = [/token-plan/, /coding/, /^openai-codex$/, /^github-copilot$/, /^zai$/, /^claude-code$/];
+export const isFreeModel = (provider: string, m: any) =>
+  !PLAN_BILLED.some((re) => re.test(provider)) && m?.cost?.input === 0 && m?.cost?.output === 0;
+
 /** Display names of providers that packages register (they have no pi-ai provider record). */
 const PACKAGE_PROVIDER_NAMES: Record<string, string> = { "opencode-cli": "OpenCode (CLI)" };
 
@@ -114,10 +122,8 @@ export function packageProviderInfos(list: { id: string; models: any[] }[], avai
     api_key: false,
     configured: ms.some((m) => available(id, m.id)),
     auth_source: "package",
-    models: ms.map((m) => {
-      const free = (m.cost?.input ?? 1) === 0 && (m.cost?.output ?? 1) === 0;
-      return { id: m.id, name: `${m.name ?? m.id}${free ? " (free)" : ""}`, reasoning: !!m.reasoning, thinking_levels: getSupportedThinkingLevels(m) };
-    }),
+    models: ms.map((m) => ({ id: m.id, name: m.name ?? m.id, reasoning: !!m.reasoning, thinking_levels: getSupportedThinkingLevels(m), free: isFreeModel(id, m) })),
+    free_models: ms.filter((m) => isFreeModel(id, m)).length,
     sign_in: false,
     sign_in_label: "",
     signed_in: false,
@@ -142,7 +148,8 @@ export async function listProviders() {
       api_key: !!p.auth.apiKey && p.id !== CLAUDE_CODE_PROVIDER,
       configured: !!check,
       auth_source: stored?.type === "oauth" ? "sign-in" : apiKeys.has(p.id) ? "app" : (check?.source ?? ""),
-      models: models.getModels(p.id).map((m) => ({ id: m.id, name: m.name, reasoning: !!m.reasoning, thinking_levels: getSupportedThinkingLevels(m) })),
+      models: models.getModels(p.id).map((m) => ({ id: m.id, name: m.name, reasoning: !!m.reasoning, thinking_levels: getSupportedThinkingLevels(m), free: isFreeModel(p.id, m) })),
+      free_models: models.getModels(p.id).filter((m) => isFreeModel(p.id, m)).length,
       sign_in: signIn,
       sign_in_label: signIn ? (p.auth.oauth as any)?.loginLabel ?? `Sign in to ${p.name}` : "",
       signed_in: stored?.type === "oauth",

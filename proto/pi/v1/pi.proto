@@ -123,6 +123,7 @@ message ModelInfo {
   string name = 2;
   bool reasoning = 3;
   repeated string thinking_levels = 4;
+  bool free = 5;             // zero input and output price, on a provider that is not plan-billed
 }
 
 message ProviderInfo {
@@ -135,6 +136,7 @@ message ProviderInfo {
   bool sign_in = 7;          // offers a subscription sign-in in the app (BeginLogin)
   string sign_in_label = 8;  // e.g. "Sign in with Kimi Code"
   bool signed_in = 9;
+  int32 free_models = 10;    // how many of its models are free
 }
 
 message ListProvidersResponse {

@@ -29,7 +29,13 @@ export interface Settings {
   extensions: Record<string, unknown>
 }
 
-export interface ProviderModel { id: string; name: string; reasoning: boolean; thinking_levels: string[] }
+/** `free`: zero input and output price on a provider that is not plan-billed (from pi's catalog). */
+export interface ProviderModel { id: string; name: string; reasoning: boolean; thinking_levels: string[]; free?: boolean }
+/** A model's label in pickers: its name, marked "(free)" when free. */
+export const modelLabel = (m: ProviderModel) => {
+  const name = m.name || m.id
+  return m.free && !/\(free\)\s*$/i.test(name) ? `${name} (free)` : name
+}
 export interface ProviderInfo {
   id: string
   name: string
@@ -42,6 +48,8 @@ export interface ProviderInfo {
   /** The app pushed a key for this provider. */
   key_set: boolean
   models: ProviderModel[]
+  /** How many of its models are free. */
+  free_models?: number
   /** Offers a subscription sign-in in the app (e.g. Kimi Code). */
   sign_in?: boolean
   sign_in_label?: string | null

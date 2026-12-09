@@ -179,8 +179,9 @@ def model_msg(provider: str, model_id: str, reasoning: str = "") -> pi_pb2.Model
 def provider_dict(p: Any) -> dict:
     return {
         "id": p.id, "name": p.name, "api_key": p.api_key, "configured": p.configured, "auth_source": p.auth_source or None,
-        "models": [{"id": m.id, "name": m.name, "reasoning": m.reasoning, "thinking_levels": list(m.thinking_levels)} for m in p.models],
-        "sign_in": p.sign_in, "sign_in_label": p.sign_in_label or None, "signed_in": p.signed_in,
+        "models": [{"id": m.id, "name": m.name, "reasoning": m.reasoning, "thinking_levels": list(m.thinking_levels), "free": m.free}
+                   for m in p.models],
+        "sign_in": p.sign_in, "sign_in_label": p.sign_in_label or None, "signed_in": p.signed_in, "free_models": p.free_models,
     }
 
 
