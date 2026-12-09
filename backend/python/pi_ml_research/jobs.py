@@ -33,7 +33,8 @@ class Jobs:
 
     def _new(self, kind: str, research: str | None, label: str) -> dict:
         job = {"id": uuid.uuid4().hex[:10], "kind": kind, "research": research, "label": label, "status": "queued",
-               "step": None, "detail": None, "error": None, "started": time.time(), "finished": None}
+               "step": None, "detail": None, "error": None, "started": time.time(), "finished": None,
+               "calls": []}  # model calls (pi subagent runs): role, model, duration_ms, cost_usd, attempts
         self.jobs[job["id"]] = job
         self._emit(job)
         return job
@@ -48,6 +49,12 @@ class Jobs:
     def list(self, research: str | None = None) -> list[dict]:
         js = [j for j in self.jobs.values() if research is None or j["research"] == research]
         return sorted(js, key=lambda j: j["started"], reverse=True)[:100]
+
+    def recorder(self, job: dict):
+        """A backend that records each model call of this job on job["calls"]."""
+        from .llm.pi import RecordingBackend, default_backend
+
+        return RecordingBackend(default_backend(), lambda calls: self._update(job, calls=calls))
 
     def _run(self, pool: ThreadPoolExecutor, job: dict, fn: Callable[[Callable], None], after: Callable | None = None) -> dict:
         def progress(step: str, detail: dict | None = None) -> None:
@@ -81,7 +88,7 @@ class Jobs:
             job = self._new("ingest", slug, raw)
 
             def run(progress, raw=raw):
-                pid = ingest(ws, raw, progress=progress, api_url=self.api_url)
+                pid = ingest(ws, raw, progress=progress, api_url=self.api_url, backend=self.recorder(job))
                 p = library.get_paper(pid)
                 job["label"] = p.title if p else raw
                 job["paper_id"] = pid
@@ -113,7 +120,7 @@ class Jobs:
 
         ws = get_workspace(slug)
         job = self._new("analyze", slug, f"Analyse {ws.meta.name}")
-        return self._run(self.serial_pool, job, lambda progress: analyze(ws, progress=progress))
+        return self._run(self.serial_pool, job, lambda progress: analyze(ws, progress=progress, backend=self.recorder(job)))
 
     # ---- researches -------------------------------------------------------------------------
 

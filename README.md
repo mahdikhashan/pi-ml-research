@@ -25,7 +25,7 @@ Every change (a paper finishing extraction, a removal, an analysis) arrives as a
 ## Requirements
 
 - macOS (the build script targets Apple Silicon; dev works wherever Electron runs)
-- [Claude Code](https://claude.com/claude-code) CLI, signed in — the default model backend for the pipelines and the chat (`claude -p`)
+- [Claude Code](https://claude.com/claude-code) CLI, signed in — the default model provider for the pipelines and the chat, through pi. Other providers (API keys, or a Kimi Code sign-in) can be set per role in Settings.
 - [uv](https://docs.astral.sh/uv/), Node 20+, Rust (`brew install rustup && rustup default stable`)
 
 ## Run

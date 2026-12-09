@@ -73,6 +73,15 @@ function JobRow({ job }: { job: Job }) {
       <div style={{ minWidth: 0 }}>
         <Text size="xs" truncate>{job.label}</Text>
         {(detail || job.error) && <Text size="xs" c={job.error ? 'red' : 'dimmed'} truncate>{job.error || detail}</Text>}
+        {!!job.calls?.length && (
+          <Tooltip multiline w={320} openDelay={300} label={job.calls.map((c, i) => (
+            <Text key={i} size="xs">{c.role} · {c.model} · {((c.duration_ms ?? 0) / 1000).toFixed(1)} s{c.cost_usd ? ` · $${c.cost_usd.toFixed(4)}` : ''}{(c.attempts ?? 1) > 1 ? ' · retried' : ''}{c.tool_calls ? ` · ${c.tool_calls} tool calls` : ''}{c.error ? ` · ${c.error}` : ''}</Text>
+          ))}>
+            <Text size="xs" c="dimmed" truncate style={{ cursor: 'default' }}>
+              {job.calls.length} model call{job.calls.length === 1 ? '' : 's'} · {(job.calls.reduce((s, c) => s + (c.duration_ms ?? 0), 0) / 1000).toFixed(1)} s{job.calls.some((c) => c.error) ? ' · some failed' : ''}
+            </Text>
+          </Tooltip>
+        )}
       </div>
     </Group>
   )

@@ -63,3 +63,36 @@ class PiBackend:
 @lru_cache(maxsize=1)
 def default_backend() -> PiBackend:
     return PiBackend()
+
+
+class RecordingBackend:
+    """Wraps a backend for one job and records each model call (a pi subagent run) on it:
+    role, model, duration, cost, attempts, and errors. `on_call` gets the updated list."""
+
+    def __init__(self, inner, on_call):
+        import threading
+
+        self.inner, self.on_call = inner, on_call
+        self.name = getattr(inner, "name", "pi")
+        self.calls: list[dict] = []
+        self.lock = threading.Lock()
+
+    def complete_json(self, agent, content, schema, model, tools=None):
+        import time
+
+        t0 = time.monotonic()
+        rec = {"role": agent, "model": model.label}
+        try:
+            data, meta = self.inner.complete_json(agent, content, schema, model, tools)
+            rec.update(model=meta.model, duration_ms=meta.duration_ms or int((time.monotonic() - t0) * 1000),
+                       cost_usd=meta.cost_usd, attempts=(meta.extra or {}).get("attempts", 1),
+                       tool_calls=((meta.extra or {}).get("usage") or {}).get("tool_calls", 0))
+            return data, meta
+        except Exception as e:
+            rec.update(duration_ms=int((time.monotonic() - t0) * 1000), error=str(e)[:300])
+            raise
+        finally:
+            with self.lock:
+                self.calls.append(rec)
+                calls = list(self.calls)
+            self.on_call(calls)

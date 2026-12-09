@@ -14,7 +14,9 @@ export interface QuestionRow {
   bottom_line?: string; approaches: string[]; paper_ids: string[]; map: [number, number]; origin: 'analysis' | 'corpus'
 }
 export interface Research { slug: string; name: string; origin: string; data_source?: string; created_at: string; n_papers?: number }
-export interface Job { id: string; kind: string; research?: string; label: string; status: 'queued' | 'running' | 'done' | 'error'; step?: string; detail?: any; error?: string; started: number; paper_id?: string }
+export interface Job { id: string; kind: string; research?: string; label: string; status: 'queued' | 'running' | 'done' | 'error'; step?: string; detail?: any; error?: string; started: number; paper_id?: string; calls?: JobCall[] }
+/** One model call of a job: a pi subagent run. */
+export interface JobCall { role: string; model: string; duration_ms?: number; cost_usd?: number | null; attempts?: number; tool_calls?: number; error?: string }
 export interface ChatMsg { role: 'user' | 'assistant'; text: string; images?: string[]; tools?: { id: string; name: string; input: any; done?: boolean; is_error?: boolean }[]; error?: string; context?: any; pending?: boolean }
 export interface Opportunity { id: string; title: string; kind: string; rationale: string; from: Record<string, any>; supporting_evidence: { paper: string; evidence: string }[]; related_methods: string[]; related_datasets: string[]; novelty_check?: string; created_at: string }
 

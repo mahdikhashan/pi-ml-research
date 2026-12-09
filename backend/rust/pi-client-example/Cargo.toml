@@ -1,0 +1,16 @@
+[package]
+name = "pi-client-example"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Example Rust client for the pi service (proto/pi/v1/pi.proto): one Complete call"
+
+[dependencies]
+tonic = "0.14"
+tonic-prost = "0.14"
+prost = "0.14"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[build-dependencies]
+tonic-prost-build = "0.14"
+protoc-bin-vendored = "3"

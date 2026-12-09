@@ -25,7 +25,7 @@ flowchart TB
   end
 
   subgraph AGENT["Agent tier (Node)"]
-    sidecar["pi agent sidecar<br/>(agent/)"]
+    sidecar["pi service (agent/)<br/>gRPC · chat Agent · pi-subagents host"]
   end
 
   subgraph DATA["Data tier"]
@@ -46,9 +46,9 @@ flowchart TB
   jobs -- submit --> analysisPool
   ingestPool --> ws
   analysisPool --> ws
-  ingestPool -- "claude -p" --> llm
-  analysisPool -- "claude -p" --> llm
-  chat -- "stdio JSON lines" --> sidecar
+  ingestPool -- "gRPC Complete" --> sidecar
+  analysisPool -- "gRPC Complete" --> sidecar
+  chat -- "gRPC Prompt (stream)" --> sidecar
   sidecar -- "tools over HTTP" --> api
   sidecar --> llm
   ws --> index
@@ -104,9 +104,9 @@ flowchart TB
     ingestG["ingest: fetch → extract → resolve_lineage → embed → audit → merge"]
     analyzeG["analyze: questions → name → maps → answer → verify → opportunities"]
   end
-  llmb["LLMBackend<br/>ClaudeCodeBackend (claude -p --json-schema)"]
-  mcp["pi-ml-research MCP server<br/>(tools for claude -p, via HTTP)"]
-  chat["chat.py → pi sidecar"]
+  llmb["LLMBackend<br/>PiBackend (llm/pi.py)"]
+  pi["pi service · Complete<br/>one pi-subagents child per call"]
+  chat["chat.py → pi service (Prompt)"]
   ws["Workspace (research.py)<br/>every mutation = a trajectory step"]
   index["Rust index → delta"]
   bus["live.py bus"]
@@ -119,7 +119,8 @@ flowchart TB
   serialPool --> analyzeG
   ingestG --> llmb
   analyzeG --> llmb
-  llmb -. "MCP config" .-> mcp -. HTTP .-> api
+  llmb -- gRPC --> pi
+  pi -. "auditor tools over HTTP" .-> api
   ingestG --> ws
   analyzeG --> ws
   api --> ws
@@ -151,7 +152,7 @@ sequenceDiagram
   J-->>R: job ids (HTTP response)
   loop one job per input, in parallel
     J->>I: submit
-    I->>I: fetch · extract (claude -p) · embed
+    I->>I: fetch · extract (pi subagent) · embed
     I->>W: merge paper (ledger step, author "pipeline")
     W->>B: delta (nodes/edges now visible)
     I->>B: job progress / done
@@ -168,8 +169,18 @@ sequenceDiagram
 
 - **Electron main** (`ui/src/main/index.ts`) finds a free port, starts `pi-ml-research serve --port N` (dev: `backend/python/.venv/bin/pi-ml-research`; packaged: the PyInstaller binary in `Resources/backend`), waits for `PMR_READY <url>`, and hands the URL to the renderer through the preload bridge.
 - **Backend** (`pi_ml_research/api.py`) serves HTTP for reads and commands and a WebSocket that streams events from the bus (`pi_ml_research/live.py`): `delta`, `records`, `job`, `ui`, `chat`, `research`, `trajectory`.
-- **Chat** (`pi_ml_research/chat.py`) starts the **pi agent sidecar** once and sends it one `prompt` per user message: the composed chat prompt (from the prompt fragments), the UI context (view, selection, focus), images, the chat model and the MCP servers to attach. It turns the sidecar's events into the UI's chat events (`start`, `init`, `text`, `tool`, `tool_result`, `done`, `error`). `ui_*` tools post commands that the backend broadcasts; the renderer executes them (`runUiCommand` in `ui/src/renderer/src/lib/store.ts`).
-- **Agent sidecar** (`agent/`, TypeScript, bundled to `agent/dist/agent.mjs`; in the packaged app run by Electron's binary with `ELECTRON_RUN_AS_NODE`). See below.
+- **Chat** (`pi_ml_research/chat.py`) sends the **pi service** one `Prompt` per user message: the composed chat prompt (from the prompt fragments), the UI context (view, selection, focus), images, the chat model and the MCP servers to attach. It turns the streamed events into the UI's chat events (`start`, `init`, `text`, `tool`, `tool_result`, `done`, `error`). `ui_*` tools post commands that the backend broadcasts; the renderer executes them (`runUiCommand` in `ui/src/renderer/src/lib/store.ts`).
+- **pi service** (`agent/`, TypeScript; `agent/dist/agent.mjs` with its `node_modules`; in the packaged app `Resources/agent`, run by Electron's binary with `ELECTRON_RUN_AS_NODE`). Every model call goes through it. See below.
+
+## The pi service
+
+Started by the backend (`pi_ml_research/pi_service.py`) with a per-launch token (`PMR_PI_TOKEN`). It listens on **127.0.0.1 only**, on a free port, and prints `PMR_PI_READY <host:port>`. Every call must carry `authorization: Bearer <token>`. If the process dies, the next call starts it again (a call in flight fails with `UNAVAILABLE` and is retried once).
+
+- **Contract:** `proto/pi/v1/pi.proto` (package `pi.v1`; fields are only added, breaking changes go to `pi.v2`). The TypeScript server loads it at runtime. The Python client is generated with `scripts/gen-proto.sh` into `pi_ml_research/pi_grpc/`. Rust generates a client in `build.rs` (`backend/rust/pi-client-example`: `PMR_PI_TOKEN=<token> cargo run -- 127.0.0.1:<port>`).
+- **Chat:** `Prompt` streams one turn of the chat's pi `Agent` (below); `Abort`, `CloseChat`.
+- **Pipelines:** `Complete` runs one pipeline model call as a **pi-subagents** child (`agent/src/pipeline.ts`). A headless pi-coding-agent session (the host) loads `pi-subagents` (pinned). Each role (extractor, auditor, namer, synthesizer, verifier, strategist) is a runtime agent built from the system prompt the backend sends, so a prompt override applies on the next call. A call is a structured delegation: the child answers with JSON valid against the request's schema, or the service asks again once with the validation error. Children inherit the host's providers (`claude-code`, `kimi-coding`, API-key providers) and credentials. At most `pi_concurrency` children run at once (Settings, default 4). The auditor's lookup tools (`search_entities`, `get_node`) come from `agent/src/child-tools.ts`, loaded into every child with pi-subagents' `registerRequiredChildExtensions`; other roles get no tools.
+- **Backend side:** `llm/pi.py::PiBackend` is the pipelines' `LLMBackend`. Each job wraps it in a `RecordingBackend`, which adds every call (role, model, duration, cost, retries) to `job.calls`, shown in the Jobs list.
+- **Credentials:** `SetCredentials` (API keys and sign-ins, pushed by `pi_service.py` whenever they change), `GetSignIns`, and the sign-in flow `BeginLogin` / `AnswerLogin` / `Logout` (see Settings → Providers below).
 
 ## The chat agent (pi)
 
@@ -191,9 +202,11 @@ The loop is [pi](https://github.com/earendil-works/pi)'s `Agent` (`pi-agent-core
 
 The ⚙︎ dialog (`ui/src/renderer/src/components/Settings.tsx`, pages in `components/settings/`) has: **Providers**, **Agent** (models per role, model catalog, pipeline thresholds, system prompts), **General** (version, updates, data folder), **MCP servers**, **Tools** (read-only list for now) and **Appearance**. Plain settings live in `<data>/settings.json` (`pi_ml_research/settings.py`): `models`, `chat_provider`, `chat_reasoning` (pi thinking level), `providers` (provider id → offered for the chat; missing = on), `prompts`, pipeline thresholds, and `mcp_servers` (`[{name, command, args, env, enabled}]`; filled from the older `neurips_mcp`/`neurips_mcp_command` when absent).
 
-- **Providers.** The list comes from the pi sidecar (`GET /api/agent/providers` → sidecar `providers` request: pi-ai's providers that take an API key, plus `claude-code`, with models, thinking levels and whether each is configured). Claude Code's card uses `GET /api/agent/claude-code` (`claude --version` and `claude auth status`, no model call). `POST /api/agent/refresh-models` runs pi-ai's `models.refresh()`.
-- **API keys** never touch `settings.json`. The main process (`ui/src/main/secrets.ts`) encrypts them with Electron `safeStorage` (Keychain) into `userData/secrets.json`; the renderer can only `secrets:list` (provider ids), `secrets:set` and `secrets:delete`. Main pushes the decrypted set to `PUT /api/secrets` at startup and on every change, with a per-launch token it also passes to the backend as `PMR_SECRETS_TOKEN`. The backend keeps them in memory (`api_keys.py`) and sends them with each sidecar command (`api_keys`); the sidecar puts them in pi's in-memory credential store and `Agent.getApiKey`. In a plain browser keys cannot be set.
-- **MCP servers.** `chat.py` sends the enabled entries with each prompt. Status is what the sidecar last reported (a chat's `init` event, or `POST /api/agent/mcp-check`; read with `GET /api/agent/mcp-status`).
+- **Models per role.** Settings → Agent picks a provider and a model for the chat and for each pipeline role. `models.<role>` is `{provider, id}`, or a bare id meaning `claude-code` (the older form).
+- **Providers.** The list comes from the pi service (`GET /api/agent/providers` → `ListProviders`: pi-ai's providers that take an API key or offer a sign-in, plus `claude-code`, with models, thinking levels and whether each is configured).
+- **Subscription sign-in** (Kimi Code; allowlist `SIGN_IN_PROVIDERS` in `agent/src/runtime.ts`). The card runs pi's own flow: `POST /api/agent/login/{provider}` starts it, `GET /api/agent/login/{id}` returns its events (a device code and link, prompts), `POST …/answer`, `DELETE …` cancels, `POST /api/agent/logout/{provider}`. Claude subscriptions are used only through the official CLI (`claude-code`), never as an OAuth token here. The tokens stay in the service's memory; Electron main reads them with `GET /api/secrets/sign-ins` (its token only) after a sign-in or sign-out and every 5 minutes (pi refreshes tokens on its own) and keeps them encrypted next to the API keys. Claude Code's card uses `GET /api/agent/claude-code` (`claude --version` and `claude auth status`, no model call). `POST /api/agent/refresh-models` runs pi-ai's `models.refresh()`.
+- **API keys** never touch `settings.json`. The main process (`ui/src/main/secrets.ts`) encrypts them with Electron `safeStorage` (Keychain) into `userData/secrets.json`; the renderer can only `secrets:list` (provider ids), `secrets:set` and `secrets:delete`. Main pushes the decrypted set to `PUT /api/secrets` at startup and on every change, with a per-launch token it also passes to the backend as `PMR_SECRETS_TOKEN`. `PUT /api/secrets` carries `{api_keys, sign_ins}`. The backend keeps them in memory (`api_keys.py`) and pushes them to the pi service (`SetCredentials`), which puts them in pi's in-memory credential store. In a plain browser keys cannot be set.
+- **MCP servers.** `chat.py` sends the enabled entries with each prompt. Status is what the pi service last reported (a chat's `init` event, or `POST /api/agent/mcp-check`; read with `GET /api/agent/mcp-status`).
 - **Appearance.** Black / White / System = Mantine color scheme `dark` / `light` / `auto`, stored in `localStorage` (`pmr.color-scheme`). CSS colours are variables in `styles.css` switched by `[data-mantine-color-scheme]`; deck.gl and React Flow read `useIsDark()` (`lib/theme.ts`). The main process mirrors the choice (`theme:set` → `nativeTheme.themeSource`, `userData/theme.json`) for the title bar and window background.
 - **Icons.** One set: Lucide line icons (`lucide-react`), used only through `components/Icon.tsx` (`<Icon name="settings" />`). Names are semantic (`branch`, `verified`, `like`); add a name there before using a new icon. Step kinds and branch kinds map to names in `lib/trajectory.ts` (`KIND_ICON`, `BRANCH_ICON`). The Timeline draws the same icons inline in its SVG. Typographic characters in text (× in "3 × 4", arrows in prose, ⌘) stay as text.
 
@@ -247,7 +260,7 @@ See [pipeline.md](pipeline.md).
 
 ## Adding a backend (another harness or an API)
 
-Implement `LLMBackend.complete_json(agent, content, schema, model, tools)` from `pi_ml_research/llm/base.py`: compose the system prompt with `pi_ml_research.prompting.compose(agent)`, return JSON matching the Pydantic `schema`. Pass the backend into `ingest(..., backend=...)` / `analyze(..., backend=...)`. That is for the pipelines. The chat already takes any pi-ai provider: set `chat_provider` / `models.chat` in settings. A provider pi-ai does not ship is added in `agent/src/index.ts` with pi-ai's `createProvider()` (see `agent/src/claude-code/provider.ts` for a full example: a provider whose stream function drives a CLI instead of an HTTP API).
+Every model call goes through pi, so a new model service is a **pi provider**, and it then works for the chat and for every pipeline role (Settings → Agent). pi-ai ships many providers. One it does not ship is added in `agent/src/runtime.ts` (`models.setProvider`) and registered with the subagent host in `agent/src/pipeline.ts` (`pi.registerProvider`). For tests, the pipelines still accept any `LLMBackend` (`pi_ml_research/llm/base.py`) through `ingest(..., backend=...)` / `analyze(..., backend=...)`. A provider pi-ai does not ship is added in `agent/src/index.ts` with pi-ai's `createProvider()` (see `agent/src/claude-code/provider.ts` for a full example: a provider whose stream function drives a CLI instead of an HTTP API).
 
 ## Updates
 
