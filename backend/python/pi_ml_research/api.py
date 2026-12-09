@@ -179,6 +179,14 @@ def claude_code_status(refresh: bool = False) -> dict:
     return claude_status(refresh)
 
 
+@app.get("/api/agent/opencode")
+def opencode_cli_status() -> dict:
+    """The OpenCode CLI (opencode-pi's `opencode-cli` provider): installed, path, version. No model call."""
+    from .llm.opencode import opencode_status
+
+    return opencode_status()
+
+
 def _sidecar_call(fn):
     try:
         return fn()
