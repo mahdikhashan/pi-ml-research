@@ -20,6 +20,7 @@ MIN_VERSION = (2, 0, 0)
 EXTRA_PATHS = [
     str(Path.home() / ".local" / "bin"),
     str(Path.home() / ".claude" / "local"),
+    str(Path.home() / ".opencode" / "bin"),  # OpenCode CLI (opencode-pi package)
     "/opt/homebrew/bin",
     "/usr/local/bin",
 ]

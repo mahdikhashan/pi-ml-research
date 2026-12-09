@@ -96,6 +96,25 @@ let runtime: ModelRuntime | undefined;
  * (ctx.modelRegistry.getAvailable()), and ModelRuntime only refreshes it through its own login and key
  * calls. The service writes credentials into the shared store directly, so it refreshes after each change.
  */
+/** Wait until the host has started (or failed to), e.g. before listing providers its packages register. */
+export async function hostSettled(): Promise<void> {
+  await starting?.catch(() => undefined);
+}
+
+/**
+ * Providers that packages registered in the host (e.g. opencode-pi's `opencode-cli`), which pi-ai's own
+ * registry does not know: grouped from the host runtime's models.
+ */
+export function packageProviders(known: Set<string>): { id: string; models: any[] }[] {
+  if (!runtime) return [];
+  const byProvider = new Map<string, any[]>();
+  for (const m of runtime.getModels() as any[]) {
+    if (known.has(m.provider)) continue;
+    byProvider.set(m.provider, [...(byProvider.get(m.provider) ?? []), m]);
+  }
+  return [...byProvider.entries()].map(([id, models]) => ({ id, models }));
+}
+
 export async function refreshHostModels(): Promise<void> {
   if (!runtime) return;
   try {
@@ -106,7 +125,7 @@ export async function refreshHostModels(): Promise<void> {
 }
 onCredentialsChanged(refreshHostModels);
 
-const isAvailable = (provider: string, id: string) =>
+export const isAvailable = (provider: string, id: string) =>
   !!runtime && runtime.getAvailableSnapshot().some((m) => m.provider === provider && m.id === id);
 let starting: Promise<void> | undefined;
 let gate = new Semaphore(4);

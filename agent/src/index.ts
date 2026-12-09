@@ -17,12 +17,12 @@ import { fileURLToPath } from "node:url";
 import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
 
-import { abort, abortAll, close, prompt } from "./chat.ts";
+import { abort, abortAll, close, prompt, setChatHome } from "./chat.ts";
 import { disposeAllClaudeSessions } from "./claude-code/session.ts";
-import { complete, CompleteError, hostProblems, hostReady, startHost, stopHost } from "./pipeline.ts";
-import { answerLogin, beginLogin, getSignIns, listProviders, log, logout, models, setCredentials } from "./runtime.ts";
+import { complete, CompleteError, hostProblems, hostReady, hostSettled, isAvailable, packageProviders, startHost, stopHost } from "./pipeline.ts";
+import { answerLogin, beginLogin, getSignIns, listProviders, log, logout, models, packageProviderInfos, setCredentials } from "./runtime.ts";
 import { closeMcp, mcpTools, type McpServerSpec } from "./tools/mcp.ts";
-import { enabledPackagePaths } from "./packages.ts";
+import { activePackages, enabledPackagePaths, setActivePackages } from "./packages.ts";
 
 const VERSION = "1";
 const here = dirname(fileURLToPath(import.meta.url));
@@ -81,6 +81,13 @@ function cancelSignal(call: grpc.ServerUnaryCall<any, any> | grpc.ServerWritable
   return ac.signal;
 }
 
+/** pi-ai's providers plus the ones pi packages register in the subagent host (e.g. opencode-cli). */
+async function allProviders() {
+  const base = await listProviders();
+  await hostSettled();
+  return [...base, ...packageProviderInfos(packageProviders(new Set(base.map((p) => p.id))), isAvailable)];
+}
+
 const service = {
   Complete: unary("Complete", async (req: any, call) => {
     const out = await complete({
@@ -113,12 +120,12 @@ const service = {
   Abort: unary("Abort", async (req: any) => (abort(req.chat_id), {})),
   CloseChat: unary("CloseChat", async (req: any) => (await close(req.chat_id), {})),
 
-  ListProviders: unary("ListProviders", async () => ({ providers: await listProviders() })),
+  ListProviders: unary("ListProviders", async () => ({ providers: await allProviders() })),
   RefreshModels: unary("RefreshModels", async () => {
     const r = await models.refresh({ allowNetwork: true, force: true });
     const errors: Record<string, string> = {};
     for (const [id, e] of r.errors) errors[id] = String((e as any)?.message ?? e);
-    return { errors, providers: await listProviders() };
+    return { errors, providers: await allProviders() };
   }),
   McpStatus: unary("McpStatus", async (req: any) => {
     const { tools, status } = await mcpTools(specs(req.servers), log);
@@ -171,16 +178,20 @@ server.bindAsync("127.0.0.1:0", grpc.ServerCredentials.createInsecure(), (err, p
   const home = process.env.PMR_PI_HOME ?? join(process.cwd(), ".pi-service");
   // pi's own config folder (settings, models.json, subagent agents) is the service's, never ~/.pi.
   process.env.PI_CODING_AGENT_DIR = home;
+  setActivePackages(
+    enabledPackagePaths(
+      (process.env.PMR_PI_PACKAGES ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+      home,
+      [join(here, "node_modules"), resolve(here, "..", "node_modules")],
+    ),
+  );
+  setChatHome(home);
   startHost({
     home,
     subagentsPath: locate("PMR_PI_SUBAGENTS", join(here, "node_modules", "pi-subagents", "bundle", "index.js"), resolve(here, "..", "node_modules", "pi-subagents", "bundle", "index.js")),
     childToolsPath: locate("PMR_PI_CHILD_TOOLS", join(here, "child-tools.mjs")),
     concurrency: Number(process.env.PMR_PI_CONCURRENCY ?? 4),
-    packages: enabledPackagePaths(
-      (process.env.PMR_PI_PACKAGES ?? "").split(",").map((s) => s.trim()).filter(Boolean),
-      home,
-      [join(here, "node_modules"), resolve(here, "..", "node_modules")],
-    ),
+    packages: activePackages(),
   }).catch((e) => log(`subagent host did not start: ${String(e?.message ?? e)}`));
   process.stdout.write(`PMR_PI_READY 127.0.0.1:${port}\n`);
   log(`listening on 127.0.0.1:${port}`);

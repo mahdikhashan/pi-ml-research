@@ -103,6 +103,27 @@ export async function getSignIns(): Promise<{ sign_ins: Record<string, string>; 
   return { sign_ins: out, version: credentials.version };
 }
 
+/** Display names of providers that packages register (they have no pi-ai provider record). */
+const PACKAGE_PROVIDER_NAMES: Record<string, string> = { "opencode-cli": "OpenCode (CLI)" };
+
+/** Providers registered by pi packages, as ListProviders entries; configured = their models are usable. */
+export function packageProviderInfos(list: { id: string; models: any[] }[], available: (p: string, id: string) => boolean) {
+  return list.map(({ id, models: ms }) => ({
+    id,
+    name: PACKAGE_PROVIDER_NAMES[id] ?? id,
+    api_key: false,
+    configured: ms.some((m) => available(id, m.id)),
+    auth_source: "package",
+    models: ms.map((m) => {
+      const free = (m.cost?.input ?? 1) === 0 && (m.cost?.output ?? 1) === 0;
+      return { id: m.id, name: `${m.name ?? m.id}${free ? " (free)" : ""}`, reasoning: !!m.reasoning, thinking_levels: getSupportedThinkingLevels(m) };
+    }),
+    sign_in: false,
+    sign_in_label: "",
+    signed_in: false,
+  }));
+}
+
 export async function listProviders() {
   const out = [];
   for (const p of models.getProviders()) {
