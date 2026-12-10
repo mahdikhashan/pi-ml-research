@@ -1,55 +1,35 @@
-// Bottom pane of the Trajectory view: the selected step (Step / Changes / Snapshot), like a git client's
-// commit pane. Step: summary, refs that focus their node, links with basis badges, comments and likes.
-import { Anchor, Badge, Button, Divider, Group, Loader, ScrollArea, Stack, Table, Tabs, Text } from '@mantine/core'
+// The selected step's detail (Step / Changes / Snapshot), rendered inline inside the chat feed's
+// expandable step cards. Step: summary, refs that open their page, links with basis badges, comments
+// and likes. Snapshot: the state at the step, with Preview in Explorer.
+import { Anchor, Badge, Button, Divider, Group, Loader, Stack, Table, Text } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
 import { Annotations } from '../../components/Annotations'
 import { api, enc } from '../../lib/api'
 import { useStore } from '../../lib/store'
-import { BASIS_COLOR, KIND_ICON, KIND_LABEL, branchColors, fullTime, shortId } from '../../lib/trajectory'
+import { BASIS_COLOR, KIND_ICON, KIND_LABEL, branchColors, shortId } from '../../lib/trajectory'
 import type { Snapshot, StepDetail as Detail } from '../../lib/types'
 import { Icon } from '../../components/Icon'
 
-export function StepDetail({ stepId }: { stepId: string | null }) {
+export function StepBody({ stepId, tab }: { stepId: string; tab: 'step' | 'changes' | 'snapshot' }) {
   const slug = useStore((s) => s.slug)
   const t = useStore((s) => s.trajectory)
-  const [tab, setTab] = useState<string>('step')
   const [d, setD] = useState<Detail | null>(null)
   const [err, setErr] = useState('')
   useEffect(() => {
     setErr('')
-    if (!slug || !stepId) return setD(null)
     let live = true
     api.get<Detail>(`/api/r/${slug}/steps/${enc(stepId)}`).then((r) => live && setD(r), (e) => live && (setD(null), setErr(String(e?.message ?? e))))
     return () => { live = false }
   }, [slug, stepId, t])
   const step = t?.steps.find((x) => x.id === stepId)
-  if (!stepId || !step) return <div className="detail-empty"><Text size="sm" c="dimmed">Select a step to see what it changed.</Text></div>
+  if (!step) return null
   const colors = branchColors(t)
   return (
-    <div className="step-detail">
-      <Tabs value={tab} onChange={(v) => setTab(v || 'step')} variant="pills" radius="sm" style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-        <Group gap={8} px="sm" py={6} wrap="nowrap" style={{ borderBottom: '1px solid var(--pmr-border)' }}>
-          <Tabs.List style={{ flexShrink: 0 }}>
-            <Tabs.Tab value="step">Step</Tabs.Tab>
-            <Tabs.Tab value="changes">Changes</Tabs.Tab>
-            <Tabs.Tab value="snapshot">Snapshot</Tabs.Tab>
-          </Tabs.List>
-          <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>{step.author}</Text>
-          <Text size="xs" ff="monospace" c="dimmed" style={{ flexShrink: 0 }}>{shortId(step.id)}</Text>
-          <Text size="xs" c="dimmed" style={{ flexShrink: 0 }}>{fullTime(step.at)}</Text>
-          <Text size="sm" fw={600} truncate style={{ minWidth: 0 }}>{step.title}</Text>
-        </Group>
-        <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-          <div style={{ padding: '10px 14px 16px' }}>
-            {err && <Text size="xs" c="red" mb={6}>{err}</Text>}
-            <Tabs.Panel value="step">
-              <StepTab d={d} stepId={stepId} color={colors[step.branch]} />
-            </Tabs.Panel>
-            <Tabs.Panel value="changes">{!d ? <Loader size="xs" /> : <Changes d={d} />}</Tabs.Panel>
-            <Tabs.Panel value="snapshot"><SnapshotTab stepId={stepId} /></Tabs.Panel>
-          </div>
-        </ScrollArea>
-      </Tabs>
+    <div style={{ padding: '10px 14px 16px' }}>
+      {err && <Text size="xs" c="red" mb={6}>{err}</Text>}
+      {tab === 'step' && <StepTab d={d} stepId={stepId} color={colors[step.branch]} />}
+      {tab === 'changes' && (!d ? <Loader size="xs" /> : <Changes d={d} />)}
+      {tab === 'snapshot' && <SnapshotTab stepId={stepId} />}
     </div>
   )
 }
@@ -68,13 +48,13 @@ function useLabel(d: Detail | null) {
   }, [d, papers, nodes, questions])
 }
 
-/** Opens a referenced item: papers and questions in the Explorer, methods and other nodes in the Graph. */
+/** Opens a referenced item: papers and questions in their pages, methods and other nodes in the Graph page. */
 export function openRef(type: 'papers' | 'methods' | 'questions' | 'opportunities' | 'node', id: string) {
   const s = useStore.getState()
-  if (type === 'papers') s.set({ view: 'explorer', tab: 'papers', focused: id, selection: [id] })
-  else if (type === 'questions') s.set({ view: 'explorer', tab: 'questions', focusedQuestion: id.replace(/^q:/, '') })
-  else if (type === 'opportunities') s.set({ view: 'explorer', tab: 'opportunities' })
-  else { s.showLineage([id], 1, 'both'); s.set({ lineageTab: 'graph' }) }
+  if (type === 'papers') { s.openPage('papers'); s.set({ focused: id, selection: [id] }) }
+  else if (type === 'questions') { s.openPage('questions'); s.set({ focusedQuestion: id.replace(/^q:/, '') }) }
+  else if (type === 'opportunities') s.openPage('opportunities')
+  else { s.showLineage([id], 1, 'both') }
 }
 
 function StepTab({ d, stepId, color }: { d: Detail | null; stepId: string; color?: string }) {
@@ -181,11 +161,11 @@ function SnapshotTab({ stepId }: { stepId: string }) {
   return (
     <Stack gap={8}>
       <Group gap={8}>
-        <Button size="xs" variant="light" disabled={isTip} onClick={async () => { await previewStep(stepId); useStore.getState().set({ view: 'explorer', tab: 'papers' }) }}>
+        <Button size="xs" variant="light" disabled={isTip} onClick={async () => { await previewStep(stepId); useStore.getState().openPage('papers') }}>
           Preview in Explorer
         </Button>
         {preview?.step === stepId && <Button size="xs" variant="subtle" onClick={() => previewStep(null)}>Exit preview</Button>}
-        <Text size="xs" c="dimmed">{isTip ? 'This step is the tip: the Explorer already shows it.' : 'Read-only: the research stays at the tip until you check out.'}</Text>
+        <Text size="xs" c="dimmed">{isTip ? 'This step is the tip: the Papers page already shows it.' : 'Read-only: the research stays at the tip until you check out.'}</Text>
       </Group>
       {err && <Text size="xs" c="red">{err}</Text>}
       {!snap ? !err && <Loader size="xs" /> : (

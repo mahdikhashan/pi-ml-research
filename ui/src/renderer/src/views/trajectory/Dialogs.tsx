@@ -4,12 +4,11 @@ import { Button, Group, Modal, MultiSelect, SegmentedControl, Select, Stack, Swi
 import { notifications } from '@mantine/notifications'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../lib/api'
-import { useStore } from '../../lib/store'
+import { useStore, startChat, type DialogKind, type DialogState } from '../../lib/store'
 import { shortId, truncate } from '../../lib/trajectory'
 import type { Branch, Step } from '../../lib/types'
 
-export type DialogKind = 'branch' | 'question' | 'method' | 'fork' | 'merge' | 'checkout'
-export interface DialogState { kind: DialogKind; from?: string; branch?: string }
+export type { DialogKind, DialogState }
 
 const fail = (title: string) => (e: unknown) => notifications.show({ color: 'red', title, message: String((e as Error)?.message ?? e).slice(0, 300) })
 
@@ -58,6 +57,7 @@ function NewBranch({ opened, from, onClose }: { opened: boolean; from?: string; 
     const b = await api.post<Branch>(`/api/r/${slug}/branches`, { name: name.trim(), ...(from ? { from } : {}), kind: 'branch', ...(title.trim() ? { title: title.trim() } : {}), checkout })
     await after()
     if (b?.head) useStore.getState().selectStep(b.head)
+    if (checkout) startChat()
     onClose()
   })
   return (
@@ -84,6 +84,7 @@ function AskQuestion({ opened, from, onClose }: { opened: boolean; from?: string
     const r = await api.post<{ branch: Branch; step: Step }>(`/api/r/${slug}/questions`, { question: question.trim(), ...(label.trim() ? { label: label.trim() } : {}), ...(from ? { from } : {}) })
     await after(r.step)
     notifications.show({ title: `Branch ${r.branch?.name ?? ''} checked out`, message: 'Your question opens a new line of inquiry.' })
+    startChat()
     onClose()
   })
   return (
@@ -125,6 +126,7 @@ function AddMethod({ opened, from, onClose }: { opened: boolean; from?: string; 
     })
     await after(r.step)
     notifications.show({ title: `Branch ${r.branch?.name ?? ''} checked out`, message: `Method ${r.node_id ?? name} added.` })
+    startChat()
     onClose()
   })
   return (
@@ -202,6 +204,7 @@ function Merge({ opened, source, onClose }: { opened: boolean; source?: string; 
   const submit = () => run('Could not merge', async () => {
     const r = await api.post<{ step: Step }>(`/api/r/${slug}/merge`, { source: src, target: target || 'main' })
     await after(r.step)
+    startChat()
     onClose()
   })
   return (
@@ -225,6 +228,7 @@ function Checkout({ opened, branch, onClose }: { opened: boolean; branch?: strin
   const submit = () => run('Could not check out', async () => {
     await useStore.getState().checkout(name!)
     if (b) useStore.getState().selectStep(b.head)
+    startChat()
     onClose()
   })
   return (

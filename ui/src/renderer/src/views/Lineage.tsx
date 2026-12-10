@@ -1,46 +1,22 @@
-// Lineage: tabs Trajectory (the research's steps and branches, git-client style) and Graph: a
-// ranked DAG of papers, methods and datasets around a set of seeds (the selection, a box-selected
-// set, or one node plus depth). Clicking a paper highlights every path through it — ancestors and
-// descendants with their links — and sends it to the chat as the selection context; clicking the
-// background clears it. A click never opens a paper; the paper opens from the right-click menu.
-// The Graph's basis filter says what a link rests on: citation, method, similarity, dataset or task.
+// The Graph page for the right-side panel: a ranked DAG of papers, methods and datasets around a set
+// of seeds (the selection, a box-selected set, or one node plus depth). Clicking a paper highlights
+// every path through it — ancestors and descendants with their links — and sends it to the chat as
+// the selection context; clicking the background clears it. A click never opens a paper; the paper
+// opens from the right-click menu. The Graph's basis filter says what a link rests on: citation,
+// method, similarity, dataset or task.
 import dagre from '@dagrejs/dagre'
 import { Background, Controls, MarkerType, Position, ReactFlow, type Edge, type Node } from '@xyflow/react'
-import { Badge, Button, Chip, Group, SegmentedControl, Slider, Stack, Tabs, Text } from '@mantine/core'
+import { Badge, Button, Chip, Group, SegmentedControl, Slider, Stack, Text } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
-import { GapMatrix } from '../components/GapMatrix'
-import { PaperDrawer, askChat } from '../components/PaperDrawer'
+import { askChat } from '../components/PaperDrawer'
 import { api, enc } from '../lib/api'
 import { EDGE_COLOR, KIND_COLOR } from '../lib/colors'
-import { ALL_KINDS, DEFAULT_BASIS, DEFAULT_KINDS, useStore, type LineageTab } from '../lib/store'
+import { ALL_KINDS, DEFAULT_BASIS, DEFAULT_KINDS, useStore } from '../lib/store'
 import { useIsDark } from '../lib/theme'
 import { BASES, BASIS_KINDS, basisOf } from '../lib/trajectory'
 import type { GEdge, GNode, SimilarLink } from '../lib/types'
-import { PreviewBanner } from './trajectory/PreviewBanner'
-import { Trajectory } from './trajectory/Trajectory'
 
 type LEdge = GEdge & { score?: number }
-
-export function Lineage() {
-  const tab = useStore((s) => s.lineageTab)
-  const set = useStore((s) => s.set)
-  return (
-    <Tabs value={tab} onChange={(v) => v && set({ lineageTab: v as LineageTab })} keepMounted={false}
-      style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      <Tabs.List px="sm" style={{ background: 'var(--pmr-surface)' }}>
-        <Tabs.Tab value="trajectory">Trajectory</Tabs.Tab>
-        <Tabs.Tab value="graph">Graph</Tabs.Tab>
-        <Tabs.Tab value="gaps">Gaps</Tabs.Tab>
-      </Tabs.List>
-      <PreviewBanner />
-      <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-        {tab === 'trajectory' && <Trajectory />}
-        {tab === 'graph' && <LineageGraph />}
-        {tab === 'gaps' && <div className="gaps-page"><GapMatrix paperIds={null} /></div>}
-      </div>
-    </Tabs>
-  )
-}
 
 const MAX_NODES = 450
 const SIZE: Record<string, [number, number]> = { paper: [220, 54], method: [170, 30], dataset: [170, 30], task: [150, 28], ref: [190, 40], question: [200, 40] }
@@ -91,7 +67,7 @@ function layout(nodes: GNode[], edges: LEdge[], seeds: Set<string>,
   return { nodes: rfNodes, edges: rfEdges }
 }
 
-function LineageGraph() {
+export function GraphPage() {
   const s = useStore()
   const dark = useIsDark()
   const { seeds, depth, direction, kinds } = s.lineage
@@ -263,7 +239,6 @@ function LineageGraph() {
           <button style={{ color: 'var(--mantine-color-red-text)' }} onClick={() => { s.removeNode(menu.node.id); setMenu(null) }}>Remove from research</button>
         </div>
       )}
-      <PaperDrawer />
     </div>
   )
 }

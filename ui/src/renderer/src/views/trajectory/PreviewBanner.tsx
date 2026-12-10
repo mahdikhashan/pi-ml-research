@@ -9,8 +9,7 @@ import { shortId, truncate } from '../../lib/trajectory'
 export function PreviewBanner() {
   const preview = useStore((s) => s.preview)
   const t = useStore((s) => s.trajectory)
-  const view = useStore((s) => s.view)
-  const set = useStore((s) => s.set)
+  const activePage = useStore((s) => s.activePage)
   const previewStep = useStore((s) => s.previewStep)
   const checkout = useStore((s) => s.checkout)
   const [name, setName] = useState('')
@@ -39,7 +38,7 @@ export function PreviewBanner() {
       {preview.loading && <Loader size={12} />}
       <div style={{ flex: 1 }} />
       <Group gap={6} wrap="nowrap" style={{ flexShrink: 0 }}>
-        {view !== 'explorer' && <Button size="compact-xs" variant="default" onClick={() => set({ view: 'explorer' })}>Show in Explorer</Button>}
+        {activePage !== 'papers' && <Button size="compact-xs" variant="default" onClick={() => useStore.getState().openPage('papers')}>Show in Explorer</Button>}
         {heads.length > 0 ? (
           heads.filter((b) => b.name !== t?.checked_out).slice(0, 1).map((b) => (
             <Button key={b.name} size="compact-xs" variant="light" onClick={() => checkout(b.name)}>Check out {b.name}</Button>

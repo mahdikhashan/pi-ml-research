@@ -6,7 +6,8 @@ import { useStore } from '../lib/store'
 import { Icon } from './Icon'
 
 export function askChat(text: string) {
-  useStore.setState((st) => ({ chat: { ...st.chat, open: true, draft: text } }))
+  // Focus the chat: the PR-style chat view of the center, with the question prefilled.
+  useStore.setState((st) => ({ chat: { ...st.chat, draft: text }, centerView: 'chat' }))
 }
 
 export function PaperDrawer() {

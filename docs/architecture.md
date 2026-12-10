@@ -70,14 +70,13 @@ flowchart TB
   end
   preload["preload: window.pmr<br/>(api URL, secrets, updates)"]
   subgraph REN["Renderer (ui/src/renderer/src)"]
-    store["lib/store.ts (zustand)<br/>papers · graph · jobs · trajectory · preview"]
+    store["lib/store.ts (zustand)<br/>papers · graph · jobs · trajectory · preview<br/>centerView · rail/pages widths · pages + activePage"]
     apiClient["lib/api.ts<br/>HTTP client"]
     wsClient["WebSocket /ws<br/>handleEvent · applyDelta · runUiCommand"]
-    subgraph VIEWS["Views"]
-      explorer["Explorer<br/>map · papers · questions · categories · opportunities"]
-      lineage["Lineage<br/>Trajectory · Graph · Gaps"]
-      chatPanel["ChatPanel"]
-      settings["Settings"]
+    subgraph SHELL["Shell: rail · center · pages"]
+      rail["NavRail<br/>trajectory nav (hover overlay / pinned)"]
+      center["Center: Trajectory<br/>steps + tabs Chat | Step | Changes | Snapshot"]
+      pagesPanel["PagesPanel<br/>Papers · Questions · Categories · Opportunities · Graph · Gaps (closable tab-pages + picker)"]
     end
   end
   backend(["Backend (FastAPI)"])
@@ -85,12 +84,14 @@ flowchart TB
   spawn --> preload
   secrets -- "PUT /api/secrets" --> backend
   preload --> store
-  VIEWS <--> store
+  SHELL <--> store
   store --> apiClient --> backend
   backend --> wsClient --> store
 ```
 
 ### Application tier and background jobs
+
+Background jobs (`jobs.py`) run on two `ThreadPoolExecutor`s (parallel ingest, single-worker analysis). Every job carries `id`, `kind` (`ingest` | `analyze` | `import`), `research`, `label`, `status` (`queued` | `running` | `done` | `error` | `cancelled`), `step`, `detail`, `error`, `started` / `finished` (epoch seconds) and `calls`. `POST /api/jobs/{id}/cancel` sets a cooperative cancel flag (and cancels an unstarted future); `progress(...)` raises `JobCancelled` at the next pipeline step boundary, marks the job `cancelled` and skips auto-analysis for cancelled ingests. `POST /api/jobs/{id}/retry` re-submits a failed or cancelled job with its recorded input (ingest input, research slug for analyse, or corpus import).
 
 ```mermaid
 flowchart TB
@@ -213,15 +214,23 @@ The ⚙︎ dialog (`ui/src/renderer/src/components/Settings.tsx`, pages in `comp
 - **Appearance.** Black / White / System = Mantine color scheme `dark` / `light` / `auto`, stored in `localStorage` (`pmr.color-scheme`). CSS colours are variables in `styles.css` switched by `[data-mantine-color-scheme]`; deck.gl and React Flow read `useIsDark()` (`lib/theme.ts`). The main process mirrors the choice (`theme:set` → `nativeTheme.themeSource`, `userData/theme.json`) for the title bar and window background.
 - **Icons.** One set: Lucide line icons (`lucide-react`), used only through `components/Icon.tsx` (`<Icon name="settings" />`). Names are semantic (`branch`, `verified`, `like`); add a name there before using a new icon. Step kinds and branch kinds map to names in `lib/trajectory.ts` (`KIND_ICON`, `BRANCH_ICON`). Typographic characters in text (× in "3 × 4", arrows in prose, ⌘) stay as text.
 
-## Lineage UI: trajectory, graph
+## The shell: rail, center, pages
 
-The Lineage view (`ui/src/renderer/src/views/Lineage.tsx`) has three tabs; the chosen one is kept in `localStorage` (`pmr.lineageTab`).
+The renderer is a fixed three-region shell (no view switcher; the old Explorer/Lineage tabs and the closable chat panel are gone).
 
-- **Trajectory** (`views/trajectory/Trajectory.tsx`), laid out like a git client. The sidebar lists Branches (✓ checked out, behind↓/ahead↑ of main), Forks (forked from, forks of), Questions (`q/` branches) and Methods (`m/` branches). The step list shows newest first, one row per step. Its lane graph comes from `lib/lanes.ts`, a pure git-log lane layout, and rows are virtualised. The toolbar has New branch, Ask question, Add method, Fork, Merge and Checkout (`views/trajectory/Dialogs.tsx`); each one is a single request to the trajectory API. The resizable bottom pane (`StepDetail.tsx`) has three tabs: **Step** (refs that open their node, links with basis badges, comments and likes for the step and for any branch whose head it is), **Changes** (the diff against the first parent) and **Snapshot**.
+- **Left rail** (`views/trajectory/Sidebar.tsx` in a shell region): the trajectory navigation (filter + Branches / Forks / Questions / Methods, the old Trajectory sidebar). No on-screen strip — it opens/closes only from the branch icon in the TopBar (where the old chat toggle was). Its inner edge is a drag handle for width (220–600 px, persisted as `railWidth` / `railPinned`).
+- **Center** (`views/trajectory/Trajectory.tsx`): no chunky top toolbar — just a slim subbar with the checked-out branch/tip (or MCP status) and a **Timeline | Chat** switch (`centerView`, persisted; default Chat), so either the step list (oldest first) or the PR-style chat feed fills the pane. The Chat view (`views/trajectory/ChatFeed.tsx`) merges chat messages (right-aligned rounded user bubbles, plain assistant markdown with copy/branch/method/question/fork icons + timestamp), trajectory steps and jobs (muted compact rows) into one time-ordered centered column (`max-width: 780px`). A step row expands inline into **Step / Changes / Snapshot** (`StepBody`), and the trajectory actions (`TrajActions`) sit at the end of the chat to pick the next step. There is no "New chat" button: a fresh chat session starts automatically when a new line of inquiry opens (branch, question, method, checkout, merge — `startChat()`). The composer is a rounded box containing the unstyled textarea, thumbnails, a "+" menu (**Add papers…** / **Add images…**), a **Research / Review** mode select (sent as `chat_mode` in `uiContext`), and a **model picker button** that opens a centered search modal (`components/ModelPicker.tsx`: Recent models in `localStorage`, provider groups with Free badges, and "+" / sliders shortcuts to Settings → Providers / Agent), and the send/stop button. Trajectory dialogs and the step/branch right-click menu are store-driven (`dlg`, `ctxMenu`) and mounted once in `App.tsx`.
+- **Right pages** (`views/PagesPanel.tsx` in a shell region): the Explorer subpages (Papers, Questions — each showing either the map or the list via a toggle — plus Categories and Opportunities with branch/method/question/fork/chat action icons), the remaining Lineage subpages (Graph, Gaps) and **Jobs** (`views/JobsPage.tsx`: an expandable list of jobs whose expanded output — progress, error, calls — sits on a dimmer background). The same interactive **`JobCard`** (`components/JobCard.tsx`) renders jobs inline in the chat feed: a live ticking elapsed timer (total duration once finished), progress bar, **Cancel** while queued/running and **Retry** when failed/cancelled. Open/closes only from the TopBar icon before Settings; inner edge drag-resizes (340–960 px, persisted as `pagesWidth` / `pagesPinned`). With no page open, a centered picker lists all seven pages; with pages open, "+" is a dropdown menu anchored to the tab bar that adds a page without hiding the panel. The TopBar also has icon-only New research ("+") and a conditional Analyse icon (enabled and highlighted when `needsAnalyse` detects unanalysed papers/changes since the last `analysis_completed` step). `PreviewBanner` shows above the pages while a step snapshot is previewed.
+
+The chat's `ui_*` tools were remapped, not renamed: `ui_set_view` opens the corresponding page, `ui_show_trajectory` selects the step in the center, `ui_highlight_gap` opens the Gaps page. `uiContext()` keeps its field names (`view: 'trajectory'`, `explorer_tab` = the active explorer page, `lineage_tab` = graph / gaps / trajectory) so prompts need no changes.
+
+### The pages in detail
+
+- **Trajectory** (the center, `views/trajectory/Trajectory.tsx`), laid out like a git client. The step list shows one row per step, oldest first; its lane graph comes from `lib/lanes.ts`, a pure git-log lane layout, and rows are virtualised. The toolbar has New branch, Ask question, Add method, Fork, Merge and Checkout (`views/trajectory/Dialogs.tsx`); each one is a single request to the trajectory API. The bottom pane's step tabs (**Step** — refs that open their page, links with basis badges, comments and likes for the step and for any branch whose head it is; **Changes** — the diff against the first parent; **Snapshot**) render the selected step (`StepDetail.tsx`).
 - **Graph** is the paper/method DAG. A basis filter (citation, method, similarity, dataset, task) maps edge kinds to bases: `cites` is citation; `introduces`, `uses`, `extends`, `compares` and `originates_in` are method; `evaluates_on` is dataset; `addresses` is task. "Similarity" fetches `GET similar-links` for the papers on screen and draws dashed `similar_to` edges. Clicking a paper selects every node and link on a path through it — ancestors and descendants, through papers, methods, datasets and tasks — highlights them (everything else dims) and sends the set to the chat as its selection context (`uiContext().selection`); clicking the background empties the selection, clearing the highlight and the context. A click never opens the paper; the paper opens from the node's right-click menu. Links attach to a node's left/right sides (the graph is ranked right-to-left), not its top/bottom.
-- **Gaps** (`components/GapMatrix.tsx`, full page): method × dataset (or task) coverage over every paper in the research. Dashed cells are candidate gaps; click a filled cell to select its papers, an empty one to ask the chat. The chat's `ui_highlight_gap` opens this tab.
+- **Gaps** (`components/GapMatrix.tsx`, full page): method × dataset (or task) coverage over every paper in the research. Dashed cells are candidate gaps; click a filled cell to select its papers, an empty one to ask the chat. The chat's `ui_highlight_gap` opens this page.
 
-**Preview.** The store (`lib/store.ts`) holds `trajectory`, `selectedStep` and `preview`. "Preview in Explorer" (the Snapshot tab) loads `GET snapshot?step=` into `preview`. The Explorer then shows the snapshot's papers and questions, read-only, under a banner with *Exit preview* and *Check out*. Live data is untouched, and exiting brings it back. The store refetches `GET trajectory` when a research opens and on each `trajectory` WebSocket event. `uiContext()` sends `branch`, `tip` and `selected_step` to the chat. Comments and likes (`components/Annotations.tsx`) also appear on questions and opportunities. Their author is `settings.user_name` (Settings → General → Your name).
+**Preview.** The store (`lib/store.ts`) holds `trajectory`, `selectedStep` and `preview`. "Preview in Explorer" (the Snapshot tab) loads `GET snapshot?step=` into `preview`. The Papers and Questions pages then show the snapshot's papers and questions, read-only, under a banner with *Exit preview* and *Check out*. Live data is untouched, and exiting brings it back. The store refetches `GET trajectory` when a research opens and on each `trajectory` WebSocket event. `uiContext()` sends `branch`, `tip` and `selected_step` to the chat. Comments and likes (`components/Annotations.tsx`) also appear on questions and opportunities. Their author is `settings.user_name` (Settings → General → Your name).
 
 **Renderer-only dev without the trajectory API:** add `&mock=trajectory` to the dev URL. `views/trajectory/mock.ts` then answers the trajectory endpoints from fixtures, and every other request still goes to the backend. Writes are logged to the console and to `window.__pmrMock.log`. The mock is a separate chunk that the app never loads.
 

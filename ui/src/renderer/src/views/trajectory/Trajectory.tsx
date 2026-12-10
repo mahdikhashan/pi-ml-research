@@ -1,20 +1,15 @@
-// Lineage → Trajectory: the research as a git client shows a repository. Left: branches (✓ checked out,
-// ahead/behind main), forks, question and method branches. Middle: one row per step, oldest first (tip at
-// the bottom), with a lane graph, branch pills, author, short id and date. Bottom: the selected step.
-// Click selects a step; double-click a branch head to check it out; right-click for more.
-import { Button, Loader, ScrollArea, Stack, Text, TextInput, Tooltip } from '@mantine/core'
-import { notifications } from '@mantine/notifications'
+// The app's center pane. A slim subbar shows the checked-out branch/tip (or MCP status) and a
+// Timeline | Chat switch: either the step list (oldest first, lane graph, branch pills) or the
+// PR-style chat feed fills the pane below. Trajectory actions live at the end of the chat; the
+// branch/question/method navigation lives in the left rail.
+import { Badge, Button, Group, Loader, SegmentedControl, Stack, Text, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { AnnotationCounts } from '../../components/Annotations'
-import { api } from '../../lib/api'
 import { layoutLanes, segPath, type LaneRow, type LaneSeg } from '../../lib/lanes'
-import { useStore } from '../../lib/store'
+import { useStore, type CenterView } from '../../lib/store'
 import { BRANCH_ICON, KIND_ICON, branchColors, fullTime, headsByStep, newestFirst, relTime, shortId } from '../../lib/trajectory'
-import type { Branch, Step } from '../../lib/types'
-import { TrajectoryDialogs, type DialogState } from './Dialogs'
-import { StepDetail } from './StepDetail'
-import { Icon, type IconName } from '../../components/Icon'
+import { ChatFeed } from './ChatFeed'
+import { Icon } from '../../components/Icon'
 
 const ROW_H = 26
 const LANE_W = 14
@@ -24,9 +19,9 @@ const OVERSCAN = 12
 export function Trajectory() {
   const t = useStore((s) => s.trajectory)
   const err = useStore((s) => s.trajectoryError)
-  const selected = useStore((s) => s.selectedStep)
-  const [dlg, setDlg] = useState<DialogState | null>(null)
-  const [menu, setMenu] = useState<{ x: number; y: number; step?: Step; branch?: Branch } | null>(null)
+  const view = useStore((s) => s.centerView)
+  const mcp = useStore((s) => s.chat.mcp)
+  const cur = t?.branches.find((b) => b.name === t.checked_out)
   if (!t) {
     return (
       <Stack align="center" justify="center" h="100%" gap={6} p="md">
@@ -40,145 +35,39 @@ export function Trajectory() {
       </Stack>
     )
   }
-  const open = (d: DialogState) => { setMenu(null); setDlg(d) }
   return (
-    <div className="traj" onClick={() => setMenu(null)}>
-      <PanelGroup direction="horizontal" autoSaveId="pmr.trajectory.h">
-        <Panel id="sidebar" order={1} defaultSize={22} minSize={14} maxSize={40}>
-          <Sidebar onMenu={(e, branch) => { e.preventDefault(); e.stopPropagation(); setMenu({ x: e.clientX, y: e.clientY, branch }) }} onOpen={open} />
-        </Panel>
-        <PanelResizeHandle className="resize-handle" />
-        <Panel id="main" order={2} minSize={40}>
-          <div className="traj-main">
-            <Toolbar onOpen={open} />
-            <PanelGroup direction="vertical" autoSaveId="pmr.trajectory.v">
-              <Panel id="list" order={1} defaultSize={62} minSize={20}>
-                <StepList onOpen={open} onMenu={(e, step) => { e.preventDefault(); e.stopPropagation(); setMenu({ x: e.clientX, y: e.clientY, step }) }} />
-              </Panel>
-              <PanelResizeHandle className="resize-handle-h" />
-              <Panel id="detail" order={2} defaultSize={38} minSize={12}>
-                <StepDetail stepId={selected} />
-              </Panel>
-            </PanelGroup>
-          </div>
-        </Panel>
-      </PanelGroup>
-      {menu && <ContextMenu menu={menu} onOpen={open} onClose={() => setMenu(null)} />}
-      <TrajectoryDialogs dlg={dlg} onClose={() => setDlg(null)} />
-    </div>
-  )
-}
-
-// ---------------- toolbar ----------------
-function Toolbar({ onOpen }: { onOpen: (d: DialogState) => void }) {
-  const t = useStore((s) => s.trajectory)!
-  const selected = useStore((s) => s.selectedStep)
-  const from = selected ?? undefined
-  const heads = headsByStep(t)
-  const selHead = selected ? heads[selected]?.find((b) => b.name !== t.checked_out) : undefined
-  const cur = t.branches.find((b) => b.name === t.checked_out)
-  const Tool = ({ icon, label, tip, onClick, disabled }: { icon: IconName; label: string; tip: string; onClick: () => void; disabled?: boolean }) => (
-    <Tooltip label={tip} openDelay={400}>
-      <Button size="compact-sm" variant="subtle" color="gray" onClick={onClick} disabled={disabled} leftSection={<Icon name={icon} size={15} className="tool-icon" />}>{label}</Button>
-    </Tooltip>
-  )
-  return (
-    <div className="traj-toolbar">
-      <Tool icon="branch" label="New branch" tip={selected ? `New branch from ${shortId(selected)}` : 'New branch from the tip'} onClick={() => onOpen({ kind: 'branch', from })} />
-      <Tool icon="question" label="Ask question" tip="Ask your own question: opens a q/ branch" onClick={() => onOpen({ kind: 'question', from })} />
-      <Tool icon="method" label="Add method" tip="Define a method: opens an m/ branch" onClick={() => onOpen({ kind: 'method', from })} />
-      <Tool icon="fork" label="Fork" tip={selected ? `Fork the research at ${shortId(selected)}` : 'Fork the research at the tip'} onClick={() => onOpen({ kind: 'fork', from })} />
-      <Tool icon="merge" label="Merge" tip="Merge a branch into main" onClick={() => onOpen({ kind: 'merge', branch: selHead?.name ?? (t.checked_out !== 'main' ? t.checked_out : undefined) })}
-        disabled={!t.branches.some((b) => b.name !== 'main')} />
-      <Tool icon="checkout" label="Checkout" tip={selHead ? `Check out ${selHead.name}` : 'Check out a branch'} onClick={() => onOpen({ kind: 'checkout', branch: selHead?.name })} />
-      <div style={{ flex: 1 }} />
-      <Text size="xs" c="dimmed" style={{ whiteSpace: 'nowrap' }}>
-        <span style={{ color: 'var(--mantine-color-text)' }}><Icon name={BRANCH_ICON[cur?.kind ?? 'branch'] ?? 'branch'} size={12} style={{ verticalAlign: -2, marginRight: 3 }} />{t.checked_out}</span> · tip {shortId(t.tip)} · {t.steps.length} steps
-      </Text>
-    </div>
-  )
-}
-
-// ---------------- sidebar ----------------
-function Section({ title, count, children, initial = true }: { title: string; count?: number; children: React.ReactNode; initial?: boolean }) {
-  const [open, setOpen] = useState(initial)
-  return (
-    <div className="side-section">
-      <button className="side-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} className="chev" />{title}{count != null && <span className="side-count">{count}</span>}
-      </button>
-      {open && children}
-    </div>
-  )
-}
-
-function Sidebar({ onMenu, onOpen }: { onMenu: (e: React.MouseEvent, b: Branch) => void; onOpen: (d: DialogState) => void }) {
-  const t = useStore((s) => s.trajectory)!
-  const selected = useStore((s) => s.selectedStep)
-  const researches = useStore((s) => s.researches)
-  const [filter, setFilter] = useState('')
-  const colors = branchColors(t)
-  const f = filter.trim().toLowerCase()
-  const match = (b: Branch) => !f || b.name.toLowerCase().includes(f) || (b.title || '').toLowerCase().includes(f)
-  const branches = t.branches.filter(match)
-  const questions = branches.filter((b) => b.kind === 'question')
-  const methods = branches.filter((b) => b.kind === 'method')
-  const nameOf = (slug: string, fallback: string) => researches.find((r) => r.slug === slug)?.name || fallback || slug
-  const openResearch = (slug: string) => {
-    if (!researches.some((r) => r.slug === slug)) return notifications.show({ color: 'red', title: 'Research not found', message: slug })
-    void useStore.getState().openResearch(slug)
-  }
-  const Row = ({ b, label }: { b: Branch; label?: string }) => {
-    const current = b.name === t.checked_out
-    return (
-      <div className={`side-row${selected === b.head ? ' selected' : ''}${b.merged_into ? ' merged' : ''}`} title={b.title || b.name}
-        onClick={() => useStore.getState().selectStep(b.head)} onDoubleClick={() => !current && onOpen({ kind: 'checkout', branch: b.name })} onContextMenu={(e) => onMenu(e, b)}>
-        <span className="side-check">{current && <Icon name="check" size={12} strokeWidth={2.5} />}</span>
-        <span className="side-icon" style={{ color: colors[b.name] }}><Icon name={BRANCH_ICON[b.kind] ?? 'branch'} size={13} /></span>
-        <span className="side-name" style={{ fontWeight: current ? 600 : 400 }}>{label ?? b.name}</span>
-        <AnnotationCounts likes={b.stats?.likes ?? 0} comments={b.stats?.comments ?? 0} />
-        {b.merged_into ? <span className="side-ab" title={`Merged into ${b.merged_into}`}>merged</span>
-          : (b.ahead > 0 || b.behind > 0) && b.name !== 'main' && <span className="side-ab" title={`${b.behind} behind, ${b.ahead} ahead of main`}>{b.behind > 0 && `${b.behind}↓`}{b.ahead > 0 && `${b.ahead}↑`}</span>}
-      </div>
-    )
-  }
-  return (
-    <div className="traj-side">
-      <div style={{ padding: '8px 8px 4px' }}>
-        <TextInput size="xs" placeholder="Filter" value={filter} onChange={(e) => setFilter(e.currentTarget.value)} leftSection={<Icon name="search" size={12} />} />
-      </div>
-      <ScrollArea style={{ flex: 1, minHeight: 0 }}>
-        <Section title="Branches" count={branches.length}>
-          {branches.map((b) => <Row key={b.name} b={b} />)}
-          {!branches.length && <Text size="xs" c="dimmed" px={28} py={4}>No branch matches.</Text>}
-        </Section>
-        <Section title="Forks" count={(t.forked_from ? 1 : 0) + t.forks.length}>
-          {t.forked_from && (
-            <div className="side-row" onClick={() => openResearch(t.forked_from!.research)} title={`Forked from ${t.forked_from.research} at ${shortId(t.forked_from.step)}`}>
-              <span className="side-check" /><span className="side-icon"><Icon name="forkedFrom" size={13} /></span>
-              <span className="side-name">from {nameOf(t.forked_from.research, t.forked_from.name)}</span><span className="side-ab">{shortId(t.forked_from.step)}</span>
-            </div>
+    <div className="traj" onClick={() => useStore.getState().set({ ctxMenu: null })}>
+      <div className="traj-main">
+        <Group gap={6} px="sm" py={5} wrap="nowrap" style={{ borderBottom: '1px solid var(--pmr-border)', flexShrink: 0 }}>
+          {view === 'chat' ? (
+            <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+              <Text fw={600} size="xs">Chat</Text>
+              <Text size="xs" c="dimmed">·</Text>
+              <Group gap={4} wrap="nowrap">
+                <Icon name={BRANCH_ICON[cur?.kind ?? 'branch'] ?? 'branch'} size={12} color="var(--pmr-muted)" />
+                <Text size="xs" c="dimmed">{t.checked_out}</Text>
+              </Group>
+              {mcp && Object.entries(mcp).map(([k, v]) => (
+                <Tooltip key={k} label={`${k}: ${v}`}><Badge size="xs" variant="dot" color={v === 'connected' ? 'teal' : 'gray'}>{k}</Badge></Tooltip>
+              ))}
+            </Group>
+          ) : (
+            <Text size="xs" c="dimmed" truncate>
+              <span style={{ color: 'var(--mantine-color-text)' }}><Icon name={BRANCH_ICON[cur?.kind ?? 'branch'] ?? 'branch'} size={12} style={{ verticalAlign: -2, marginRight: 3 }} />{t.checked_out}</span> · tip {shortId(t.tip)} · {t.steps.length} steps
+            </Text>
           )}
-          {t.forks.map((f) => (
-            <div key={f.research} className="side-row" onClick={() => openResearch(f.research)} title={`Open ${f.research} (forked at ${shortId(f.step)})`}>
-              <span className="side-check" /><span className="side-icon"><Icon name="fork" size={13} /></span>
-              <span className="side-name">{nameOf(f.research, f.name)}</span><span className="side-ab">{shortId(f.step)}</span>
-            </div>
-          ))}
-          {!t.forked_from && !t.forks.length && <Text size="xs" c="dimmed" px={28} py={4}>No forks. Use Fork to start a research from a step.</Text>}
-        </Section>
-        <Section title="Questions" count={questions.length}>
-          {questions.map((b) => <Row key={b.name} b={b} label={b.title || b.name} />)}
-          {!questions.length && <Text size="xs" c="dimmed" px={28} py={4}>Ask a question to open a q/ branch.</Text>}
-        </Section>
-        <Section title="Methods" count={methods.length}>
-          {methods.map((b) => <Row key={b.name} b={b} label={b.title || b.name} />)}
-          {!methods.length && <Text size="xs" c="dimmed" px={28} py={4}>Add a method to open an m/ branch.</Text>}
-        </Section>
-      </ScrollArea>
+          <div style={{ flex: 1 }} />
+          <SegmentedControl size="xs" value={view} onChange={(v) => useStore.getState().set({ centerView: v as CenterView })}
+            data={[{ value: 'timeline', label: 'Timeline' }, { value: 'chat', label: 'Chat' }]} />
+        </Group>
+        {view === 'timeline' ? <StepList /> : <ChatFeed />}
+      </div>
     </div>
   )
 }
+
+/** The trajectory actions (New branch, Ask question, Add method, Fork, Merge, Checkout) — shown in
+ *  the top toolbar and again at the end of the chat so the user can pick their next step. */
 
 // ---------------- step list ----------------
 function LaneCell({ row, lanes, dotKind }: { row: LaneRow; lanes: number; dotKind: 'tip' | 'merge' | 'normal' }) {
@@ -195,7 +84,7 @@ function LaneCell({ row, lanes, dotKind }: { row: LaneRow; lanes: number; dotKin
   )
 }
 
-function StepList({ onOpen, onMenu }: { onOpen: (d: DialogState) => void; onMenu: (e: React.MouseEvent, s: Step) => void }) {
+function StepList() {
   const t = useStore((s) => s.trajectory)!
   const selected = useStore((s) => s.selectedStep)
   const selectStep = useStore((s) => s.selectStep)
@@ -253,8 +142,10 @@ function StepList({ onOpen, onMenu }: { onOpen: (d: DialogState) => void; onMenu
           const head = hs.find((b) => b.name !== t.checked_out)
           return (
             <div key={s.id} className={`step-row${s.id === selected ? ' selected' : ''}${isTip ? ' tip' : ''}`} style={{ top: i * ROW_H, height: ROW_H }}
-              onClick={() => selectStep(s.id)} onDoubleClick={() => head && onOpen({ kind: 'checkout', branch: head.name })} onContextMenu={(e) => { selectStep(s.id); onMenu(e, s) }}>
-              <LaneCell row={lane} lanes={layout.lanes} dotKind={isTip ? 'tip' : s.parents.length > 1 ? 'merge' : 'normal'} />
+              onClick={() => selectStep(s.id)}
+              onDoubleClick={() => head && useStore.getState().openDialog({ kind: 'checkout', branch: head.name })}
+              onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); selectStep(s.id); useStore.getState().openCtxMenu({ x: e.clientX, y: e.clientY, stepId: s.id }) }}>
+              <LaneCell row={lane} lanes={layout.lanes} dotKind={isTip ? 'tip' : s.parents.length > 1 ? 'merge' : 'normal' } />
               <div className="step-msg">
                 {hs.map((b) => {
                   const cur = b.name === t.checked_out
@@ -280,32 +171,3 @@ function StepList({ onOpen, onMenu }: { onOpen: (d: DialogState) => void; onMenu
     </div>
   )
 }
-
-// ---------------- context menu ----------------
-function ContextMenu({ menu, onOpen, onClose }: { menu: { x: number; y: number; step?: Step; branch?: Branch }; onOpen: (d: DialogState) => void; onClose: () => void }) {
-  const t = useStore((s) => s.trajectory)!
-  const slug = useStore((s) => s.slug)
-  const s = useStore.getState()
-  const step = menu.step ?? t.steps.find((x) => x.id === menu.branch?.head)
-  const branch = menu.branch ?? (step ? headsByStep(t)[step.id]?.find((b) => b.name !== t.checked_out) : undefined)
-  const like = async (b: Branch) => {
-    onClose()
-    try { await api.post(`/api/r/${slug}/annotations`, { target: { type: 'branch', id: b.name }, kind: 'like' }); await s.refreshTrajectory() }
-    catch (e) { notifications.show({ color: 'red', title: 'Could not like', message: String((e as Error).message) }) }
-  }
-  return (
-    <div className="ctx-menu" style={{ left: menu.x, top: menu.y }} onClick={(e) => e.stopPropagation()}>
-      <Text size="xs" c="dimmed" px={10} py={4} truncate maw={260}>{menu.branch ? `Branch ${menu.branch.name}` : step ? `${shortId(step.id)} ${step.title}` : ''}</Text>
-      {branch && branch.name !== t.checked_out && <button onClick={() => onOpen({ kind: 'checkout', branch: branch.name })}>Check out {branch.name}</button>}
-      {branch && branch.name !== 'main' && !branch.merged_into && <button onClick={() => onOpen({ kind: 'merge', branch: branch.name })}>Merge {branch.name} into main</button>}
-      {menu.branch && <button onClick={() => like(menu.branch!)}>Like {menu.branch.name}</button>}
-      {menu.branch && <button onClick={() => { s.selectStep(menu.branch!.head); onClose() }}>Comment on {menu.branch.name}…</button>}
-      {step && step.id !== t.tip && <button onClick={async () => { onClose(); await s.previewStep(step.id); s.set({ view: 'explorer', tab: 'papers' }) }}>Preview in Explorer</button>}
-      {step && <button onClick={() => onOpen({ kind: 'branch', from: step.id })}>New branch from here…</button>}
-      {step && <button onClick={() => onOpen({ kind: 'question', from: step.id })}>Ask a question from here…</button>}
-      {step && <button onClick={() => onOpen({ kind: 'method', from: step.id })}>Add a method from here…</button>}
-      {step && <button onClick={() => onOpen({ kind: 'fork', from: step.id })}>Fork research from here…</button>}
-    </div>
-  )
-}
-
