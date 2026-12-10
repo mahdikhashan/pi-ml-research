@@ -17,7 +17,19 @@ export interface Research { slug: string; name: string; origin: string; data_sou
 export interface Job { id: string; kind: string; research?: string; label: string; status: 'queued' | 'running' | 'done' | 'error' | 'cancelled'; step?: string; detail?: any; error?: string; started: number; finished?: number; paper_id?: string; input?: string; calls?: JobCall[] }
 /** One model call of a job: a pi subagent run. */
 export interface JobCall { role: string; model: string; duration_ms?: number; cost_usd?: number | null; attempts?: number; tool_calls?: number; error?: string }
-export interface ChatMsg { role: 'user' | 'assistant'; text: string; at?: string; images?: string[]; tools?: { id: string; name: string; input: any; done?: boolean; is_error?: boolean }[]; error?: string; context?: any; pending?: boolean }
+/** One step of an assistant turn, in the order it happened: thinking, text, or a tool call (with its result). */
+export type ChatPart =
+  | { kind: 'text'; text: string; at?: string }
+  | { kind: 'thinking'; text: string; at?: string; done?: boolean }
+  | { kind: 'tool'; id: string; name: string; input?: any; at?: string; done?: boolean; is_error?: boolean; ms?: number }
+export interface ChatMsg {
+  role: 'user' | 'assistant'; text: string; at?: string; images?: string[]; context?: any; error?: string; pending?: boolean
+  /** Assistant turns only: the ordered stream (thinking / text / tool) the feed renders inline. */
+  parts?: ChatPart[]
+  /** Assistant turns only: when the turn finished (its steps and jobs are interleaved up to here). */
+  done_at?: string
+  tools?: { id: string; name: string; input: any; done?: boolean; is_error?: boolean; ms?: number }[]
+}
 export interface Opportunity { id: string; title: string; kind: string; rationale: string; from: Record<string, any>; supporting_evidence: { paper: string; evidence: string }[]; related_methods: string[]; related_datasets: string[]; novelty_check?: string; created_at: string }
 
 // Research trajectory (Lineage → Trajectory): shapes of the /api/r/{slug} trajectory endpoints.

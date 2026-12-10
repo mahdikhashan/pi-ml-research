@@ -3,7 +3,7 @@
 One Prompt call per user message: the composed chat prompt (from the prompt fragments, so overrides keep
 working), the UI context, images, the chat model and the MCP servers to attach. The service streams the
 turn's events back; they become bus events for the UI:
-{"type": "chat", "research", "chat", "event": {kind: start|init|text|tool|tool_result|done|error}}.
+{"type": "chat", "research", "chat", "event": {kind: start|init|thinking_start|thinking|thinking_end|text|tool|tool_result|done|error}}.
 
 pi runs the tools (research data + workspace UI + external MCP servers such as neurips-2026). The model
 is any pi-ai provider; the default `claude-code` runs the Claude Code CLI in the background.
@@ -15,6 +15,7 @@ import time
 import mimetypes
 import threading
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 import grpc
@@ -56,6 +57,11 @@ def _save_chat(slug: str, h: dict) -> None:
 
 def new_chat_id() -> str:
     return f"c_{uuid.uuid4().hex[:10]}"
+
+
+def _part_at() -> str:
+    """Millisecond ISO time, so a saved turn's parts and pipeline events keep their order on reload."""
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
 def _context_text(ctx: dict | None) -> str:
@@ -122,18 +128,49 @@ class ChatRunner:
         h["messages"].append({"role": "user", "text": text, "images": images, "context": ui_context, "at": now()})
         h["title"] = h.get("title") or text[:60]
         _save_chat(slug, h)
-        assistant = {"role": "assistant", "text": "", "tools": [], "at": now()}
+        assistant = {"role": "assistant", "text": "", "tools": [], "parts": [], "at": now()}
 
         def on_event(ev: dict) -> None:
             kind = ev.get("kind")
+            parts = assistant["parts"]
+            at = _part_at()
             if kind == "text":
-                assistant["text"] += ev.get("text", "")
+                text = ev.get("text", "")
+                assistant["text"] += text
+                if text:
+                    if parts and parts[-1]["kind"] == "text":
+                        parts[-1]["text"] += text
+                    else:
+                        parts.append({"kind": "text", "text": text, "at": at})
+            elif kind == "thinking_start":
+                parts.append({"kind": "thinking", "text": "", "at": at, "done": False})
+            elif kind == "thinking":
+                text = ev.get("text", "")
+                if parts and parts[-1]["kind"] == "thinking" and not parts[-1].get("done"):
+                    parts[-1]["text"] += text
+                else:
+                    parts.append({"kind": "thinking", "text": text, "at": at, "done": False})
+            elif kind == "thinking_end":
+                for p in reversed(parts):
+                    if p["kind"] == "thinking" and not p.get("done"):
+                        p["done"] = True
+                        break
             elif kind == "tool":
-                assistant["tools"].append({"id": ev.get("id"), "name": ev.get("name"), "input": ev.get("input")})
+                t = {"id": ev.get("id"), "name": ev.get("name"), "input": ev.get("input"), "at": at}
+                assistant["tools"].append(t)
+                parts.append({"kind": "tool", **t})
+            elif kind == "tool_result":
+                for t in assistant["tools"]:
+                    if t.get("id") == ev.get("id"):
+                        t.update(done=True, is_error=ev.get("is_error"), ms=ev.get("ms"))
+                for p in parts:
+                    if p["kind"] == "tool" and p.get("id") == ev.get("id"):
+                        p.update(done=True, is_error=ev.get("is_error"), ms=ev.get("ms"))
             elif kind == "init":
                 h["agent"] = {"provider": ev.get("provider"), "model": ev.get("model")}
                 self._set_mcp_status(ev.get("mcp") or {})
             elif kind in ("done", "error"):
+                assistant["done_at"] = at
                 assistant["cost_usd"] = ev.get("cost_usd")
                 if kind == "error":
                     assistant["error"] = ev.get("message")

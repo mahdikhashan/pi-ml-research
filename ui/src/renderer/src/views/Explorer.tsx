@@ -3,7 +3,7 @@
 // (cards with trajectory actions). While a step is previewed (Lineage → Snapshot), the map and lists
 // show that step's snapshot, read-only; exiting the preview restores the live research.
 import { ActionIcon, Badge, Button, Card, Group, ScrollArea, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Annotations } from '../components/Annotations'
 import { ScatterMap, type Bounds, type Point } from '../components/ScatterMap'
 import { Icon } from '../components/Icon'
@@ -238,6 +238,15 @@ const KIND_LABEL: Record<string, string> = { combine: 'Combine', transfer: 'Tran
 
 export function OpportunitiesPage() {
   const s = useStore()
+  const hl = s.highlightedOpportunity
+  // The chat's inline "opportunity" chip jumps here and flashes the card it refers to.
+  useEffect(() => {
+    if (!hl) return
+    const el = document.getElementById(`opp-${hl}`)
+    el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const t = setTimeout(() => useStore.getState().set({ highlightedOpportunity: null }), 4000)
+    return () => clearTimeout(t)
+  }, [hl, s.opportunities.length])
   if (s.preview) {
     const n = s.preview.counts.opportunities
     return (
@@ -256,7 +265,7 @@ export function OpportunitiesPage() {
           const from = (o.from?.step as string) || s.selectedStep || s.trajectory?.tip
           const fromTip = `from step ${shortId(from ?? '')}`
           return (
-            <Card key={o.id} withBorder padding="md">
+            <Card key={o.id} id={`opp-${o.id}`} withBorder padding="md" className={hl === o.id ? 'opp-highlight' : undefined}>
               <Group justify="space-between" wrap="nowrap">
                 <Text fw={600}>{o.title}</Text>
                 <Group gap={4}><Badge variant="light">{KIND_LABEL[o.kind] || o.kind}</Badge><Badge variant="outline" color="gray" size="xs">{o.from?.saved_by || 'analysis'}</Badge></Group>

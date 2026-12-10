@@ -1,7 +1,7 @@
 // The app's center pane. A slim subbar shows the checked-out branch/tip (or MCP status) and a
 // Timeline | Chat switch: either the step list (oldest first, lane graph, branch pills) or the
-// PR-style chat feed fills the pane below. Trajectory actions live at the end of the chat; the
-// branch/question/method navigation lives in the left rail.
+// PR-style chat feed fills the pane below. Branch/question/method navigation lives in the left rail;
+// the small icon row on the last assistant reply is the next-step affordance.
 import { Badge, Button, Group, Loader, SegmentedControl, Stack, Text, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnnotationCounts } from '../../components/Annotations'
@@ -65,9 +65,6 @@ export function Trajectory() {
     </div>
   )
 }
-
-/** The trajectory actions (New branch, Ask question, Add method, Fork, Merge, Checkout) — shown in
- *  the top toolbar and again at the end of the chat so the user can pick their next step. */
 
 // ---------------- step list ----------------
 function LaneCell({ row, lanes, dotKind }: { row: LaneRow; lanes: number; dotKind: 'tip' | 'merge' | 'normal' }) {
