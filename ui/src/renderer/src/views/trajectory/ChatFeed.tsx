@@ -10,13 +10,12 @@ import remarkGfm from 'remark-gfm'
 import { api, apiBase } from '../../lib/api'
 import { useStore } from '../../lib/store'
 import { branchColors, KIND_ICON, relTime, shortId } from '../../lib/trajectory'
-import type { ChatMsg, Job, Step } from '../../lib/types'
+import type { ChatMsg, ChatPart, Job, Step } from '../../lib/types'
 import { Icon } from '../../components/Icon'
 import { AddPapersDialog } from '../../components/Dialogs'
 import { JobCard } from '../../components/JobCard'
 import { ModelPickerButton } from '../../components/ModelPicker'
 import { StepBody } from './StepDetail'
-import { TrajActions } from './TrajActions'
 
 const TOOL_LABEL: Record<string, string> = {
   ui_select: 'selected on map', ui_focus: 'opened', ui_show_lineage: 'opened lineage', ui_set_view: 'switched view',
@@ -34,9 +33,15 @@ function toolLabel(name: string): string {
 }
 
 type FeedItem =
-  | { kind: 'msg'; at: number; order: number; msg: ChatMsg }
+  | { kind: 'msg'; at: number; order: number; msg: ChatMsg; mi: number }
   | { kind: 'step'; at: number; order: number; step: Step }
   | { kind: 'job'; at: number; order: number; job: Job }
+type FlowItem = Extract<FeedItem, { kind: 'step' } | { kind: 'job' }>
+
+// Trajectory timestamps are whole seconds; message and part timestamps are milliseconds. Compare
+// at the coarser resolution so a step that happened in the same second as a chat event does not
+// jump ahead of it (ties then keep arrival order).
+const sec = (t: number) => Math.floor(t / 1000)
 
 export function ChatFeed() {
   const s = useStore()
@@ -49,29 +54,50 @@ export function ChatFeed() {
   const setDraft = (d: string) => useStore.setState((st) => ({ chat: { ...st.chat, draft: d } }))
 
   // Merge the conversation and the timeline by timestamp. Messages carry their own time; older
-  // steps/jobs stay above the chat and new ones land after the messages they follow.
-  const items = useMemo<FeedItem[]>(() => {
+  // steps/jobs stay above the chat and new ones land after the messages they follow. Steps and jobs
+  // that happen while an assistant turn is running are kept with that turn (`nested`) so the turn's
+  // thinking, text, tool calls and pipeline events render in the order they happened.
+  const { feed: items, nested } = useMemo(() => {
     const out: FeedItem[] = []
     const now = Date.now()
-    s.chat.messages.forEach((m, i) => {
+    const msgTimes = s.chat.messages.map((m, i) => {
       const t = Date.parse(m.at || '')
-      out.push({ kind: 'msg', at: Number.isNaN(t) ? now + i : t, order: i, msg: m })
+      return Number.isNaN(t) ? now + i : t
     })
+    s.chat.messages.forEach((m, i) => {
+      out.push({ kind: 'msg', at: msgTimes[i], order: i, msg: m, mi: i })
+    })
+    const later: FlowItem[] = []
     s.trajectory?.steps.forEach((st, i) => {
       const t = Date.parse(st.at || '')
-      out.push({ kind: 'step', at: Number.isNaN(t) ? 0 : t, order: 100000 + i, step: st })
+      later.push({ kind: 'step', at: Number.isNaN(t) ? 0 : t, order: 100000 + i, step: st })
     })
     Object.values(s.jobs).forEach((j, i) => {
       if (j.research && j.research !== s.slug) return
-      out.push({ kind: 'job', at: (j.started || 0) * 1000, order: 200000 + i, job: j })
+      later.push({ kind: 'job', at: (j.started || 0) * 1000, order: 200000 + i, job: j })
     })
-    out.sort((a, b) => a.at - b.at || a.order - b.order)
-    return out
+    // A turn owns the steps/jobs between its start and its end (still running: until now).
+    const windows = s.chat.messages.flatMap((m, i) => {
+      if (m.role !== 'assistant') return []
+      const start = msgTimes[i]
+      let end = Date.parse(m.done_at || '')
+      if (Number.isNaN(end)) end = m.pending ? Infinity : (msgTimes[i + 1] ?? start)
+      return [{ mi: i, start, end }]
+    })
+    const nested = new Map<number, FlowItem[]>()
+    for (const it of later) {
+      let owner: (typeof windows)[number] | undefined
+      for (const w of windows) if (sec(it.at) >= sec(w.start) && sec(it.at) <= sec(w.end) && (!owner || w.start > owner.start)) owner = w
+      if (owner) nested.set(owner.mi, [...(nested.get(owner.mi) ?? []), it])
+      else out.push(it)
+    }
+    out.sort((a, b) => sec(a.at) - sec(b.at) || a.order - b.order)
+    return { feed: out, nested }
   }, [s.chat.messages, s.trajectory, s.jobs, s.slug])
 
   useEffect(() => {
     viewport.current?.scrollTo({ top: viewport.current.scrollHeight })
-  }, [items.length, s.chat.busy])
+  }, [items.length, s.chat.messages, s.chat.busy])
 
   const addImages = async (files: File[]) => {
     if (!s.slug) return
@@ -87,7 +113,7 @@ export function ChatFeed() {
     const context = s.uiContext()
     const at = new Date().toISOString()
     const user: ChatMsg = { role: 'user', text, at, images: images.map((i) => i.url), context }
-    useStore.setState((st) => ({ chat: { ...st.chat, messages: [...st.chat.messages, user, { role: 'assistant', text: '', at, tools: [], pending: true }], busy: true, draft: '' } }))
+    useStore.setState((st) => ({ chat: { ...st.chat, messages: [...st.chat.messages, user, { role: 'assistant', text: '', at, tools: [], parts: [], pending: true }], busy: true, draft: '' } }))
     const r = await api.post<{ chat_id: string }>(`/api/r/${s.slug}/chat`, { chat_id: s.chat.id, text: text || 'What does this image show, and how does it relate to the papers here?', images: images.map((i) => i.path), context })
     useStore.setState((st) => ({ chat: { ...st.chat, id: r.chat_id } }))
     setImages([])
@@ -97,8 +123,6 @@ export function ChatFeed() {
   const ctx = s.uiContext()
   const ctxLabel = ctx.focused?.label || (ctx.selection?.length ? `${ctx.selection.length} selected` : 'trajectory')
   const colors = useMemo(() => branchColors(s.trajectory), [s.trajectory])
-  const last = items[items.length - 1]
-  const lastMsg = last?.kind === 'msg' ? last.msg : undefined
 
   return (
     <div className="feed">
@@ -115,17 +139,13 @@ export function ChatFeed() {
             {items.map((it, i) => {
               const isLast = i === items.length - 1
               return it.kind === 'msg' ? (
-                <Message key={`m${i}`} m={it.msg} isLast={isLast && !s.chat.busy} />
+                <Message key={`m${i}`} m={it.msg} isLast={isLast && !s.chat.busy} nested={nested.get(it.mi)} colors={colors} />
               ) : it.kind === 'step' ? (
                 <StepEvent key={`s${it.step.id}`} step={it.step} color={colors[it.step.branch]} />
               ) : (
                 <JobCard key={`j${it.job.id}`} job={it.job} compact />
               )
             })}
-            {/* Only right after the assistant's last reply: bare buttons to pick the next step. */}
-            {!s.chat.busy && lastMsg?.role === 'assistant' && !lastMsg.pending && (
-              <div className="feed-next-actions"><TrajActions /></div>
-            )}
           </div>
         </div>
       </ScrollArea>
@@ -225,7 +245,7 @@ function imgSrc(u: string): string {
   return `${apiBase()}/api/r/${useStore.getState().slug}/attachments/${u.split('/').pop()}`
 }
 
-function Message({ m, isLast = false }: { m: ChatMsg; isLast?: boolean }) {
+function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; isLast?: boolean; nested?: FlowItem[]; colors?: Record<string, string> }) {
   const s = useStore()
   const [copied, setCopied] = useState(false)
   if (m.role === 'user') {
@@ -238,6 +258,17 @@ function Message({ m, isLast = false }: { m: ChatMsg; isLast?: boolean }) {
       </div>
     )
   }
+  // Old saved turns have text + tools but no ordered parts: show the tools before the final text.
+  const parts: ChatPart[] = m.parts?.length ? m.parts : [
+    ...(m.tools || []).map((t) => ({ kind: 'tool' as const, done: true, ...t })),
+    ...(m.text ? [{ kind: 'text' as const, text: m.text, at: m.at }] : [])
+  ]
+  // The turn's parts and the trajectory steps/jobs that ran during it, in the order they happened.
+  type Row = { at: number; seq: number; part?: ChatPart; item?: FlowItem }
+  const rows: Row[] = parts.map((part, idx) => ({ at: Date.parse(part.at || '') || 0, seq: idx, part }))
+  nested.forEach((it, idx) => rows.push({ at: it.at, seq: 100000 + idx, item: it }))
+  rows.sort((a, b) => sec(a.at) - sec(b.at) || a.seq - b.seq)
+  const lastPart = parts[parts.length - 1]
   const from = s.selectedStep ?? s.trajectory?.tip
   const copy = async () => {
     await navigator.clipboard.writeText(m.text)
@@ -246,19 +277,19 @@ function Message({ m, isLast = false }: { m: ChatMsg; isLast?: boolean }) {
   }
   return (
     <div className="chat-msg assistant">
-      {!!m.tools?.length && (
-        <Group gap={4} mb={4}>
-          {m.tools.map((t) => (
-            <Tooltip key={t.id} label={<pre style={{ margin: 0, fontSize: 11, maxWidth: 360, whiteSpace: 'pre-wrap' }}>{JSON.stringify(t.input, null, 1)}</pre>}>
-              <Badge size="xs" variant="light" tt="none" color={t.is_error ? 'red' : t.name?.startsWith('ui_') || t.name?.includes('__ui_') ? 'indigo' : 'gray'}>
-                {toolLabel(t.name || '')}
-              </Badge>
-            </Tooltip>
-          ))}
-        </Group>
-      )}
-      <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.text}</ReactMarkdown>
-      {m.pending && !m.text && <Loader size="xs" type="dots" />}
+      {rows.map((r, i) => {
+        if ('item' in r && r.item) {
+          return r.item.kind === 'step'
+            ? <StepEvent key={`n${i}`} step={r.item.step} color={colors[r.item.step.branch]} />
+            : <JobCard key={`n${i}`} job={r.item.job} compact />
+        }
+        const part = r.part!
+        if (part.kind === 'thinking') {
+          return <ThinkingBlock key={`p${i}`} text={part.text} live={!!m.pending && part === lastPart} />
+        }
+        if (part.kind === 'tool') return <ToolRow key={`p${i}`} t={part} />
+        return <div key={`p${i}`} className="chat-text"><ReactMarkdown remarkPlugins={[remarkGfm]}>{part.text}</ReactMarkdown></div>
+      })}
       {m.error && <Text size="xs" c="red">{m.error}</Text>}
       {isLast && !!m.text && !m.pending ? (
         <Group gap={2} mt={4} wrap="nowrap">
@@ -273,6 +304,52 @@ function Message({ m, isLast = false }: { m: ChatMsg; isLast?: boolean }) {
       ) : m.at ? (
         <Text size="xs" c="dimmed" mt={2}>{relTime(m.at)}</Text>
       ) : null}
+      {m.pending && (
+        <div className="chat-working" role="status" aria-live="polite">
+          <span className="chat-working-text">Working</span>
+          <span className="chat-working-dots"><i /><i /><i /></span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** The model's reasoning for one stretch of the turn: collapsed when done, open while it streams. */
+function ThinkingBlock({ text, live }: { text: string; live: boolean }) {
+  const [open, setOpen] = useState(live)
+  const touched = useRef(false)
+  useEffect(() => { if (!touched.current) setOpen(live) }, [live])
+  const toggle = () => { touched.current = true; setOpen((o) => !o) }
+  return (
+    <div className="chat-thinking">
+      <button type="button" className="chat-thinking-head" onClick={toggle} aria-expanded={open}>
+        <Icon name="thinking" size={13} />
+        <span className="chat-thinking-label">Thinking{live ? '…' : ''}</span>
+        {!live && <span className="feed-meta">{text.trim().split(/\s+/).filter(Boolean).length} words</span>}
+        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
+      </button>
+      {open && <div className="chat-thinking-body">{text}{live && <span className="caret">▍</span>}</div>}
+    </div>
+  )
+}
+
+/** One tool call, inline in the turn: spinner while it runs, then its duration and error state. */
+function ToolRow({ t }: { t: Extract<ChatPart, { kind: 'tool' }> }) {
+  const [open, setOpen] = useState(false)
+  const state = !t.done
+    ? <Loader size={10} color="gray" />
+    : t.is_error
+      ? <Icon name="disputed" size={12} color="var(--mantine-color-red-6)" />
+      : <Icon name="check" size={12} color="var(--mantine-color-teal-6)" />
+  return (
+    <div className={`chat-tool${t.is_error ? ' error' : ''}`}>
+      <button type="button" className="chat-tool-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        {state}
+        <span className="chat-tool-label">{toolLabel(t.name || '')}</span>
+        {t.done && t.ms != null && <span className="feed-meta">{Math.round(t.ms)} ms</span>}
+        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
+      </button>
+      {open && <pre className="chat-tool-args">{JSON.stringify(t.input ?? {}, null, 1)}</pre>}
     </div>
   )
 }

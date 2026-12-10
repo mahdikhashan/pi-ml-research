@@ -3,7 +3,8 @@
 // the pipeline agents. pi's own coding tools (shell, files) are off: the chat has the research tools and
 // the attached MCP servers only. The model is any pi-ai provider; the default, "claude-code", runs the
 // Claude Code CLI in the background (claude-code/).
-// Events go to the caller's `emit` (the Prompt stream): {kind: start|init|text|tool|tool_result|done|error}.
+// Events go to the caller's `emit` (the Prompt stream):
+// {kind: start|init|thinking_start|thinking|thinking_end|text|tool|tool_result|done|error}.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -109,6 +110,12 @@ function onAgentEvent(chat: Chat, event: AgentEvent): void {
       if (e.type === "text_delta") {
         chat.emittedText = true;
         chat.emit({ kind: "text", text: e.delta });
+      } else if (e.type === "thinking_start") {
+        chat.emit({ kind: "thinking_start" });
+      } else if (e.type === "thinking_delta") {
+        chat.emit({ kind: "thinking", text: e.delta });
+      } else if (e.type === "thinking_end") {
+        chat.emit({ kind: "thinking_end" });
       }
       break;
     }

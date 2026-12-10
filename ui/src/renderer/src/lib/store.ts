@@ -469,34 +469,67 @@ function applyChatEvent(ev: any): void {
   const s = useStore.getState()
   const msgs = [...s.chat.messages]
   let last = msgs[msgs.length - 1]
+  const at = new Date().toISOString()
   if (!last || last.role !== 'assistant' || !last.pending) {
-    last = { role: 'assistant', text: '', tools: [], pending: true }
+    last = { role: 'assistant', text: '', tools: [], parts: [], at, pending: true }
     msgs.push(last)
   } else {
-    last = { ...last, tools: [...(last.tools || [])] }
+    last = { ...last, tools: [...(last.tools || [])], parts: [...(last.parts || [])] }
     msgs[msgs.length - 1] = last
+  }
+  // Append to the open part of a kind, or start a new one, so parts keep the order events happened in.
+  const append = (kind: 'text' | 'thinking', text: string) => {
+    const parts = last.parts!
+    const tail = parts[parts.length - 1]
+    if (tail?.kind === 'text' && kind === 'text') parts[parts.length - 1] = { ...tail, text: tail.text + text }
+    else if (tail?.kind === 'thinking' && kind === 'thinking' && !tail.done) parts[parts.length - 1] = { ...tail, text: tail.text + text }
+    else if (kind === 'thinking') parts.push({ kind: 'thinking', text, at, done: false })
+    else parts.push({ kind: 'text', text, at })
   }
   let busy = true
   switch (ev.kind) {
     case 'init':
       s.set({ chat: { ...s.chat, mcp: ev.mcp } })
       return
+    case 'thinking_start': {
+      const tail = last.parts![last.parts!.length - 1]
+      if (tail?.kind !== 'thinking' || tail.done) last.parts!.push({ kind: 'thinking', text: '', at, done: false })
+      break
+    }
+    case 'thinking':
+      append('thinking', ev.text ?? '')
+      break
+    case 'thinking_end': {
+      const parts = last.parts!
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i]
+        if (p.kind === 'thinking' && !p.done) { parts[i] = { ...p, done: true }; break }
+      }
+      break
+    }
     case 'text':
       last.text += ev.text
+      append('text', ev.text)
       break
-    case 'tool':
-      last.tools!.push({ id: ev.id, name: ev.name, input: ev.input })
+    case 'tool': {
+      const t = { id: ev.id, name: ev.name, input: ev.input, at, done: false }
+      last.tools!.push(t)
+      last.parts!.push({ kind: 'tool', ...t })
       break
+    }
     case 'tool_result':
-      last.tools = last.tools!.map((t) => (t.id === ev.id ? { ...t, done: true, is_error: ev.is_error } : t))
+      last.tools = last.tools!.map((t) => (t.id === ev.id ? { ...t, done: true, is_error: ev.is_error, ms: ev.ms } : t))
+      last.parts = last.parts!.map((p) => (p.kind === 'tool' && p.id === ev.id ? { ...p, done: true, is_error: ev.is_error, ms: ev.ms } : p))
       break
     case 'done':
       last.pending = false
+      last.done_at = at
       busy = false
       break
     case 'error':
       last.error = ev.message
       last.pending = false
+      last.done_at = at
       busy = false
       break
   }
