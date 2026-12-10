@@ -176,10 +176,169 @@ class Workspace:
         for m in self.methods.values():
             batch += self._user_method_ops(m)
         batch += [{"op": "remove_node", "id": i} for i in self.removed]
-        self.index.apply(json.dumps(batch))
+        self.index.apply(json.dumps(self._stamp(batch)))
         if last_rev >= self.index.rev:
             self.index.rev = last_rev + 1
         return self.index
+
+    # ---- node timestamps & history ------------------------------------------------------------
+
+    def _timestamp_map(self) -> dict[str, dict]:
+        """Per-node timestamps derived from the checked-out branch's ledger history:
+        `added_at` / `added_by` / `added_step` (the first step that introduced the node) and
+        `updated_at` (the latest step touching it). Deterministic across checkouts and rebuilds."""
+        key = (len(self.traj.steps), self.traj.tip)
+        cached = getattr(self, "_ts_cache", None)
+        if cached and cached[0] == key:
+            return cached[1]
+        anc = self.traj.ancestors(self.traj.tip)
+        out: dict[str, dict] = {}
+        fold = trajectory._Fold()
+
+        def touch(nid: str | None, step: dict, introduce: bool = False) -> None:
+            if not nid or not isinstance(nid, str):
+                return
+            rec = out.setdefault(nid, {})
+            at = step.get("at") or ""
+            if at and (not rec.get("updated_at") or at >= rec["updated_at"]):
+                rec["updated_at"] = at
+            if introduce and "added_at" not in rec:
+                rec["added_at"] = at or None
+                rec["added_by"] = step.get("author")
+                rec["added_step"] = step["id"]
+
+        for s in self.traj.steps:
+            if s["id"] not in anc:
+                continue
+            kind, p = s["kind"], s.get("payload") or {}
+            if kind == "paper_added":
+                touch(p.get("id"), s, introduce=True)
+            elif kind == "corpus_loaded":
+                # Papers the corpus introduced at this step (not every paper the research holds now).
+                before = set(fold.members)
+                fold.apply(s)
+                for pid in fold.members - before:
+                    touch(pid, s, introduce=True)
+            elif kind == "question_asked" and p.get("question_id"):
+                touch(f"q:{p['question_id']}", s, introduce=True)
+                for pid in p.get("paper_ids") or []:
+                    touch(pid, s)
+            elif kind == "method_added" and p.get("key"):
+                touch(f"m:{p['key']}", s, introduce=True)
+            elif kind in ("node_removed", "node_restored"):
+                touch(p.get("id"), s)
+            elif kind == "entity_linked":
+                touch(p.get("alias"), s)
+                touch(p.get("target"), s)
+            if kind in ("paper_added", "node_removed", "node_restored", "question_asked", "method_added", "fork"):
+                fold.apply(s)
+        analysis_at = (self.analysis_meta or {}).get("at")
+        if analysis_at:
+            for qid, q in self.questions.items():
+                if q.origin == "analysis":
+                    rec = out.setdefault(question_node(qid), {})
+                    rec.setdefault("added_at", analysis_at)
+                    rec.setdefault("updated_at", analysis_at)
+                    rec.setdefault("added_by", "pipeline")
+        self._ts_cache = (key, out)
+        return out
+
+    def _stamp(self, ops: list[dict]) -> list[dict]:
+        """Merge ledger-derived `added_at` / `added_by` / `added_step` / `updated_at` into upsert attrs."""
+        ts = self._timestamp_map()
+        for op in ops:
+            if op.get("op") == "upsert_node":
+                extra = ts.get(op["id"])
+                if extra:
+                    attrs = dict(op.get("attrs") or {})
+                    for k, v in extra.items():
+                        if v is not None and k not in attrs:
+                            attrs[k] = v
+                    op["attrs"] = attrs
+        return ops
+
+    def node_history(self, node_id: str, limit: int = 20) -> list[dict]:
+        """The trajectory steps (newest first) that introduced, changed, removed or restored a node."""
+        anc = self.traj.ancestors(self.traj.tip)
+        fold = trajectory._Fold()
+        hits: list[dict] = []
+        for s in self.traj.steps:
+            kind, p = s["kind"], s.get("payload") or {}
+            ids = {p.get("id"), f"q:{p['question_id']}" if p.get("question_id") else None,
+                   f"m:{p['key']}" if p.get("key") else None, p.get("alias"), p.get("target")}
+            if kind == "corpus_loaded":
+                before = set(fold.members)
+                fold.apply(s)
+                ids |= fold.members - before
+            if node_id in ids and s["id"] in anc:
+                hits.append({"step_id": s["id"], "at": s["at"], "author": s["author"], "kind": s["kind"],
+                             "branch": s["branch"], "title": s.get("title") or s["kind"]})
+            if kind in ("paper_added", "node_removed", "node_restored", "question_asked", "method_added", "fork"):
+                fold.apply(s)
+        return list(reversed(hits))[:limit]
+
+    def _label_of(self, nid: str) -> str:
+        n = self.index.get_node(nid)
+        if n:
+            return json.loads(n)["label"]
+        if nid.startswith("q:"):
+            q = self.all_questions().get(nid[2:])
+            return q.label if q else nid
+        p = library.get_paper(nid) if not nid.startswith(("m:", "d:", "t:", "q:")) else None
+        return p.title if p else nid
+
+    def recent_changes(self, limit: int = 30, kind: str | None = None) -> list[dict]:
+        """Recent trajectory changes on the checked-out branch, newest first, with resolved node labels.
+        `kind` filters to a group: papers | methods | questions | opportunities | analysis."""
+        groups = {
+            "papers": {"paper_added", "node_removed", "node_restored", "corpus_loaded"},
+            "methods": {"method_added", "entity_linked"},
+            "questions": {"question_asked"},
+            "opportunities": {"opportunity_saved"},
+            "analysis": {"analysis_completed"},
+        }
+        want = groups.get(kind) if kind else None
+        anc = self.traj.ancestors(self.traj.tip)
+        out: list[dict] = []
+        for s in reversed(self.traj.steps):
+            if s["id"] not in anc:
+                continue
+            skind, p = s["kind"], s.get("payload") or {}
+            if want and skind not in want:
+                continue
+            if kind == "papers" and skind in ("node_removed", "node_restored") and str(p.get("id", "")).startswith(("m:", "d:", "t:", "q:")):
+                continue
+            base = {"step_id": s["id"], "at": s["at"], "author": s["author"], "kind": skind,
+                    "branch": s["branch"], "title": s.get("title") or skind.replace("_", " ")}
+            ids: list[str] = []
+            if skind in ("paper_added", "node_removed", "node_restored"):
+                ids = [p["id"]] if p.get("id") else []
+            elif skind == "question_asked":
+                ids = ([f"q:{p['question_id']}"] if p.get("question_id") else []) + list(p.get("paper_ids") or [])
+            elif skind == "method_added":
+                ids = ([f"m:{p['key']}"] if p.get("key") else []) + list(p.get("builds_on") or [])
+            elif skind == "entity_linked":
+                ids = [x for x in (p.get("alias"), p.get("target")) if x]
+            elif skind == "opportunity_saved":
+                opp = next((o for o in self.opportunities if o.id == p.get("id")), None)
+                base["opportunity"] = {"id": p.get("id"), "title": opp.title if opp else p.get("id")}
+            elif skind == "corpus_loaded":
+                base["count"] = p.get("papers")
+            elif skind == "analysis_completed":
+                base["nodes"] = [{"id": question_node(q.id), "kind": "question", "label": q.label}
+                                 for q in self.questions.values() if q.origin == "analysis"][:10]
+                out.append(base)
+                if len(out) >= limit:
+                    break
+                continue
+            if skind != "analysis_completed":
+                base["nodes"] = [{"id": nid, "kind": (json.loads(self.index.get_node(nid))["kind"] if self.index.get_node(nid)
+                                                    else nid.split(":", 1)[0] if ":" in nid else "paper"),
+                                  "label": self._label_of(nid)} for nid in ids if isinstance(nid, str) and nid][:12]
+            out.append(base)
+            if len(out) >= limit:
+                break
+        return out
 
     def _load_corpus_into_index(self) -> None:
         cps = neurips_corpus.papers()
@@ -188,7 +347,7 @@ class Workspace:
             ops.append({"op": "upsert_node", "id": p.id, "kind": "paper", "label": p.title,
                         "attrs": {"year": p.year, "paper_type": p.paper_type, "origin": "corpus"}})
             ops.append({"op": "set_text", "id": p.id, "text": self._paper_text(p)})
-        self.index.apply(json.dumps(ops))
+        self.index.apply(json.dumps(self._stamp(ops)))
         emb = corpus_embeddings()
         if emb:
             ids = emb["ids"]
@@ -333,10 +492,10 @@ class Workspace:
             step = self._ledger({"type": "question_asked", "question_id": q.id, "question": q.question,
                                  "label": q.label, "paper_ids": q.paper_ids})
             nid = question_node(q.id)
-            self.apply([{"op": "upsert_node", "id": nid, "kind": "question", "label": q.label,
-                         "attrs": {"n_papers": len(q.paper_ids), "status": None, "origin": "user"}},
-                        *[{"op": "add_edge", "src": pid, "dst": nid, "kind": "asks"} for pid in q.paper_ids],
-                        {"op": "restore_node", "id": nid}])
+            self.apply(self._stamp([{"op": "upsert_node", "id": nid, "kind": "question", "label": q.label,
+                                     "attrs": {"n_papers": len(q.paper_ids), "status": None, "origin": "user"}},
+                                    *[{"op": "add_edge", "src": pid, "dst": nid, "kind": "asks"} for pid in q.paper_ids],
+                                    {"op": "restore_node", "id": nid}]))
             self.save_state()
         self.schedule_views()
         bus.publish({"type": "records", "research": self.slug, "questions": True})
@@ -346,7 +505,7 @@ class Workspace:
         with self.lock:
             self.methods[m["key"]] = m
             step = self._ledger({"type": "method_added", **m})
-            self.apply(self._user_method_ops(m) + [{"op": "restore_node", "id": method_node(m["key"])}])
+            self.apply(self._stamp(self._user_method_ops(m)) + [{"op": "restore_node", "id": method_node(m["key"])}])
             self.save_state()
         self.schedule_views()
         return step
@@ -375,7 +534,7 @@ class Workspace:
             self.removed.discard(p.id)
             self._set_paper_vectors(p)
             self._set_entity_vectors(p)
-            delta = self.apply(self._paper_ops(p) + [{"op": "restore_node", "id": p.id}])
+            delta = self.apply(self._stamp(self._paper_ops(p)) + [{"op": "restore_node", "id": p.id}])
             self.place(p.id)
             self.save_state()
         self.schedule_views()
@@ -533,6 +692,7 @@ class Workspace:
     def paper_rows(self, only: list[str] | None = None, ids: list[str] | None = None) -> list[dict]:
         """Rows for the visible papers (or for `ids`, e.g. the papers of a snapshot)."""
         rows = []
+        ts = self._timestamp_map()
         ids = self.visible_papers() if ids is None else ids
         if only is not None:
             want = set(only)
@@ -552,11 +712,13 @@ class Workspace:
                 "category": p.category or "Unsorted", "group": p.group, "origin": p.origin, "maps": maps,
                 "summary": p.summary, "keywords": p.keywords[:6], "question_ids": p.question_ids,
                 "n_methods": len(p.methods), "n_datasets": len(p.datasets),
+                "added_at": ts.get(pid, {}).get("added_at"), "updated_at": ts.get(pid, {}).get("updated_at"),
             })
         return rows
 
     def question_rows(self) -> list[dict]:
         vis = set(self.visible_papers())
+        ts = self._timestamp_map()
         rows = []
         for q in self.all_questions().values():
             pids = [p for p in q.paper_ids if p in vis]
@@ -568,7 +730,8 @@ class Workspace:
             if q.origin == "corpus" and q.map_x is not None:
                 c = [q.map_x, q.map_y]
             rows.append({**q.model_dump(exclude={"paper_ids"}), "paper_ids": pids, "n_papers": len(pids),
-                         "map": c, "answered": q.id in self.answers or bool(self.answer(q.id))})
+                         "map": c, "answered": q.id in self.answers or bool(self.answer(q.id)),
+                         "added_at": ts.get(question_node(q.id), {}).get("added_at")})
         rows.sort(key=lambda r: -r["n_papers"])
         return rows
 
@@ -597,10 +760,13 @@ class Workspace:
             vis = self.visible_papers()
             extracted = [pid for pid in vis if library.has_paper(pid)]
             with (vd / "papers.jsonl").open("w") as f:
+                ts = self._timestamp_map()
                 for pid in extracted:
                     r = self.record(pid)
                     if r:
-                        f.write(r.model_dump_json(by_alias=True) + "\n")
+                        extra = ts.get(pid, {})
+                        f.write(json.dumps({**r.model_dump(by_alias=True), "added_at": extra.get("added_at"),
+                                            "updated_at": extra.get("updated_at")}) + "\n")
             qs = [q for q in self.all_questions().values() if q.origin == "analysis"]
             (vd / "questions.jsonl").write_text("".join(q.model_dump_json() + "\n" for q in qs))
             (vd / "answers.jsonl").write_text("".join(a.model_dump_json() + "\n" for k, a in self.answers.items() if not k.startswith("nq")))
@@ -616,6 +782,7 @@ class Workspace:
             (vd / "hierarchy.json").write_text(json.dumps({"paper_categories": [
                 {"name": c, "n_papers": len(v)} for c, v in sorted(cats.items(), key=lambda x: -len(x[1]))]}, indent=1))
             (vd / "opportunities.jsonl").write_text("".join(o.model_dump_json(by_alias=True) + "\n" for o in self.opportunities))
+            (vd / "changes.jsonl").write_text("".join(json.dumps(c) + "\n" for c in self.recent_changes(200)))
             qd = self.dir / "q"
             qd.mkdir(exist_ok=True)
             for q in qs:
@@ -625,8 +792,9 @@ class Workspace:
     def llms_txt(self, pids: list[str], qs: list[Question]) -> str:
         L = [f"# {self.meta.name}", "", f"> Research workspace `{self.slug}` in the pi-ml-research. "
              f"{len(pids)} extracted papers, {len(qs)} research questions, {len(self.opportunities)} opportunities.",
-             "", "Files: views/papers.jsonl (paper records), views/questions.jsonl, views/answers.jsonl, "
-             "views/entities.jsonl (methods, datasets, tasks), views/edges.jsonl (graph), views/opportunities.jsonl. "
+             "", "Files: views/papers.jsonl (paper records with added_at/updated_at), views/questions.jsonl, views/answers.jsonl, "
+             "views/entities.jsonl (methods, datasets, tasks, with ledger timestamps in attrs), views/edges.jsonl (graph), "
+             "views/opportunities.jsonl, views/changes.jsonl (recent trajectory changes, newest first). "
              "Per-paper Markdown lives in the global library (library/p/<id>.md); per-question Markdown in q/<id>.md.",
              "", "## Papers", ""]
         for pid in pids:
