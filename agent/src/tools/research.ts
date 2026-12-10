@@ -59,12 +59,16 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
   const t = (name: string, label: string, description: string, parameters: object, run: Run) => tool(name, label, description, parameters, run, getCtx);
   return [
     // ---- reading -------------------------------------------------------------------------------
-    t("list_papers", "list papers", "Every visible paper in the research: id, title, year, type, category, #methods, #datasets.",
+    t("list_papers", "list papers", "Every visible paper in the research, most recently added first: id, title, year, type, category, #methods, #datasets, added_at (ISO timestamp of when it entered this research).",
       obj({ limit: opt(int({ minimum: 1, maximum: 2000 })) }),
       async (a, c, s) => {
         const rows = ((await get(c, "/papers", undefined, s)) as any).papers as any[];
-        return rows.slice(0, a.limit ?? 200).map((r) => ({ id: r.id, title: r.title, year: r.year, paper_type: r.paper_type, category: r.category, n_methods: r.n_methods, n_datasets: r.n_datasets, origin: r.origin }));
+        rows.sort((x, y) => String(y.added_at ?? "").localeCompare(String(x.added_at ?? "")));
+        return rows.slice(0, a.limit ?? 200).map((r) => ({ id: r.id, title: r.title, year: r.year, paper_type: r.paper_type, category: r.category, n_methods: r.n_methods, n_datasets: r.n_datasets, origin: r.origin, added_at: r.added_at ?? null }));
       }),
+    t("recent_changes", "read recent changes", "Most recent trajectory changes on the checked-out branch (newest first): step_id, at (ISO timestamp), author, kind, branch, title, and affected nodes with labels. kind='papers' lists papers added/removed/restored.",
+      obj({ limit: opt(int({ minimum: 1, maximum: 200 })), kind: opt(StringEnum(["papers", "methods", "questions", "opportunities", "analysis"])) }),
+      async (a, c, s) => ((await get(c, "/changes", { limit: a.limit ?? 20, kind: a.kind }, s)) as any).changes),
     t("search_papers", "search papers", "BM25 keyword search over papers in this research (title, keywords, summary, problem, method, entity names).",
       obj({ query: str(), limit: opt(int({ minimum: 1, maximum: 50 })) }),
       async (a, c, s) => ((await get(c, "/search", { q: a.query, k: a.limit ?? 10, kind: "paper" }, s)) as any).hits),
@@ -81,11 +85,11 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
         const p = (await get(c, `/papers/${enc(a.paper_id)}`, undefined, s)) as any;
         delete p.references;
         if (a.detail === "false") {
-          return { id: p.id, title: p.title, year: p.year, paper_type: p.paper_type, summary: p.summary, problem_statement: p.problem_statement, category: p.category, question_ids: p.question_ids, methods: (p.methods ?? []).map((m: any) => m.key), datasets: (p.datasets ?? []).map((d: any) => d.key) };
+          return { id: p.id, title: p.title, year: p.year, paper_type: p.paper_type, summary: p.summary, problem_statement: p.problem_statement, category: p.category, question_ids: p.question_ids, added_at: p.added_at ?? null, methods: (p.methods ?? []).map((m: any) => m.key), datasets: (p.datasets ?? []).map((d: any) => d.key) };
         }
         return p;
       }),
-    t("get_node", "read node", "Any graph node (paper, method m:…, dataset d:…, task t:…, question q:…, cited ref) with its direct neighbours.",
+    t("get_node", "read node", "Any graph node (paper, method m:…, dataset d:…, task t:…, question q:…, cited ref) with its direct neighbours, ledger timestamps in attrs (added_at, added_by, added_step, updated_at) and step history.",
       obj({ node_id: str() }), async (a, c, s) => get(c, `/node/${enc(a.node_id)}`, undefined, s)),
     t("lineage", "trace lineage", "Lineage subgraph from a node. up = ancestors (paper → methods it uses → papers they originate in), down = descendants (who builds on it), both.",
       obj({ node_id: str(), depth: opt(int({ minimum: 1, maximum: 4 })), direction: opt(DIR) }),
@@ -98,9 +102,9 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
     t("gap_matrix", "read gap matrix", "Co-occurrence matrix over visible papers (e.g. method × dataset). Empty cells inside well-filled rows and columns are candidate gaps. Filled cells list their papers.",
       obj({ rows: opt(AXIS), cols: opt(AXIS), paper_ids: opt(arr(str())) }),
       async (a, c, s) => get(c, "/coverage", { row: a.rows ?? "method", col: a.cols ?? "dataset", papers: a.paper_ids?.join(",") }, s)),
-    t("list_questions", "list questions", "Research questions in this research (shared problems), most papers first, with status and bottom line.",
+    t("list_questions", "list questions", "Research questions in this research (shared problems), most papers first, with status, added_at and bottom line.",
       obj({ limit: opt(int({ minimum: 1, maximum: 900 })) }),
-      async (a, c, s) => (((await get(c, "/questions", undefined, s)) as any).questions as any[]).slice(0, a.limit ?? 50).map((q) => ({ id: q.id, label: q.label, question: q.question, n_papers: q.n_papers, status: q.status, answered: q.answered, bottom_line: q.bottom_line, origin: q.origin }))),
+      async (a, c, s) => (((await get(c, "/questions", undefined, s)) as any).questions as any[]).slice(0, a.limit ?? 50).map((q) => ({ id: q.id, label: q.label, question: q.question, n_papers: q.n_papers, status: q.status, answered: q.answered, added_at: q.added_at ?? null, bottom_line: q.bottom_line, origin: q.origin }))),
     t("get_question", "read question", "A research question, its papers and approaches, and its checked answer if any.",
       obj({ question_id: str() }), async (a, c, s) => get(c, `/questions/${enc(a.question_id)}`, undefined, s)),
     t("get_answer", "read answer", "The checked answer of a question: bottom_line, convergence, contested, isolated, gaps, verification.",

@@ -49,7 +49,7 @@ export default function (pi: ExtensionAPI) {
   pi.registerTool({
     name: "get_node",
     label: "read node",
-    description: "Any graph node (paper, method m:…, dataset d:…, task t:…, question q:…, cited ref) with its direct neighbours.",
+    description: "Any graph node (paper, method m:…, dataset d:…, task t:…, question q:…, cited ref) with its direct neighbours, ledger timestamps in attrs (added_at, added_by, added_step, updated_at) and step history.",
     parameters: Type.Object({
       research: Type.String({ description: "The research id given in the task." }),
       node_id: Type.String(),

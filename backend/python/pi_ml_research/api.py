@@ -308,7 +308,10 @@ def paper(slug: str, pid: str) -> dict:
     p = ws.record(pid)
     if p is None:
         raise HTTPException(404, f"paper {pid!r} not found")
-    return {**p.model_dump(by_alias=True), "removed": pid in ws.removed}
+    ts = ws._timestamp_map().get(pid, {})
+    return {**p.model_dump(by_alias=True), "removed": pid in ws.removed,
+            "added_at": ts.get("added_at"), "added_by": ts.get("added_by"), "added_step": ts.get("added_step"),
+            "updated_at": ts.get("updated_at")}
 
 
 class AddPapers(BaseModel):
@@ -364,7 +367,13 @@ def node(slug: str, node_id: str) -> dict:
     if not n:
         raise HTTPException(404, node_id)
     sub = json.loads(ws.index.subgraph([node_id], 1, "both", None))
-    return {"node": json.loads(n), "neighbors": sub}
+    return {"node": json.loads(n), "neighbors": sub, "history": ws.node_history(node_id)}
+
+
+@app.get("/api/r/{slug}/changes")
+def changes(slug: str, limit: int = 30, kind: str | None = None) -> dict:
+    """Recent trajectory changes on the checked-out branch, newest first, with resolved node labels."""
+    return {"changes": ws_or_404(slug).recent_changes(limit, kind)}
 
 
 @app.get("/api/r/{slug}/subgraph")

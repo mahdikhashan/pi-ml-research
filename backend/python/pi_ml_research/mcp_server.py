@@ -26,7 +26,8 @@ mcp = MCPServer(
         "extracted methods, datasets and lineage; research questions with checked answers (convergence, contested, "
         "gaps); a method x dataset coverage matrix; saved opportunities. ui_* tools drive the workspace the "
         "researcher is looking at. Paper ids look like 'arxiv:1706.03762' or 'p156764'; method nodes 'm:<key>', "
-        "dataset nodes 'd:<key>', questions 'q:<id>'."
+        "dataset nodes 'd:<key>', questions 'q:<id>'. Nodes carry ledger timestamps (added_at, updated_at, added_by, "
+        "added_step) and get_node returns the node's step history; recent_changes lists the newest trajectory changes."
     ),
 )
 
@@ -53,10 +54,19 @@ def _ui(command: dict) -> dict:
 
 @mcp.tool()
 def list_papers(limit: int = 200) -> list[dict]:
-    """Every visible paper in the research: id, title, year, type, category, #methods, #datasets."""
+    """Every visible paper in the research, most recently added first: id, title, year, type, category,
+    #methods, #datasets, added_at (ISO timestamp of when it entered this research)."""
     rows = _get("/papers")["papers"]
-    keep = ("id", "title", "year", "paper_type", "category", "n_methods", "n_datasets", "origin")
+    rows.sort(key=lambda r: r.get("added_at") or "", reverse=True)
+    keep = ("id", "title", "year", "paper_type", "category", "n_methods", "n_datasets", "origin", "added_at")
     return [{k: r.get(k) for k in keep} for r in rows[:limit]]
+
+
+@mcp.tool()
+def recent_changes(limit: int = 20, kind: Literal["papers", "methods", "questions", "opportunities", "analysis"] | None = None) -> list[dict]:
+    """Most recent trajectory changes on the checked-out branch (newest first): step_id, at (ISO timestamp),
+    author, kind, branch, title, and the affected nodes with labels. kind="papers" lists papers added/removed/restored."""
+    return _get("/changes", limit=limit, kind=kind)["changes"]
 
 
 @mcp.tool()
@@ -80,7 +90,7 @@ def get_paper(paper_id: str, detail: bool = True) -> dict:
     limitations and future work. detail=False returns the short fields only."""
     p = _get(f"/papers/{paper_id}")
     if not detail:
-        keep = ("id", "title", "year", "paper_type", "summary", "problem_statement", "category", "question_ids")
+        keep = ("id", "title", "year", "paper_type", "summary", "problem_statement", "category", "question_ids", "added_at")
         p = {k: p.get(k) for k in keep} | {"methods": [m["key"] for m in p.get("methods", [])],
                                             "datasets": [d["key"] for d in p.get("datasets", [])]}
     else:
@@ -90,7 +100,9 @@ def get_paper(paper_id: str, detail: bool = True) -> dict:
 
 @mcp.tool()
 def get_node(node_id: str) -> dict:
-    """Any graph node (paper, method m:..., dataset d:..., task t:..., question q:..., ref) with its direct neighbours."""
+    """Any graph node (paper, method m:..., dataset d:..., task t:..., question q:..., ref) with its direct
+    neighbours. Node attrs carry ledger timestamps: added_at, added_by, added_step, updated_at. `history` lists
+    the trajectory steps that introduced, changed, removed or restored it (newest first)."""
     return _get(f"/node/{node_id}")
 
 
@@ -123,8 +135,8 @@ def gap_matrix(rows: Literal["method", "dataset", "task"] = "method", cols: Lite
 
 @mcp.tool()
 def list_questions(limit: int = 50) -> list[dict]:
-    """Research questions in this research (shared problems), most papers first, with status and bottom line."""
-    keep = ("id", "label", "question", "n_papers", "status", "answered", "bottom_line", "origin")
+    """Research questions in this research (shared problems), most papers first, with status, added_at and bottom line."""
+    keep = ("id", "label", "question", "n_papers", "status", "answered", "added_at", "bottom_line", "origin")
     return [{k: q.get(k) for k in keep} for q in _get("/questions")["questions"][:limit]]
 
 

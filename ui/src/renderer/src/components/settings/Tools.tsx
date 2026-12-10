@@ -4,7 +4,7 @@ import { PageTitle, Section } from './common'
 
 // Same names as agent/src/tools/research.ts and backend/python/pi_ml_research/mcp_server.py.
 const TOOLS: { group: string; names: string[] }[] = [
-  { group: 'Read the research', names: ['list_papers', 'search_papers', 'search_entities', 'get_paper', 'get_node', 'lineage', 'lineage_path', 'similar', 'gap_matrix', 'list_questions', 'get_question', 'get_answer', 'list_opportunities'] },
+  { group: 'Read the research', names: ['list_papers', 'recent_changes', 'search_papers', 'search_entities', 'get_paper', 'get_node', 'lineage', 'lineage_path', 'similar', 'gap_matrix', 'list_questions', 'get_question', 'get_answer', 'list_opportunities'] },
   { group: 'Change the research', names: ['add_papers', 'remove_node', 'restore_node', 'run_analysis', 'save_opportunity'] },
   { group: 'Drive the workspace', names: ['ui_set_view', 'ui_focus', 'ui_select', 'ui_show_lineage', 'ui_filter', 'ui_highlight_gap'] }
 ]
