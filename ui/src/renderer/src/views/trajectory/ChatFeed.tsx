@@ -43,6 +43,28 @@ type FlowItem = Extract<FeedItem, { kind: 'step' } | { kind: 'job' }>
 // jump ahead of it (ties then keep arrival order).
 const sec = (t: number) => Math.floor(t / 1000)
 
+// The assistant keeps an idea in prose ("I saved this as an opportunity"). Turn that word into an
+// inline chip that opens the Opportunities page and highlights the opportunity it refers to.
+const OPPORTUNITY_HREF = '#pmr-opportunity'
+const withOpportunityAction = (text: string) =>
+  text.replace(/\b(as (?:an? )?(?:new |research )?)(\*\*|__|\*|_)?opportunity\2/gi, (_m, pre: string) => `${pre}[opportunity](${OPPORTUNITY_HREF})`)
+
+/** The opportunity this turn saved (by its save_opportunity title), or the newest one as a fallback. */
+function opportunityOfTurn(parts: ChatPart[]) {
+  const st = useStore.getState()
+  const call = parts.find((p) => p.kind === 'tool' && p.name === 'save_opportunity')
+  const title = call?.kind === 'tool' ? String(call.input?.title ?? '').trim().toLowerCase() : ''
+  const byTitle = title ? st.opportunities.find((o) => o.title.trim().toLowerCase() === title) : undefined
+  return byTitle ?? st.opportunities[st.opportunities.length - 1] ?? null
+}
+
+function openOpportunity(parts: ChatPart[]) {
+  const st = useStore.getState()
+  const opp = opportunityOfTurn(parts)
+  st.openPage('opportunities')
+  st.set({ highlightedOpportunity: opp?.id ?? null })
+}
+
 export function ChatFeed() {
   const s = useStore()
   const [images, setImages] = useState<{ path: string; url: string }[]>([])
@@ -245,6 +267,20 @@ function imgSrc(u: string): string {
   return `${apiBase()}/api/r/${useStore.getState().slug}/attachments/${u.split('/').pop()}`
 }
 
+/** Markdown for a text part: the "as an opportunity" marker becomes a chip that opens the opportunity. */
+function markdownComponents(onOpen: () => void) {
+  return {
+    a: ({ node: _node, href, children, ...rest }: any) =>
+      href === OPPORTUNITY_HREF ? (
+        <Tooltip label="Open this opportunity in the Opportunities page" openDelay={300}>
+          <button type="button" className="chat-inline-action" onClick={onOpen}>
+            <Icon name="opportunity" size={11} />opportunity
+          </button>
+        </Tooltip>
+      ) : <a href={href} {...rest}>{children}</a>
+  }
+}
+
 function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; isLast?: boolean; nested?: FlowItem[]; colors?: Record<string, string> }) {
   const s = useStore()
   const [copied, setCopied] = useState(false)
@@ -288,7 +324,13 @@ function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; 
           return <ThinkingBlock key={`p${i}`} text={part.text} live={!!m.pending && part === lastPart} />
         }
         if (part.kind === 'tool') return <ToolRow key={`p${i}`} t={part} />
-        return <div key={`p${i}`} className="chat-text"><ReactMarkdown remarkPlugins={[remarkGfm]}>{part.text}</ReactMarkdown></div>
+        return (
+          <div key={`p${i}`} className="chat-text">
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents(() => openOpportunity(parts))}>
+              {withOpportunityAction(part.text)}
+            </ReactMarkdown>
+          </div>
+        )
       })}
       {m.error && <Text size="xs" c="red">{m.error}</Text>}
       {isLast && !!m.text && !m.pending ? (

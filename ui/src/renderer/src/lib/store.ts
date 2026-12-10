@@ -57,6 +57,8 @@ interface State {
   focusedQuestion: string | null
   lineage: { seeds: string[]; depth: number; direction: Direction; kinds: string[]; basis: string[] }
   highlightGap: { row: string; col: string } | null
+  /** Opportunity to flash on the Opportunities page (set by the chat's inline "opportunity" chip). */
+  highlightedOpportunity: string | null
   chat: { id: string | null; messages: ChatMsg[]; busy: boolean; draft: string; mcp?: Record<string, string> }
   chatMode: 'review' | 'research'
   lastRemoved: string | null
@@ -138,6 +140,7 @@ export const useStore = create<State>((set, get) => ({
   focusedQuestion: null,
   lineage: { seeds: [], depth: 2, direction: 'up', kinds: DEFAULT_KINDS, basis: DEFAULT_BASIS },
   highlightGap: null,
+  highlightedOpportunity: null,
   chat: { id: null, messages: [], busy: false, draft: '' },
   chatMode: localStorage.getItem('pmr.chatMode') === 'review' ? 'review' : 'research',
   lastRemoved: null,
