@@ -1,6 +1,6 @@
 // Lineage → Trajectory: the research as a git client shows a repository. Left: branches (✓ checked out,
-// ahead/behind main), forks, question and method branches. Middle: one row per step, newest first, with a
-// lane graph, branch pills, author, short id and date. Bottom: the selected step (StepDetail).
+// ahead/behind main), forks, question and method branches. Middle: one row per step, oldest first (tip at
+// the bottom), with a lane graph, branch pills, author, short id and date. Bottom: the selected step.
 // Click selects a step; double-click a branch head to check it out; right-click for more.
 import { Button, Loader, ScrollArea, Stack, Text, TextInput, Tooltip } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels'
 import { AnnotationCounts } from '../../components/Annotations'
 import { api } from '../../lib/api'
-import { layoutLanes, segPath, type LaneRow } from '../../lib/lanes'
+import { layoutLanes, segPath, type LaneRow, type LaneSeg } from '../../lib/lanes'
 import { useStore } from '../../lib/store'
 import { BRANCH_ICON, KIND_ICON, branchColors, fullTime, headsByStep, newestFirst, relTime, shortId } from '../../lib/trajectory'
 import type { Branch, Step } from '../../lib/types'
@@ -203,12 +203,18 @@ function StepList({ onOpen, onMenu }: { onOpen: (d: DialogState) => void; onMenu
   const [scroll, setScroll] = useState(0)
   const [height, setHeight] = useState(600)
   const colors = useMemo(() => branchColors(t), [t])
-  const rows = useMemo(() => newestFirst(t.steps), [t])
+  // Oldest first, like `git log` read top to bottom: scrolling down goes toward the tip.
+  const rows = useMemo(() => newestFirst(t.steps).reverse(), [t])
   const layout = useMemo(() => {
     const byId = new Map(t.steps.map((s) => [s.id, s]))
-    return layoutLanes(rows.map((s) => ({ id: s.id, parents: s.parents.filter((p) => byId.has(p)), color: colors[s.branch] ?? '#868e96' })),
+    // layoutLanes lays out newest → oldest (children above their parents); the list renders oldest →
+    // newest, the vertical mirror of that, so flip the row order and mirror each row's halves: top gets
+    // the old bottom segments and vice versa, with each segment's ends swapped.
+    const flip = (s: LaneSeg): LaneSeg => ({ from: s.to, to: s.from, color: s.color })
+    const l = layoutLanes(newestFirst(t.steps).map((s) => ({ id: s.id, parents: s.parents.filter((p) => byId.has(p)), color: colors[s.branch] ?? '#868e96' })),
       (id) => colors[byId.get(id)?.branch ?? ''])
-  }, [rows, colors])
+    return { rows: l.rows.map((r) => ({ ...r, top: r.bottom.map(flip), bottom: r.top.map(flip) })).reverse(), lanes: l.lanes }
+  }, [t, colors])
   const heads = useMemo(() => headsByStep(t), [t])
   const index = useMemo(() => new Map(rows.map((s, i) => [s.id, i])), [rows])
   useEffect(() => {
