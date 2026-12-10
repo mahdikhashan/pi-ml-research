@@ -20,7 +20,7 @@ export function TopBar() {
   return (
     <div className="topbar">
       <Group gap={6} wrap="nowrap" className="brand">
-        <img src="./icon.svg" alt="" width={22} height={22} style={{ display: 'block' }} />
+        <img src="./icon-256.png" alt="" width={22} height={22} style={{ display: 'block', borderRadius: 5 }} />
         <Text size="sm" fw={600} visibleFrom="md">pi-ml-research</Text>
       </Group>
       <Tooltip label={s.railPinned ? 'Close trajectory nav' : 'Trajectory nav'}>
