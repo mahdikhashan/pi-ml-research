@@ -20,9 +20,23 @@ ARXIVSIGNALS_MCP_COMMAND = [
     "git+https://github.com/mahdikhashan/pi-ml-research#subdirectory=mcps/arxivsignals",
     "arxivsignals-mcp",
 ]
+# One MCP server per venue OpenPapers covers (mcps/openpapers): openpapers-icml, openpapers-acl, ... They are added
+# turned off: 22 servers at once would put about 130 tools in front of the model. A venue is switched on in Settings.
+OPENPAPERS_VENUES = [
+    "neurips", "icml", "iclr", "aaai", "cvpr", "colt", "uai", "jmlr", "aistats", "ijcai", "acl",
+    "emnlp", "naacl", "iccv", "eccv", "tacl", "eacl", "coling", "colm", "corl", "aamas", "ecai",
+]
+OPENPAPERS_MCP_COMMAND = [
+    "uvx",
+    "--from",
+    "git+https://github.com/mahdikhashan/pi-ml-research#subdirectory=mcps/openpapers",
+]
+OPENPAPERS_MCP_SERVERS = {f"openpapers-{v}": [*OPENPAPERS_MCP_COMMAND, f"openpapers-{v}"] for v in OPENPAPERS_VENUES}
 # MCP servers added by default (besides neurips-2026, which older settings already carry), each once:
 # a server the user removed is not added again (tracked in extensions["mcp_defaults_added"]).
-DEFAULT_MCP_SERVERS = {ARXIVSIGNALS_MCP_NAME: ARXIVSIGNALS_MCP_COMMAND}
+DEFAULT_MCP_SERVERS = {ARXIVSIGNALS_MCP_NAME: ARXIVSIGNALS_MCP_COMMAND, **OPENPAPERS_MCP_SERVERS}
+# Default servers that start turned off.
+DEFAULT_MCP_DISABLED = set(OPENPAPERS_MCP_SERVERS)
 NEURIPS_MCP_COMMAND = [
     "uvx",
     "--from",
@@ -111,7 +125,7 @@ class Settings(BaseModel):
             if name in added:
                 continue
             if not any(m.name == name for m in self.mcp_servers):
-                self.mcp_servers.append(McpServer(name=name, command=cmd[0], args=cmd[1:]))
+                self.mcp_servers.append(McpServer(name=name, command=cmd[0], args=cmd[1:], enabled=name not in DEFAULT_MCP_DISABLED))
             added.append(name)
         self.extensions = {**self.extensions, "mcp_defaults_added": added}
         # Keep the old fields in step for readers of the old shape.

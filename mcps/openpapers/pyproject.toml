@@ -1,0 +1,43 @@
+[project]
+name = "openpapers-mcp"
+version = "0.1.0"
+description = "One MCP server per AI/ML venue covered by OpenPapers (NeurIPS, ICML, ICLR, ACL, CVPR, JMLR, ...): search papers and read title, authors, abstract, venue, year, DOI or URL"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = [
+  "mcp>=1.9,<2",
+  "httpx>=0.27",
+  "beautifulsoup4>=4.12",
+]
+
+[project.scripts]
+openpapers-check = "openpapers.check:main"
+openpapers-neurips = "openpapers.entry:neurips"
+openpapers-icml = "openpapers.entry:icml"
+openpapers-iclr = "openpapers.entry:iclr"
+openpapers-aaai = "openpapers.entry:aaai"
+openpapers-cvpr = "openpapers.entry:cvpr"
+openpapers-colt = "openpapers.entry:colt"
+openpapers-uai = "openpapers.entry:uai"
+openpapers-jmlr = "openpapers.entry:jmlr"
+openpapers-aistats = "openpapers.entry:aistats"
+openpapers-ijcai = "openpapers.entry:ijcai"
+openpapers-acl = "openpapers.entry:acl"
+openpapers-emnlp = "openpapers.entry:emnlp"
+openpapers-naacl = "openpapers.entry:naacl"
+openpapers-iccv = "openpapers.entry:iccv"
+openpapers-eccv = "openpapers.entry:eccv"
+openpapers-tacl = "openpapers.entry:tacl"
+openpapers-eacl = "openpapers.entry:eacl"
+openpapers-coling = "openpapers.entry:coling"
+openpapers-colm = "openpapers.entry:colm"
+openpapers-corl = "openpapers.entry:corl"
+openpapers-aamas = "openpapers.entry:aamas"
+openpapers-ecai = "openpapers.entry:ecai"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["openpapers"]
