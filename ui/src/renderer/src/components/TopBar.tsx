@@ -45,7 +45,7 @@ export function TopBar() {
         </Indicator>
       </Tooltip>
       <Tooltip label={s.pagesPinned ? 'Close pages panel' : 'Pages panel'}>
-        <ActionIcon variant={s.pagesPinned ? 'light' : 'subtle'} onClick={() => s.set({ pagesPinned: !s.pagesPinned })} aria-label="Toggle pages panel"><Icon name="categories" /></ActionIcon>
+        <ActionIcon variant={s.pagesPinned ? 'light' : 'subtle'} onClick={() => s.set({ pagesPinned: !s.pagesPinned })} aria-label="Toggle pages panel"><Icon name="panelRight" /></ActionIcon>
       </Tooltip>
       <Tooltip label={updateReady ? 'Settings — an update is ready' : 'Settings'}>
         <Indicator disabled={!updateReady} size={7} offset={4} color="indigo">
