@@ -93,14 +93,8 @@ body { background: var(--pmr-bg); }
   animation: pmr-working-sweep 1.6s linear infinite;
 }
 @keyframes pmr-working-sweep { from { background-position: 100% 0 } to { background-position: -200% 0 } }
-.chat-working-dots { display: inline-flex; gap: 3px; align-items: center; }
-.chat-working-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--pmr-muted); opacity: .25; animation: pmr-working-dot 1.2s ease-in-out infinite; }
-.chat-working-dots i:nth-child(2) { animation-delay: .15s; }
-.chat-working-dots i:nth-child(3) { animation-delay: .3s; }
-@keyframes pmr-working-dot { 0%, 100% { opacity: .25 } 50% { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) {
   .chat-working-text { animation: none; color: var(--pmr-muted); background: none; }
-  .chat-working-dots i { animation: none; opacity: .6; }
 }
 .composer { border-top: 1px solid var(--pmr-border); padding: 8px; }
 .composer.drag { background: var(--pmr-selected); }
