@@ -38,7 +38,7 @@ function tool(name: string, label: string, description: string, parameters: obje
     label,
     description,
     parameters,
-    executionMode: name.startsWith("ui_") || ["add_papers", "remove_node", "restore_node", "save_opportunity"].includes(name) ? "sequential" : "parallel",
+    executionMode: name.startsWith("ui_") || ["add_papers", "remove_node", "restore_node", "save_opportunity", "cancel_job"].includes(name) ? "sequential" : "parallel",
     async execute(_id, params, signal): Promise<AgentToolResult<any>> {
       const result = await run(params ?? {}, getCtx(), signal);
       let text = typeof result === "string" ? result : JSON.stringify(result);
@@ -128,6 +128,12 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
         const j = (await call(c, "POST", "/analyze", { signal: s })) as any;
         return { job: j.id, status: j.status };
       }),
+    t("list_jobs", "list jobs", "This research's background jobs (ingest, analysis, imports) with their ids and status. By default only the queued and running ones.",
+      obj({ active_only: opt(StringEnum(["true", "false"])) }),
+      async (a, c, s) => ((await get(c, "/jobs", { active: a.active_only === "false" ? undefined : "true" }, s)) as any).jobs),
+    t("cancel_job", "stop job", "Stop a queued or running job of this research by id (see list_jobs), for example a stuck extraction. A running job stops its model call and ends as cancelled; it can be retried from the Jobs page.",
+      obj({ job_id: str() }),
+      async (a, c, s) => call(c, "POST", `/jobs/${enc(a.job_id)}/cancel`, { signal: s })),
     t("save_opportunity", "save opportunity", "Save a research opportunity with its evidence.",
       obj({
         title: str(), kind: KIND, rationale: str(),
