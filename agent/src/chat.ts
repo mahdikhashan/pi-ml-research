@@ -100,6 +100,15 @@ function saveState(chat: Chat): void {
   writeFileSync(chat.statePath, JSON.stringify(chat.state));
 }
 
+const OUTPUT_LIMIT = 8000;
+
+/** The text of a tool's result (images are noted, not sent), cut to a size the chat can store and show. */
+export function resultText(result: any): string {
+  const parts: any[] = Array.isArray(result?.content) ? result.content : [];
+  const text = parts.map((c) => (c?.type === "text" ? String(c.text ?? "") : c?.type === "image" ? "[image]" : "")).filter(Boolean).join("\n");
+  return text.length > OUTPUT_LIMIT ? `${text.slice(0, OUTPUT_LIMIT)}\n… (${text.length - OUTPUT_LIMIT} more characters)` : text;
+}
+
 function onAgentEvent(chat: Chat, event: AgentEvent): void {
   switch (event.type) {
     case "message_start":
@@ -123,7 +132,7 @@ function onAgentEvent(chat: Chat, event: AgentEvent): void {
       chat.emit({ kind: "tool", id: event.toolCallId, name: event.toolName, input: event.args });
       break;
     case "tool_execution_end":
-      chat.emit({ kind: "tool_result", id: event.toolCallId, name: event.toolName, is_error: event.isError, ms: (event as any).durationMs });
+      chat.emit({ kind: "tool_result", id: event.toolCallId, name: event.toolName, is_error: event.isError, ms: (event as any).durationMs, output: resultText((event as any).result) });
       break;
     default:
       break;

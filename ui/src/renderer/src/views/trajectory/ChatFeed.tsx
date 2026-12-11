@@ -391,7 +391,18 @@ function ToolRow({ t }: { t: Extract<ChatPart, { kind: 'tool' }> }) {
         {t.done && t.ms != null && <span className="feed-meta">{Math.round(t.ms)} ms</span>}
         <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
       </button>
-      {open && <pre className="chat-tool-args">{JSON.stringify(t.input ?? {}, null, 1)}</pre>}
+      {open && (
+        <>
+          <div className="chat-tool-section">Input</div>
+          <pre className="chat-tool-args">{JSON.stringify(t.input ?? {}, null, 1)}</pre>
+          {t.done && (
+            <>
+              <div className="chat-tool-section">{t.is_error ? 'Error' : 'Output'}</div>
+              <pre className="chat-tool-args">{t.output || '(no output)'}</pre>
+            </>
+          )}
+        </>
+      )}
     </div>
   )
 }
