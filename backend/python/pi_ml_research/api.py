@@ -269,6 +269,27 @@ def cancel_job(job_id: str) -> dict:
         raise HTTPException(404, f"unknown job {job_id}")
 
 
+@app.get("/api/r/{slug}/jobs")
+def research_jobs(slug: str, active: bool = False) -> dict:
+    """This research's jobs, newest first (the chat's list_jobs); `active` keeps queued and running ones."""
+    js = jobs.list(slug)
+    if active:
+        js = [j for j in js if j["status"] in ("queued", "running")]
+    keys = ("id", "kind", "label", "status", "step", "error", "started", "finished")
+    return {"jobs": [{k: j.get(k) for k in keys} for j in js]}
+
+
+@app.post("/api/r/{slug}/jobs/{job_id}/cancel")
+def cancel_research_job(slug: str, job_id: str) -> dict:
+    """Stop one of this research's jobs (the chat's cancel_job): a queued job is dropped at once, a running one
+    stops its model call in flight and ends as cancelled."""
+    job = jobs.jobs.get(job_id)
+    if not job or job.get("research") != slug:
+        raise HTTPException(404, f"unknown job {job_id} in this research")
+    out = jobs.cancel(job_id)
+    return {"id": out["id"], "kind": out["kind"], "label": out["label"], "status": out["status"], "cancelling": bool((out.get("detail") or {}).get("cancelling"))}
+
+
 @app.post("/api/jobs/{job_id}/retry")
 def retry_job(job_id: str) -> dict:
     try:

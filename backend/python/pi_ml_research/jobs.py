@@ -11,7 +11,7 @@ from typing import Callable
 
 import numpy as np
 
-from . import telemetry
+from . import cancellation, telemetry
 from . import library
 from .live import bus
 from .paths import data_dir
@@ -20,8 +20,10 @@ from .settings import load_settings
 from .sources import neurips_corpus
 
 
-class JobCancelled(Exception):
-    """Raised at a pipeline progress checkpoint when the user cancels a running job."""
+class JobCancelled(BaseException):
+    """Raised when the user cancels a running job: at a pipeline progress checkpoint, or inside a model call
+    in flight. A BaseException on purpose: the pipelines' tolerant `except Exception` blocks (an audit or a
+    verification that fails must not lose the paper) must not swallow a cancellation."""
 
 
 class Jobs:
@@ -116,6 +118,7 @@ class Jobs:
                 return
             self._update(job, status="running")
             t0 = time.monotonic()
+            cancellation.current.set(self._cancel_events[job["id"]])  # lets a model call in flight be interrupted
             try:
                 fn(progress)
                 self._update(job, status="done", step=None, finished=time.time())

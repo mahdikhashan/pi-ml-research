@@ -184,6 +184,20 @@ def restore_node(node_id: str) -> dict:
 
 
 @mcp.tool()
+def list_jobs(active_only: bool = True) -> list[dict]:
+    """This research's background jobs (ingest, analysis, imports) with their ids and status. By default only the
+    queued and running ones."""
+    return _get("/jobs", active=active_only or None)["jobs"]
+
+
+@mcp.tool()
+def cancel_job(job_id: str) -> dict:
+    """Stop a queued or running job of this research by id (see list_jobs), for example a stuck extraction. A running
+    job stops its model call and ends as cancelled; cancelled jobs can be retried from the Jobs page."""
+    return _send("POST", f"/jobs/{job_id}/cancel")
+
+
+@mcp.tool()
 def run_analysis() -> dict:
     """Recompute research questions, checked answers, maps and opportunities (takes a few minutes)."""
     j = _send("POST", "/analyze")
