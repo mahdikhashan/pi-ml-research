@@ -29,6 +29,10 @@ from .pi_grpc import pi_pb2, pi_pb2_grpc
 from .settings import load_settings
 
 
+class Cancelled(Exception):
+    """The job this call belongs to was cancelled while the call was in flight."""
+
+
 class PiUnavailable(RuntimeError):
     pass
 
@@ -176,6 +180,29 @@ class PiService:
             stub = self.ensure()
             try:
                 return getattr(stub, method)(request, metadata=self.metadata(), timeout=timeout)
+            except grpc.RpcError as e:
+                if e.code() == grpc.StatusCode.UNAVAILABLE and attempt == 1 and not self._alive():
+                    continue
+                raise
+        raise PiUnavailable("unreachable")
+
+    def call_cancellable(self, method: str, request: Any, cancel: threading.Event | None, timeout: float | None = None) -> Any:
+        """Like call(), but when `cancel` is set the call is cancelled (the service then stops the work) and
+        grpc.RpcError with CANCELLED is raised. Without a switch it is a plain call."""
+        if cancel is None:
+            return self.call(method, request, timeout=timeout)
+        for attempt in (1, 2):
+            stub = self.ensure()
+            fut = getattr(stub, method).future(request, metadata=self.metadata(), timeout=timeout)
+            try:
+                while True:
+                    if cancel.is_set():
+                        fut.cancel()
+                        raise Cancelled()
+                    try:
+                        return fut.result(timeout=0.5)
+                    except grpc.FutureTimeoutError:
+                        continue
             except grpc.RpcError as e:
                 if e.code() == grpc.StatusCode.UNAVAILABLE and attempt == 1 and not self._alive():
                     continue

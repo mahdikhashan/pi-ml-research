@@ -96,6 +96,8 @@ interface State {
   showLineage: (ids: string[], depth?: number, direction?: Direction) => void
   openPage: (page: PageId) => void
   closePage: (page: PageId) => void
+  /** Moves an open page tab to sit just before `before` (or to the end when null). */
+  movePage: (page: PageId, before: PageId | null) => void
   openDialog: (d: DialogState) => void
   openCtxMenu: (m: CtxMenuState) => void
   setPanelWidth: (side: 'rail' | 'pages', width: number) => void
@@ -147,7 +149,7 @@ export const useStore = create<State>((set, get) => ({
   centerView: localStorage.getItem('pmr.centerView') === 'timeline' ? 'timeline' : 'chat',
   railPinned: localStorage.getItem('pmr.railPinned') === '1',
   railWidth: Math.max(220, Math.min(600, Number(localStorage.getItem('pmr.railWidth')) || 300)),
-  pagesPinned: localStorage.getItem('pmr.pagesPinned') !== '0',
+  pagesPinned: localStorage.getItem('pmr.pagesPinned') === '1', // closed on a first start; opens when the user asks
   pagesWidth: Math.max(340, Math.min(960, Number(localStorage.getItem('pmr.pagesWidth')) || 480)),
   pages: (() => { try { return (JSON.parse(localStorage.getItem('pmr.pages') || '[]') as PageId[]).filter((p) => PAGE_IDS.includes(p)) } catch { return [] } })(),
   activePage: (() => {
@@ -305,7 +307,12 @@ export const useStore = create<State>((set, get) => ({
   },
 
   openPage: (page) => {
-    const { pages, activePage } = get()
+    const { pages, activePage, pagesPinned } = get()
+    // Opening a page (from the chat, a chip, the nav) also opens the panel it lives in, which starts closed.
+    if (!pagesPinned) {
+      localStorage.setItem('pmr.pagesPinned', '1')
+      set({ pagesPinned: true })
+    }
     if (pages.includes(page) && activePage === page) return
     const next = pages.includes(page) ? pages : [...pages, page]
     localStorage.setItem('pmr.pages', JSON.stringify(next))
@@ -321,6 +328,17 @@ export const useStore = create<State>((set, get) => ({
     localStorage.setItem('pmr.pages', JSON.stringify(next))
     localStorage.setItem('pmr.activePage', act ?? '')
     set({ pages: next, activePage: act })
+  },
+
+  movePage: (page, before) => {
+    const { pages } = get()
+    if (!pages.includes(page) || page === before) return
+    const rest = pages.filter((p) => p !== page)
+    const at = before ? rest.indexOf(before) : -1
+    const next = at === -1 ? [...rest, page] : [...rest.slice(0, at), page, ...rest.slice(at)]
+    if (next.every((p, i) => p === pages[i])) return
+    localStorage.setItem('pmr.pages', JSON.stringify(next))
+    set({ pages: next })
   },
 
   openDialog: (d) => set({ dlg: d }),
@@ -521,8 +539,8 @@ function applyChatEvent(ev: any): void {
       break
     }
     case 'tool_result':
-      last.tools = last.tools!.map((t) => (t.id === ev.id ? { ...t, done: true, is_error: ev.is_error, ms: ev.ms } : t))
-      last.parts = last.parts!.map((p) => (p.kind === 'tool' && p.id === ev.id ? { ...p, done: true, is_error: ev.is_error, ms: ev.ms } : p))
+      last.tools = last.tools!.map((t) => (t.id === ev.id ? { ...t, done: true, is_error: ev.is_error, ms: ev.ms, output: ev.output } : t))
+      last.parts = last.parts!.map((p) => (p.kind === 'tool' && p.id === ev.id ? { ...p, done: true, is_error: ev.is_error, ms: ev.ms, output: ev.output } : p))
       break
     case 'done':
       last.pending = false

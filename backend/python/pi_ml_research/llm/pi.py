@@ -15,7 +15,8 @@ from pydantic import BaseModel
 
 from .. import telemetry
 from ..pi_grpc import pi_pb2
-from ..pi_service import PiUnavailable, model_msg, service
+from .. import cancellation
+from ..pi_service import Cancelled, PiUnavailable, model_msg, service
 from ..prompting import compose
 from ..schema import inline_schema
 from .base import CallMeta, LLMError, ToolAccess
@@ -42,7 +43,11 @@ class PiBackend:
         t0 = time.monotonic()
         where = {"agent": agent, "provider": model.provider, "model": model.id}
         try:
-            r = service.call("Complete", req, timeout=TIMEOUT_S + 60)
+            r = service.call_cancellable("Complete", req, cancellation.current.get(), timeout=TIMEOUT_S + 60)
+        except Cancelled:
+            from ..jobs import JobCancelled  # imported here: jobs imports this module's callers
+
+            raise JobCancelled("Cancelled by user") from None
         except grpc.RpcError as e:
             telemetry.task("model_call", False, time.monotonic() - t0, e.details() or e.code().name, **where)
             raise LLMError(f"{agent}: {e.details() or e.code().name}") from None
@@ -96,7 +101,7 @@ class RecordingBackend:
                        cost_usd=meta.cost_usd, attempts=(meta.extra or {}).get("attempts", 1),
                        tool_calls=((meta.extra or {}).get("usage") or {}).get("tool_calls", 0))
             return data, meta
-        except Exception as e:
+        except BaseException as e:  # includes JobCancelled: the call is recorded as ended
             rec.update(duration_ms=int((time.monotonic() - t0) * 1000), error=str(e)[:300])
             raise
         finally:

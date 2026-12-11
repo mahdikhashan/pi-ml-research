@@ -89,8 +89,11 @@ def _compact(p: Paper) -> dict:
 
 
 def _pmap(fn, items, workers: int = 4):
+    import contextvars
+
+    ctx = contextvars.copy_context()  # the workers share the job's cancel switch (cancellation.py)
     with ThreadPoolExecutor(max_workers=workers) as ex:
-        return list(ex.map(fn, items))
+        return list(ex.map(lambda item: ctx.copy().run(fn, item), items))
 
 
 # ---- nodes ---------------------------------------------------------------------------------------

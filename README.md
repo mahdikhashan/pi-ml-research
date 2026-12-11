@@ -61,7 +61,7 @@ The chat runs on pi, so its model is a setting (`settings.json` in the data fold
 
 ## App icon
 
-`ui/build/icon.svg` is the source. `node ui/scripts/make-icons.mjs` regenerates `ui/build/icon.png` and the macOS `ui/build/icon.icns`; the app also uses the SVG in its top bar and as favicon (`ui/src/renderer/public/`).
+`ui/build/icon-source.png` (1024 px) is the source. `node ui/scripts/make-icons.mjs` regenerates `ui/build/icon.png`, the macOS `ui/build/icon.icns` and `ui/src/renderer/public/icon-256.png`; the app uses the 256 px PNG in its top bar, welcome screen, boot screen and as favicon.
 
 ## Build a Mac app
 
