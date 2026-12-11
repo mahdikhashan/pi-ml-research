@@ -162,10 +162,10 @@ class ChatRunner:
             elif kind == "tool_result":
                 for t in assistant["tools"]:
                     if t.get("id") == ev.get("id"):
-                        t.update(done=True, is_error=ev.get("is_error"), ms=ev.get("ms"))
+                        t.update(done=True, is_error=ev.get("is_error"), ms=ev.get("ms"), output=ev.get("output"))
                 for p in parts:
                     if p["kind"] == "tool" and p.get("id") == ev.get("id"):
-                        p.update(done=True, is_error=ev.get("is_error"), ms=ev.get("ms"))
+                        p.update(done=True, is_error=ev.get("is_error"), ms=ev.get("ms"), output=ev.get("output"))
             elif kind == "init":
                 h["agent"] = {"provider": ev.get("provider"), "model": ev.get("model")}
                 self._set_mcp_status(ev.get("mcp") or {})
