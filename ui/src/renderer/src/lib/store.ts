@@ -147,7 +147,7 @@ export const useStore = create<State>((set, get) => ({
   centerView: localStorage.getItem('pmr.centerView') === 'timeline' ? 'timeline' : 'chat',
   railPinned: localStorage.getItem('pmr.railPinned') === '1',
   railWidth: Math.max(220, Math.min(600, Number(localStorage.getItem('pmr.railWidth')) || 300)),
-  pagesPinned: localStorage.getItem('pmr.pagesPinned') !== '0',
+  pagesPinned: localStorage.getItem('pmr.pagesPinned') === '1', // closed on a first start; opens when the user asks
   pagesWidth: Math.max(340, Math.min(960, Number(localStorage.getItem('pmr.pagesWidth')) || 480)),
   pages: (() => { try { return (JSON.parse(localStorage.getItem('pmr.pages') || '[]') as PageId[]).filter((p) => PAGE_IDS.includes(p)) } catch { return [] } })(),
   activePage: (() => {
@@ -305,7 +305,12 @@ export const useStore = create<State>((set, get) => ({
   },
 
   openPage: (page) => {
-    const { pages, activePage } = get()
+    const { pages, activePage, pagesPinned } = get()
+    // Opening a page (from the chat, a chip, the nav) also opens the panel it lives in, which starts closed.
+    if (!pagesPinned) {
+      localStorage.setItem('pmr.pagesPinned', '1')
+      set({ pagesPinned: true })
+    }
     if (pages.includes(page) && activePage === page) return
     const next = pages.includes(page) ? pages : [...pages, page]
     localStorage.setItem('pmr.pages', JSON.stringify(next))
