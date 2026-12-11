@@ -96,6 +96,8 @@ interface State {
   showLineage: (ids: string[], depth?: number, direction?: Direction) => void
   openPage: (page: PageId) => void
   closePage: (page: PageId) => void
+  /** Moves an open page tab to sit just before `before` (or to the end when null). */
+  movePage: (page: PageId, before: PageId | null) => void
   openDialog: (d: DialogState) => void
   openCtxMenu: (m: CtxMenuState) => void
   setPanelWidth: (side: 'rail' | 'pages', width: number) => void
@@ -326,6 +328,17 @@ export const useStore = create<State>((set, get) => ({
     localStorage.setItem('pmr.pages', JSON.stringify(next))
     localStorage.setItem('pmr.activePage', act ?? '')
     set({ pages: next, activePage: act })
+  },
+
+  movePage: (page, before) => {
+    const { pages } = get()
+    if (!pages.includes(page) || page === before) return
+    const rest = pages.filter((p) => p !== page)
+    const at = before ? rest.indexOf(before) : -1
+    const next = at === -1 ? [...rest, page] : [...rest.slice(0, at), page, ...rest.slice(at)]
+    if (next.every((p, i) => p === pages[i])) return
+    localStorage.setItem('pmr.pages', JSON.stringify(next))
+    set({ pages: next })
   },
 
   openDialog: (d) => set({ dlg: d }),

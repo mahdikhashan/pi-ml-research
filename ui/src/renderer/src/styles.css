@@ -237,6 +237,9 @@ body { background: var(--pmr-bg); }
 .page-tabs { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--pmr-border); flex-shrink: 0; overflow-x: auto; scrollbar-width: none; }
 .page-tab { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 0; border-radius: 6px; font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; color: var(--pmr-muted); background: transparent; }
 .page-tab:hover { background: var(--pmr-hover); }
+.page-tab.dragging { opacity: .4; }
+.page-tab.drop-before { box-shadow: -3px 0 0 -1px var(--pmr-accent); }
+.page-tab.drop-after { box-shadow: 3px 0 0 -1px var(--pmr-accent); }
 .page-tab.active { background: var(--pmr-selected); color: var(--mantine-color-text); font-weight: 600; }
 .page-picker { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: auto; }
 .page-picker-list { display: flex; flex-direction: column; gap: 2px; width: 72%; min-width: 300px; max-width: 440px; }
