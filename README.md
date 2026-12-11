@@ -22,6 +22,18 @@ Top bar: research switcher, **New research** (empty / the whole graph / data suc
 
 Every change (a paper finishing extraction, a removal, an analysis) arrives as a live delta from the Rust index: the map, list, graph and matrix update without a reload. Removing a node is undoable.
 
+## Install (macOS)
+
+Download the `.dmg` from the [latest release](https://github.com/mahdikhashan/pi-ml-research/releases/latest), open it and drag **pi-ml-research** to Applications.
+
+The app is not signed with an Apple Developer ID, so macOS may refuse the first launch with **"pi-ml-research" is damaged and can't be opened. You should move it to the Bin (Trash).** The download is fine; macOS only marks files downloaded by a browser. Don't move it to the Bin. Clear the mark once, in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/pi-ml-research.app
+```
+
+Then open the app as usual. Alternatively, right-click the app → **Open** → **Open**, or System Settings → Privacy & Security → **Open Anyway**. After that the app updates itself, and there is nothing to repeat. More in [docs/releasing.md](docs/releasing.md#installing-an-unsigned-build).
+
 ## Requirements
 
 - macOS (the build script targets Apple Silicon; dev works wherever Electron runs)
