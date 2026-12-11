@@ -4,7 +4,7 @@
 import {
   ArrowLeft, ArrowUp, ArrowUpRight, BadgeCheck, Box, Brain, Check, ChevronDown, ChevronRight, CircleDot,
   Copy, Diamond, ExternalLink, FileText, GitBranch, GitFork, GitMerge, Grid2x2, Hammer, KeyRound, LayoutGrid, Link2,
-  Maximize2, Package, MessageCircle, MessageSquare, Minus, Palette, Pause, Pencil, Play, Plug, Plus,
+  Maximize2, Package, PanelLeft, MessageCircle, MessageSquare, Minus, Palette, Pause, Pencil, Play, Plug, Plus,
   RefreshCw, Search, Settings, Share2, Sigma, SkipBack, SkipForward, SlidersHorizontal, Sparkles, Square, SquareDashedMousePointer,
   Star, TriangleAlert, Undo2, X, type LucideIcon, type LucideProps
 } from 'lucide-react'
@@ -40,6 +40,7 @@ export const ICONS = {
   gaps: Grid2x2,
   papers: FileText,
   categories: LayoutGrid,
+  panelLeft: PanelLeft,
   // annotations
   like: Star,
   comment: MessageCircle,

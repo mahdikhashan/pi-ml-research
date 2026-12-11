@@ -24,7 +24,7 @@ export function TopBar() {
         <Text size="sm" fw={600} visibleFrom="md">pi-ml-research</Text>
       </Group>
       <Tooltip label={s.railPinned ? 'Close trajectory nav' : 'Trajectory nav'}>
-        <ActionIcon variant={s.railPinned ? 'light' : 'subtle'} onClick={() => s.set({ railPinned: !s.railPinned })} aria-label="Toggle trajectory nav"><Icon name="branch" /></ActionIcon>
+        <ActionIcon variant={s.railPinned ? 'light' : 'subtle'} onClick={() => s.set({ railPinned: !s.railPinned })} aria-label="Toggle trajectory nav"><Icon name="panelLeft" /></ActionIcon>
       </Tooltip>
       <Select size="xs" w={220} placeholder="Research" value={s.slug} searchable allowDeselect={false}
         data={s.researches.map((r) => ({ value: r.slug, label: `${r.name} (${r.n_papers ?? 0})` }))}
