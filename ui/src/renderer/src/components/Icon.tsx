@@ -2,7 +2,7 @@
 // semantic name so a screen asks for "settings" or "branch", never for a specific glyph.
 // Add a name here before using a new icon; do not import from lucide-react elsewhere.
 import {
-  ArrowLeft, ArrowUp, ArrowUpRight, BadgeCheck, Box, Brain, Check, ChevronDown, ChevronRight, CircleDot,
+  ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BadgeCheck, Box, Brain, Check, ChevronDown, ChevronRight, CircleDot,
   Copy, Diamond, ExternalLink, FileText, GitBranch, GitFork, GitMerge, Grid2x2, Hammer, KeyRound, LayoutGrid, Link2,
   Maximize2, Package, MessageCircle, MessageSquare, Minus, Palette, Pause, Pencil, Play, Plug, Plus,
   RefreshCw, Search, Settings, Share2, Sigma, SkipBack, SkipForward, SlidersHorizontal, Sparkles, Square, SquareDashedMousePointer,
@@ -15,6 +15,7 @@ export const ICONS = {
   settings: Settings,
   sliders: SlidersHorizontal,
   send: ArrowUp,
+  download: ArrowDown,
   stop: Square,
   close: X,
   copy: Copy,
