@@ -103,6 +103,7 @@ message PromptRequest {
   string cwd = 9;
   repeated McpServer mcp_servers = 10;
   string claude_path = 11;
+  string mode = 12;          // chat mode: "review" or "research" (selects the chat's tools)
 }
 
 message ChatRef {

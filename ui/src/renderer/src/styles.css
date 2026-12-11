@@ -290,3 +290,10 @@ body { background: var(--pmr-bg); }
 .chg-add, .chg-del { width: 14px; text-align: center; font-weight: 700; font-family: ui-monospace, Menlo, monospace; }
 .chg-add { color: var(--mantine-color-teal-6); }
 .chg-del { color: var(--mantine-color-red-6); }
+
+/* Review mode: the guided review's cards in the chat feed, and the mode-change marker. */
+.review-card { margin: 6px 0 10px; padding: 10px 12px; border: 1px solid var(--pmr-border); border-radius: 10px; background: var(--pmr-surface); max-width: 560px; }
+.review-card.quiz { border-color: color-mix(in srgb, var(--pmr-accent) 35%, var(--pmr-border)); }
+.review-card.slim { padding: 4px 10px; border-style: dashed; background: transparent; }
+.chat-mode-marker { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 10px 0; font-size: 11.5px; color: var(--pmr-muted); }
+.chat-mode-marker::before, .chat-mode-marker::after { content: ''; flex: 1; height: 1px; background: var(--pmr-border); }

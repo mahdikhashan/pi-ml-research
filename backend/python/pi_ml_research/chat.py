@@ -25,7 +25,7 @@ from .llm.claude_code import claude_version, cli_env, find_claude
 from .pi_grpc import pi_pb2
 from . import telemetry
 from .pi_service import model_msg, on_error, provider_dict, service
-from .prompting import compose
+from .prompting import CHAT_MODES, compose
 from .research import get_workspace, now
 from .settings import load_settings
 
@@ -62,6 +62,12 @@ def new_chat_id() -> str:
 def _part_at() -> str:
     """Millisecond ISO time, so a saved turn's parts and pipeline events keep their order on reload."""
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def chat_mode(ctx: dict | None) -> str:
+    """The chat's mode from the UI context: "review" (learn the area) or "research" (find gaps, build). Default research."""
+    m = (ctx or {}).get("chat_mode")
+    return m if m in CHAT_MODES else "research"
 
 
 def _context_text(ctx: dict | None) -> str:
@@ -128,7 +134,8 @@ class ChatRunner:
         h["messages"].append({"role": "user", "text": text, "images": images, "context": ui_context, "at": now()})
         h["title"] = h.get("title") or text[:60]
         _save_chat(slug, h)
-        assistant = {"role": "assistant", "text": "", "tools": [], "parts": [], "at": now()}
+        mode = chat_mode(ui_context)
+        assistant = {"role": "assistant", "text": "", "tools": [], "parts": [], "at": now(), "mode": mode}
 
         def on_event(ev: dict) -> None:
             kind = ev.get("kind")
@@ -193,7 +200,7 @@ class ChatRunner:
                 imgs.append(pi_pb2.Image(mime_type=mimetypes.guess_type(p.name)[0] or "image/png", data=p.read_bytes()))
             state = ws.dir / "chat" / "pi" / f"{chat_id}.json"
             req = pi_pb2.PromptRequest(
-                chat_id=chat_id, research=slug, api=self.api_url, system_prompt=compose("chat"), model=_chat_model(),
+                chat_id=chat_id, research=slug, api=self.api_url, system_prompt=compose("chat", mode), mode=mode, model=_chat_model(),
                 text=_context_text(ui_context) + text + "".join(f"\n(Attached image: {Path(i).name})" for i in images),
                 images=imgs, state_path=str(state), cwd=str(ws.dir), mcp_servers=_mcp_servers(), claude_path=claude_path,
             )

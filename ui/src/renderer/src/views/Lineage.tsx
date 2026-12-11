@@ -14,15 +14,20 @@ import { EDGE_COLOR, KIND_COLOR } from '../lib/colors'
 import { ALL_KINDS, DEFAULT_BASIS, DEFAULT_KINDS, useStore } from '../lib/store'
 import { useIsDark } from '../lib/theme'
 import { BASES, BASIS_KINDS, basisOf } from '../lib/trajectory'
-import type { GEdge, GNode, SimilarLink } from '../lib/types'
+import type { GEdge, GNode, LearnerState, SimilarLink } from '../lib/types'
 
 type LEdge = GEdge & { score?: number }
 
 const MAX_NODES = 450
 const SIZE: Record<string, [number, number]> = { paper: [220, 54], method: [170, 30], dataset: [170, 30], task: [150, 28], ref: [190, 40], question: [200, 40] }
 
+/** What the guided review found: a coloured strip and a glyph on nodes the researcher holds, is at the edge of, or has not reached. */
+const MARK: Record<LearnerState, { color: string; glyph: string }> = {
+  held: { color: '#12b886', glyph: '✓ ' }, edge: { color: '#f59f00', glyph: '◐ ' }, not_yet: { color: '#fd7e14', glyph: '○ ' }, not_tested: { color: '#adb5bd', glyph: '' }
+}
+
 function layout(nodes: GNode[], edges: LEdge[], seeds: Set<string>,
-  highlight: { nodes: Set<string>; edges: Set<string> } | null = null): { nodes: Node[]; edges: Edge[] } {
+  highlight: { nodes: Set<string>; edges: Set<string> } | null = null, marks: Record<string, LearnerState> = {}): { nodes: Node[]; edges: Edge[] } {
   const g = new dagre.graphlib.Graph()
   g.setGraph({ rankdir: 'RL', nodesep: 10, ranksep: 90, marginx: 20, marginy: 20, ranker: 'tight-tree' })
   g.setDefaultEdgeLabel(() => ({}))
@@ -40,13 +45,14 @@ function layout(nodes: GNode[], edges: LEdge[], seeds: Set<string>,
       id: n.id, position: { x: (p?.x ?? 0) - w / 2, y: (p?.y ?? 0) - h / 2 },
       // Ranked right-to-left: a link leaves from the left side of a node and enters its right.
       sourcePosition: Position.Left, targetPosition: Position.Right,
-      data: { label: n.label, node: n },
+      data: { label: marks[n.id] ? `${MARK[marks[n.id]].glyph}${n.label}` : n.label, node: n },
       style: {
         width: w, height: h, padding: '4px 8px', fontSize: n.kind === 'paper' ? 11.5 : 11, lineHeight: 1.25, overflow: 'hidden',
         borderRadius: n.kind === 'paper' || n.kind === 'ref' ? 6 : 16, border: `${seed ? 2.5 : onPath ? 2.2 : 1.2}px ${n.kind === 'ref' ? 'dashed' : 'solid'} ${c}`,
         background: n.kind === 'paper' ? 'var(--pmr-tint)' : n.kind === 'ref' ? 'var(--pmr-surface)' : `color-mix(in srgb, ${c} 10%, var(--pmr-surface))`, fontWeight: n.kind === 'paper' ? 600 : 400,
         color: 'var(--mantine-color-text)', display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center',
-        opacity: dim ? 0.25 : 1, transition: 'opacity 120ms'
+        opacity: dim ? 0.25 : 1, transition: 'opacity 120ms',
+        ...(marks[n.id] && marks[n.id] !== 'not_tested' ? { boxShadow: `inset 5px 0 0 ${MARK[marks[n.id]].color}` } : {})
       }
     }
   })
@@ -171,8 +177,9 @@ export function GraphPage() {
     return { nodes, edges }
   }, [topo, s.selection, expandPaths])
 
-  const graph = useMemo(() => topo && { ...layout(topo.nodes, topo.edges, seedSet, highlight), capped: topo.capped, hidden: topo.hidden },
-    [topo, seedSet, highlight])
+  const marks = useMemo(() => Object.fromEntries(Object.entries(s.learner?.nodes ?? {}).map(([id, n]) => [id, n.state])) as Record<string, LearnerState>, [s.learner])
+  const graph = useMemo(() => topo && { ...layout(topo.nodes, topo.edges, seedSet, highlight, marks), capped: topo.capped, hidden: topo.hidden },
+    [topo, seedSet, highlight, marks])
 
   return (
     <div className="lineage-wrap" onClick={() => setMenu(null)}>
@@ -187,6 +194,7 @@ export function GraphPage() {
             <Chip size="xs" checked={sharedOnly} onChange={setSharedOnly} disabled={effectiveSeeds.length < 2}>Shared only</Chip>
             {graph && <Text size="xs" c="dimmed">{graph.nodes.length} nodes{graph.hidden ? ` · ${graph.hidden} used by one paper hidden` : ''}{graph.capped ? ` · ${graph.capped} more (reduce depth)` : ''}</Text>}
             {highlight && <Text size="xs" c="dimmed">{highlight.nodes.size} on paths — click background to clear</Text>}
+            {Object.keys(marks).length > 0 && <Text size="xs" c="dimmed">What you hold: <span style={{ color: MARK.held.color }}>✓ held</span> · <span style={{ color: MARK.edge.color }}>◐ at your edge</span> · <span style={{ color: MARK.not_yet.color }}>○ not yet</span></Text>}
           </Group>
           <Group gap={6} wrap="wrap">
             <Text size="xs" c="dimmed" w={34}>Basis</Text>

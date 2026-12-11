@@ -28,20 +28,22 @@ export interface ChatMsg {
   parts?: ChatPart[]
   /** Assistant turns only: when the turn finished (its steps and jobs are interleaved up to here). */
   done_at?: string
+  /** The chat mode this turn ran in. */
+  mode?: 'review' | 'research'
   tools?: { id: string; name: string; input: any; done?: boolean; is_error?: boolean; ms?: number; output?: string }[]
 }
 export interface Opportunity { id: string; title: string; kind: string; rationale: string; from: Record<string, any>; supporting_evidence: { paper: string; evidence: string }[]; related_methods: string[]; related_datasets: string[]; novelty_check?: string; created_at: string }
 
 // Research trajectory (Lineage → Trajectory): shapes of the /api/r/{slug} trajectory endpoints.
 export type StepKind = 'research_created' | 'paper_added' | 'node_removed' | 'node_restored' | 'entity_linked' | 'analysis_completed'
-  | 'opportunity_saved' | 'corpus_loaded' | 'question_asked' | 'method_added' | 'branch_created' | 'merge' | 'fork' | 'note'
+  | 'opportunity_saved' | 'corpus_loaded' | 'question_asked' | 'method_added' | 'dataset_added' | 'branch_created' | 'merge' | 'fork' | 'note'
 export interface StepRefs { papers: string[]; methods: string[]; questions: string[]; opportunities: string[] }
 export interface Stats { likes: number; comments: number }
 export interface Step {
   id: string; parents: string[]; branch: string; kind: StepKind | string; title: string; author: string; at: string
   payload: Record<string, any>; refs: StepRefs; stats: Stats; status?: 'verified' | 'disputed' | null
 }
-export type BranchKind = 'main' | 'question' | 'method' | 'branch'
+export type BranchKind = 'main' | 'question' | 'method' | 'dataset' | 'branch'
 export interface Branch {
   name: string; kind: BranchKind | string; title?: string | null; head: string; base: string | null; created_at: string
   ahead: number; behind: number; merged_into: string | null; stats: Stats
@@ -66,3 +68,14 @@ export interface Snapshot {
   counts: { papers: number; methods: number; datasets: number; questions: number; opportunities: number }
 }
 export interface SimilarLink { src: string; dst: string; score: number; kind: 'similar_to'; basis: 'similarity' }
+
+// The guided review (Review mode): what the researcher holds, as found by the probe, plan and checks (GET /learner).
+export type LearnerState = 'held' | 'edge' | 'not_yet' | 'not_tested'
+export interface LearnerNode { state: LearnerState; note: string | null; evidence: Record<string, any>[]; at: string | null }
+export interface Learner {
+  goal: string | null
+  probe: { goal: string; summary: string; at: string; strands: { node_id?: string | null; label: string; state: LearnerState; can_reason_from: string; ran_out_at: string }[] } | null
+  plan: { goal: string; approach: string; confirmed: boolean; at: string; nodes: { id: string; title: string; node_id?: string | null; requires: string[] }[] } | null
+  nodes: Record<string, LearnerNode>
+  updated: string | null
+}

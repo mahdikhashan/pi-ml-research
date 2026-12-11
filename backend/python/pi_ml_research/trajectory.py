@@ -99,6 +99,9 @@ def refs_for(kind: str, p: dict) -> dict:
         add(f"m:{p.get('key')}")
         for nid in p.get("builds_on") or []:
             add(nid)
+    elif kind == "dataset_added":
+        for nid in p.get("related") or []:
+            add(nid)
     return refs
 
 
@@ -114,7 +117,7 @@ def step_line(kind: str, payload: dict, *, branch: str, parents: list[str], auth
 
 
 def empty_state() -> dict:
-    return {"papers": [], "removed": [], "aliases": {}, "questions": {}, "methods": {}, "opportunities": []}
+    return {"papers": [], "removed": [], "aliases": {}, "questions": {}, "methods": {}, "datasets": {}, "opportunities": []}
 
 
 class _Fold:
@@ -126,6 +129,7 @@ class _Fold:
         self.aliases = dict(st.get("aliases", {}))
         self.questions = copy.deepcopy(st.get("questions", {}))
         self.methods = copy.deepcopy(st.get("methods", {}))
+        self.datasets = copy.deepcopy(st.get("datasets", {}))
         self.opportunities = list(st.get("opportunities", []))
 
     def apply(self, step: dict) -> None:
@@ -161,13 +165,18 @@ class _Fold:
             key = p.get("key")
             if key:
                 self.methods[key] = {k: p.get(k) for k in ("key", "name", "description", "formalization", "builds_on", "basis")}
+        elif kind == "dataset_added":
+            key = p.get("key")
+            if key:
+                self.datasets[key] = {k: p.get(k) for k in ("key", "name", "description", "related")}
         elif kind == "fork":
             self.__init__(p.get("state"))
 
     def state(self) -> dict:
         return {"papers": list(self.papers), "removed": sorted(x for x in self.removed if x),
                 "aliases": dict(self.aliases), "questions": copy.deepcopy(self.questions),
-                "methods": copy.deepcopy(self.methods), "opportunities": list(self.opportunities)}
+                "methods": copy.deepcopy(self.methods), "datasets": copy.deepcopy(self.datasets),
+                "opportunities": list(self.opportunities)}
 
 
 def _visible(st: dict) -> list[str]:
@@ -445,6 +454,8 @@ class Trajectory:
             lab = q.label if q else None
         elif node_id.startswith("m:") and node_id[2:] in self.ws.methods:
             lab = self.ws.methods[node_id[2:]].get("name")
+        elif node_id.startswith("d:") and node_id[2:] in self.ws.datasets:
+            lab = self.ws.datasets[node_id[2:]].get("name")
         if lab is None and node_kind(node_id) == "papers":
             try:
                 p = library.get_paper(node_id)
@@ -485,6 +496,8 @@ class Trajectory:
             return f"Asked: {p.get('question') or p.get('label')}"
         if kind == "method_added":
             return f"Added method {p.get('name')}"
+        if kind == "dataset_added":
+            return f"Added dataset {p.get('name')}"
         if kind == "branch_created":
             return f"Created branch {p.get('name')}"
         if kind == "merge":
@@ -559,6 +572,11 @@ class Trajectory:
             rm = set(st["removed"])
             return {f"m:{k}" for k in st["methods"] if f"m:{k}" not in rm}
 
+        def dataset_ids(st: dict) -> set[str]:
+            rm = set(st["removed"])
+            return {f"d:{k}" for k in st.get("datasets", {}) if f"d:{k}" not in rm}
+
+        da, db = dataset_ids(a), dataset_ids(b)
         ma, mb = method_ids(a), method_ids(b)
         rm_a, rm_b = set(a["removed"]), set(b["removed"])
         m_added = sorted((mb - ma) | {x for x in rm_a - rm_b if x.startswith("m:")})
@@ -579,6 +597,7 @@ class Trajectory:
             "papers_added": papers(added), "papers_removed": papers(removed),
             "methods_added": [{"id": m, "label": method_label(m)} for m in m_added],
             "methods_removed": [{"id": m, "label": method_label(m)} for m in m_removed],
+            "datasets_added": [{"id": d, "label": (b.get("datasets", {}).get(d[2:]) or {}).get("name") or d} for d in sorted(db - da)],
             "questions_added": [{"id": q, "label": b["questions"][q].get("label") or b["questions"][q].get("question", "")}
                                 for q in q_added],
             "opportunities_added": [{"id": o, "title": opps.get(o, o)} for o in o_added],
@@ -684,6 +703,25 @@ def add_method(ws: "Workspace", name: str, description: str, builds_on: list[str
         return {"branch": ws.traj.branch(bname), "step": ws.traj.step_out(step), "node_id": f"m:{key}"}
 
 
+def add_dataset(ws: "Workspace", name: str, description: str, related: list[str], from_step: str | None = None) -> dict:
+    """The researcher's own dataset (one the papers do not cover), on its own `d/<key>` branch. `related` are the
+    papers or methods it is meant for; they must exist."""
+    with ws.lock:
+        missing = [b for b in related if ws.index.get_node(ws.canon(b)) is None]
+        if missing:
+            raise KeyError(", ".join(missing))
+        key, i = slugify(name, 40), 2
+        base_key = key
+        while key in ws.datasets or ws.index.get_node(f"d:{key}") is not None:
+            key, i = f"{base_key}-{i}", i + 1
+        bname = ws.traj.unique_branch_name(f"d/{key}")
+        ws.traj.create_branch(bname, from_step, kind="dataset", title=name, record_step=False)
+        checkout(ws, bname)
+        step = ws.add_user_dataset({"key": key, "name": name, "description": description,
+                                    "related": [ws.canon(b) for b in related]})
+        return {"branch": ws.traj.branch(bname), "step": ws.traj.step_out(step), "node_id": f"d:{key}"}
+
+
 def merge(ws: "Workspace", source: str, target: str = "main") -> dict:
     with ws.lock:
         step = ws.traj.merge(source, target)
@@ -753,6 +791,7 @@ def snapshot(ws: "Workspace", sid: str) -> dict:
             methods.update(canon(f"m:{m.key}") for m in p.methods)
             datasets.update(canon(f"d:{d.key}") for d in p.datasets)
         methods.update(f"m:{k}" for k in st["methods"])
+        datasets.update(f"d:{k}" for k in st.get("datasets", {}))
         methods -= rm
         datasets -= rm
         questions = [{"id": qid, "label": q.get("label") or q.get("question", ""), "origin": "user"}

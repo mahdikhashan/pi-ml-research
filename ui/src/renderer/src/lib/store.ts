@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import { api, enc } from './api'
 import { setCategoryOrder } from './colors'
-import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow, QuestionRow, Research, Snapshot, Trajectory } from './types'
+import type { ChatMsg, Delta, GEdge, GNode, Job, Learner, MapName, Opportunity, PaperRow, QuestionRow, Research, Snapshot, Trajectory } from './types'
 
 export type Direction = 'up' | 'down' | 'both'
 /** The right-side panel's pages: the Explorer subpages, the remaining Lineage subpages and Jobs. */
@@ -12,7 +12,7 @@ export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportu
 /** The center shows either the timeline (step list) or the PR-style chat feed, never both. */
 export type CenterView = 'chat' | 'timeline'
 /** Toolbar/branch dialogs of the trajectory views (New branch, Ask question, Add method, Fork, Merge, Checkout). */
-export type DialogKind = 'branch' | 'question' | 'method' | 'fork' | 'merge' | 'checkout'
+export type DialogKind = 'branch' | 'question' | 'method' | 'dataset' | 'fork' | 'merge' | 'checkout'
 export interface DialogState { kind: DialogKind; from?: string; branch?: string }
 /** Right-click menu over a step row or a branch row in the nav rail. */
 export interface CtxMenuState { x: number; y: number; stepId?: string; branchName?: string }
@@ -60,7 +60,11 @@ interface State {
   /** Opportunity to flash on the Opportunities page (set by the chat's inline "opportunity" chip). */
   highlightedOpportunity: string | null
   chat: { id: string | null; messages: ChatMsg[]; busy: boolean; draft: string; mcp?: Record<string, string> }
+  /** Review (learn the area) or Research (find gaps and build); kept per research. */
   chatMode: 'review' | 'research'
+  /** What the guided review found about the researcher (null until the research has any). */
+  learner: Learner | null
+  refreshLearner: () => Promise<void>
   lastRemoved: string | null
   /** Center pane: the PR-style chat feed or the trajectory timeline. */
   centerView: CenterView
@@ -120,6 +124,17 @@ export const DEFAULT_BASIS = ['citation', 'method', 'dataset', 'task']
 export const ALL_KINDS = ['introduces', 'uses', 'extends', 'compares', 'originates_in', 'evaluates_on', 'cites', 'addresses', 'asks']
 
 /** Starts a fresh chat session (used when a new line of inquiry — branch, question, method — opens). */
+/** Send a chat message from a button (a card's "Start", "Switch"): the same turn the composer starts. */
+export async function sendChat(text: string): Promise<void> {
+  const st = useStore.getState()
+  if (!st.slug || st.chat.busy) return
+  const context = st.uiContext()
+  const at = new Date().toISOString()
+  useStore.setState((s) => ({ chat: { ...s.chat, messages: [...s.chat.messages, { role: 'user', text, at, context }, { role: 'assistant', text: '', at, tools: [], parts: [], pending: true }], busy: true, draft: '' } }))
+  const r = await api.post<{ chat_id: string }>(`/api/r/${st.slug}/chat`, { chat_id: st.chat.id, text, images: [], context })
+  useStore.setState((s) => ({ chat: { ...s.chat, id: r.chat_id } }))
+}
+
 export function startChat() {
   useStore.setState((st) => ({ chat: { ...st.chat, id: null, messages: [], busy: false, draft: '' }, centerView: 'chat' }))
 }
@@ -144,7 +159,8 @@ export const useStore = create<State>((set, get) => ({
   highlightGap: null,
   highlightedOpportunity: null,
   chat: { id: null, messages: [], busy: false, draft: '' },
-  chatMode: localStorage.getItem('pmr.chatMode') === 'review' ? 'review' : 'research',
+  chatMode: 'research',
+  learner: null,
   lastRemoved: null,
   centerView: localStorage.getItem('pmr.centerView') === 'timeline' ? 'timeline' : 'chat',
   railPinned: localStorage.getItem('pmr.railPinned') === '1',
@@ -167,7 +183,7 @@ export const useStore = create<State>((set, get) => ({
 
   set: (p) => {
     if (p.centerView) localStorage.setItem('pmr.centerView', p.centerView)
-    if (p.chatMode) localStorage.setItem('pmr.chatMode', p.chatMode)
+    if (p.chatMode) localStorage.setItem(`pmr.chatMode.${p.slug ?? get().slug}`, p.chatMode)
     if (p.railPinned != null) localStorage.setItem('pmr.railPinned', p.railPinned ? '1' : '0')
     if (p.pagesPinned != null) localStorage.setItem('pmr.pagesPinned', p.pagesPinned ? '1' : '0')
     if (p.pages) localStorage.setItem('pmr.pages', JSON.stringify(p.pages))
@@ -199,6 +215,10 @@ export const useStore = create<State>((set, get) => ({
     const nodes: Record<string, GNode> = {}
     for (const n of g.nodes) nodes[n.id] = n
     set({ nodes, edges: g.edges, rev: g.rev })
+    // Review (learn first) until the research has been analysed, unless the researcher chose a mode for it.
+    const chosen = localStorage.getItem(`pmr.chatMode.${slug}`)
+    set({ chatMode: chosen === 'review' || chosen === 'research' ? chosen : get().questions.length ? 'research' : 'review' })
+    void get().refreshLearner()
     const chats = await api.get<{ chats: { id: string }[] }>(`/api/r/${slug}/chats`)
     if (chats.chats[0]) {
       const h = await api.get<{ id: string; messages: ChatMsg[] }>(`/api/r/${slug}/chats/${chats.chats[0].id}`)
@@ -288,6 +308,9 @@ export const useStore = create<State>((set, get) => ({
         break
       case 'trajectory':
         if (e.research === s.slug) get().refreshTrajectory()
+        break
+      case 'learner':
+        if (e.research === s.slug) void get().refreshLearner()
         break
       case 'chat':
         if (e.research !== s.slug) break
@@ -386,6 +409,17 @@ export const useStore = create<State>((set, get) => ({
       tip: s.trajectory?.tip,
       selected_step: s.selectedStep ? { id: s.selectedStep, title: s.trajectory?.steps.find((x) => x.id === s.selectedStep)?.title } : undefined,
       previewing_step: s.preview ? s.preview.step : undefined
+    }
+  },
+
+  refreshLearner: async () => {
+    const slug = get().slug
+    if (!slug) return
+    try {
+      const l = await api.get<Learner>(`/api/r/${slug}/learner`)
+      if (get().slug === slug) set({ learner: l.updated ? l : null })
+    } catch {
+      /* an older backend has no learner endpoint: no marks */
     }
   },
 

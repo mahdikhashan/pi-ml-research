@@ -106,7 +106,7 @@ class Image(_message.Message):
     def __init__(self, mime_type: _Optional[str] = ..., data: _Optional[bytes] = ...) -> None: ...
 
 class PromptRequest(_message.Message):
-    __slots__ = ("chat_id", "research", "api", "system_prompt", "model", "text", "images", "state_path", "cwd", "mcp_servers", "claude_path")
+    __slots__ = ("chat_id", "research", "api", "system_prompt", "model", "text", "images", "state_path", "cwd", "mcp_servers", "claude_path", "mode")
     CHAT_ID_FIELD_NUMBER: _ClassVar[int]
     RESEARCH_FIELD_NUMBER: _ClassVar[int]
     API_FIELD_NUMBER: _ClassVar[int]
@@ -118,6 +118,7 @@ class PromptRequest(_message.Message):
     CWD_FIELD_NUMBER: _ClassVar[int]
     MCP_SERVERS_FIELD_NUMBER: _ClassVar[int]
     CLAUDE_PATH_FIELD_NUMBER: _ClassVar[int]
+    MODE_FIELD_NUMBER: _ClassVar[int]
     chat_id: str
     research: str
     api: str
@@ -129,7 +130,8 @@ class PromptRequest(_message.Message):
     cwd: str
     mcp_servers: _containers.RepeatedCompositeFieldContainer[McpServer]
     claude_path: str
-    def __init__(self, chat_id: _Optional[str] = ..., research: _Optional[str] = ..., api: _Optional[str] = ..., system_prompt: _Optional[str] = ..., model: _Optional[_Union[Model, _Mapping]] = ..., text: _Optional[str] = ..., images: _Optional[_Iterable[_Union[Image, _Mapping]]] = ..., state_path: _Optional[str] = ..., cwd: _Optional[str] = ..., mcp_servers: _Optional[_Iterable[_Union[McpServer, _Mapping]]] = ..., claude_path: _Optional[str] = ...) -> None: ...
+    mode: str
+    def __init__(self, chat_id: _Optional[str] = ..., research: _Optional[str] = ..., api: _Optional[str] = ..., system_prompt: _Optional[str] = ..., model: _Optional[_Union[Model, _Mapping]] = ..., text: _Optional[str] = ..., images: _Optional[_Iterable[_Union[Image, _Mapping]]] = ..., state_path: _Optional[str] = ..., cwd: _Optional[str] = ..., mcp_servers: _Optional[_Iterable[_Union[McpServer, _Mapping]]] = ..., claude_path: _Optional[str] = ..., mode: _Optional[str] = ...) -> None: ...
 
 class ChatRef(_message.Message):
     __slots__ = ("chat_id",)

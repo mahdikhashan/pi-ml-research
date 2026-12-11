@@ -205,6 +205,71 @@ def run_analysis() -> dict:
 
 
 @mcp.tool()
+def get_method(node_id: str) -> dict:
+    """One method (node id m:…): origin, the paper that introduced it, evidence, who uses or extends it, datasets,
+    results, and the limitations and future work that came with it."""
+    return _get(f"/entity/{node_id if node_id.startswith('m:') else 'm:' + node_id}")
+
+
+@mcp.tool()
+def get_dataset(node_id: str) -> dict:
+    """One dataset (node id d:…): origin, who introduced it, the papers and methods evaluated on it, results."""
+    return _get(f"/entity/{node_id if node_id.startswith('d:') else 'd:' + node_id}")
+
+
+@mcp.tool()
+def compare(ids: list[str]) -> dict:
+    """Side by side, 2 to 5 papers, or methods, or datasets (all of one kind)."""
+    return _get("/compare", ids=",".join(ids))
+
+
+@mcp.tool()
+def topic_overview(scope: str | None = None) -> dict:
+    """An overview of an area: problems, main methods with their source papers, datasets, a timeline, and what the
+    checked answers say is agreed, contested and open. scope: empty (everything), a category name or a question id."""
+    return _get("/overview", scope=scope)
+
+
+@mcp.tool()
+def reading_list(goal: str | None = None, limit: int = 12) -> dict:
+    """An order to read in: foundations first, then the papers that build on them, then the newest, each with a reason.
+    goal (a paper or method id) limits it to what leads to that goal."""
+    return _get("/reading-list", goal=goal, limit=limit)
+
+
+@mcp.tool()
+def create_branch(name: str, title: str = "", from_step: str | None = None) -> dict:
+    """Start a branch (checked out) to try something without touching main."""
+    return _send("POST", "/branches", {"name": name, "title": title, "from": from_step, "kind": "branch", "checkout": True})
+
+
+@mcp.tool()
+def ask_question(question: str, label: str | None = None, paper_ids: list[str] | None = None) -> dict:
+    """Record the researcher's own question on its own q/<label> branch (checked out)."""
+    return _send("POST", "/questions", {"question": question, "label": label, "paper_ids": paper_ids or []})
+
+
+@mcp.tool()
+def add_method(name: str, description: str = "", builds_on: list[str] | None = None, formalization: str | None = None,
+               basis: Literal["method", "citation"] = "method") -> dict:
+    """Add the researcher's own method on its own m/<key> branch. builds_on: ids of papers or methods that exist."""
+    return _send("POST", "/methods", {"name": name, "description": description, "builds_on": builds_on or [],
+                                      "formalization": formalization, "basis": basis})
+
+
+@mcp.tool()
+def add_dataset(name: str, description: str = "", related: list[str] | None = None) -> dict:
+    """Add a dataset the papers do not cover on its own d/<key> branch. related: ids of the papers or methods it is for."""
+    return _send("POST", "/datasets", {"name": name, "description": description, "related": related or []})
+
+
+@mcp.tool()
+def fork_research(name: str, step: str | None = None) -> dict:
+    """Copy this research at a step (default the tip) into a new research."""
+    return _send("POST", "/fork", {"name": name, "step": step})
+
+
+@mcp.tool()
 def save_opportunity(title: str, kind: Literal["combine", "transfer", "fix_limitation", "new_benchmark", "formalize", "resolve_conflict"],
                      rationale: str, supporting_evidence: list[dict], related_methods: list[str] | None = None,
                      related_datasets: list[str] | None = None, novelty_check: str | None = None) -> dict:

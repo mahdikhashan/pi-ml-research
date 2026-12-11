@@ -113,7 +113,7 @@ const service = {
       chat_id: r.chat_id, research: r.research, api: r.api, system_prompt: r.system_prompt,
       model: { provider: r.model?.provider, id: r.model?.id, reasoning: r.model?.reasoning },
       text: r.text, images: (r.images ?? []).map((i: any) => ({ mimeType: i.mime_type, data: Buffer.from(i.data).toString("base64") })),
-      state_path: r.state_path, cwd: r.cwd, mcp_servers: specs(r.mcp_servers), claude_path: r.claude_path,
+      state_path: r.state_path, cwd: r.cwd, mcp_servers: specs(r.mcp_servers), claude_path: r.claude_path, mode: r.mode,
     }, emit).finally(() => call.end());
   },
 

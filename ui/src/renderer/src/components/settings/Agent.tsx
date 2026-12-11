@@ -164,7 +164,7 @@ function PipelineSection({ s }: { s: Settings }) {
 // ---- system prompts ---------------------------------------------------------------------------------
 
 interface Seg { path: string; agent: string; source: string; override: string | null; enabled: boolean }
-const GROUPS = ['extractor', 'auditor', 'namer', 'synthesizer', 'verifier', 'strategist', 'chat', 'shared', 'base']
+const GROUPS = ['extractor', 'auditor', 'namer', 'synthesizer', 'verifier', 'strategist', 'chat', 'chat-review', 'chat-research', 'shared', 'base']
 const title = (path: string) => {
   if (path === 'system.md') return 'System prompt'
   const name = path.split('/').pop()!.replace(/^\d+-/, '').replace(/\.md$/, '').replace(/[-_]+/g, ' ')

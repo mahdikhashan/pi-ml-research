@@ -14,6 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from . import api_keys, library, prompting, trajectory
+from . import knowledge, learner, quiz
 from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
 from .jobs import jobs
 from .live import bus
@@ -252,8 +253,8 @@ def delete_prompt(path: str) -> dict:
 
 
 @app.get("/api/prompts-composed/{agent}")
-def composed(agent: str) -> dict:
-    return {"agent": agent, "text": prompting.compose(agent)}
+def composed(agent: str, mode: str | None = None) -> dict:
+    return {"agent": agent, "mode": mode, "text": prompting.compose(agent, mode)}
 
 
 @app.get("/api/jobs")
@@ -539,8 +540,8 @@ class NewBranch(BaseModel):
 @app.post("/api/r/{slug}/branches")
 def new_branch(slug: str, body: NewBranch) -> dict:
     ws = ws_or_404(slug)
-    if body.kind not in ("branch", "question", "method"):
-        raise HTTPException(400, "kind must be branch, question or method")
+    if body.kind not in ("branch", "question", "method", "dataset"):
+        raise HTTPException(400, "kind must be branch, question, method or dataset")
     return _traj(lambda: trajectory.create_branch(ws, body.name, body.from_, body.kind, body.title, body.checkout))
 
 
@@ -591,6 +592,23 @@ def add_method(slug: str, body: AddMethod) -> dict:
         raise HTTPException(400, "name is empty")
     return _traj(lambda: trajectory.add_method(ws, body.name.strip(), body.description, body.builds_on,
                                                body.formalization, body.basis, body.from_))
+
+
+class AddDataset(BaseModel):
+    name: str
+    description: str = ""
+    related: list[str] = []
+    from_: str | None = Field(None, alias="from")
+
+    model_config = {"populate_by_name": True}
+
+
+@app.post("/api/r/{slug}/datasets")
+def add_dataset(slug: str, body: AddDataset) -> dict:
+    ws = ws_or_404(slug)
+    if not body.name.strip():
+        raise HTTPException(400, "name is empty")
+    return _traj(lambda: trajectory.add_dataset(ws, body.name.strip(), body.description, body.related, body.from_))
 
 
 class Merge(BaseModel):
@@ -649,6 +667,124 @@ def delete_annotation(slug: str, aid: str) -> dict:
 def similar_links(slug: str, k: int = 5, threshold: float = 0.8, papers: str | None = None) -> list[dict]:
     ws = ws_or_404(slug)
     return trajectory.similar_links(ws, k, threshold, [p for p in papers.split(",") if p] if papers else None)
+
+
+# ---- reading the research (Review mode's lookups) ---------------------------------------------------------
+
+
+def _read(fn):
+    try:
+        return fn()
+    except knowledge.NotFound as e:
+        raise HTTPException(404, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/r/{slug}/entity/{node_id:path}")
+def entity(slug: str, node_id: str) -> dict:
+    """One method or dataset (`m:…` / `d:…`): origin, introducing paper, users, results, evidence, limitations."""
+    ws = ws_or_404(slug)
+    fn = knowledge.get_dataset if node_id.startswith("d:") else knowledge.get_method
+    return _read(lambda: fn(ws, node_id))
+
+
+@app.get("/api/r/{slug}/compare")
+def compare(slug: str, ids: str) -> dict:
+    ws = ws_or_404(slug)
+    return _read(lambda: knowledge.compare(ws, [i for i in ids.split(",") if i]))
+
+
+@app.get("/api/r/{slug}/overview")
+def overview(slug: str, scope: str | None = None) -> dict:
+    ws = ws_or_404(slug)
+    return _read(lambda: knowledge.topic_overview(ws, scope))
+
+
+@app.get("/api/r/{slug}/reading-list")
+def reading_list(slug: str, goal: str | None = None, limit: int = 12) -> dict:
+    ws = ws_or_404(slug)
+    return _read(lambda: knowledge.reading_list(ws, goal, limit))
+
+
+# ---- the guided review: what the researcher holds, and the questions it asks ---------------------------------
+
+
+@app.get("/api/r/{slug}/learner")
+def get_learner(slug: str, summary: bool = False) -> dict:
+    ws = ws_or_404(slug)
+    return learner.summary(ws) if summary else learner.load(ws)
+
+
+class MarkNode(BaseModel):
+    node_id: str
+    state: str | None = None
+    note: str | None = None
+    evidence: dict | None = None
+
+
+@app.post("/api/r/{slug}/learner/mark")
+def learner_mark(slug: str, body: MarkNode) -> dict:
+    ws = ws_or_404(slug)
+    return _read(lambda: learner.mark(ws, body.node_id, body.state or "", body.note, body.evidence))
+
+
+class ProbeDone(BaseModel):
+    goal: str
+    summary: str = ""
+    strands: list[dict] = []
+
+
+@app.post("/api/r/{slug}/learner/probe")
+def learner_probe(slug: str, body: ProbeDone) -> dict:
+    ws = ws_or_404(slug)
+    return _read(lambda: learner.set_probe(ws, body.goal, body.summary, body.strands))
+
+
+class PlanSet(BaseModel):
+    goal: str
+    approach: str = ""
+    nodes: list[dict]
+
+
+@app.post("/api/r/{slug}/learner/plan")
+def learner_plan(slug: str, body: PlanSet) -> dict:
+    ws = ws_or_404(slug)
+    return _read(lambda: learner.set_plan(ws, body.goal, body.approach, body.nodes))
+
+
+@app.post("/api/r/{slug}/learner/plan/confirm")
+def learner_plan_confirm(slug: str) -> dict:
+    ws = ws_or_404(slug)
+    return _read(lambda: learner.confirm_plan(ws))
+
+
+@app.delete("/api/r/{slug}/learner")
+def learner_reset(slug: str) -> dict:
+    return learner.reset(ws_or_404(slug))
+
+
+class QuizAnswer(BaseModel):
+    picked: int | None = None
+    confidence: int | None = None
+    thinking: str = ""
+    dont_know: bool = False
+    skipped: bool = False
+
+
+@app.post("/api/r/{slug}/quiz/{call_id}/answer")
+def quiz_answer(slug: str, call_id: str, body: QuizAnswer) -> dict:
+    ws_or_404(slug)
+    quiz.submit(call_id, body.model_dump())
+    return {"ok": True}
+
+
+@app.get("/api/r/{slug}/quiz/{call_id}")
+def quiz_wait(slug: str, call_id: str, wait: float = 20.0) -> dict:
+    """The researcher's answer to the quiz card of a tool call; waits up to `wait` seconds (the agent polls)."""
+    ws_or_404(slug)
+    a = quiz.wait(call_id, min(max(wait, 0.0), 30.0))
+    return {"answered": a is not None, "answer": a}
 
 
 # ---- UI commands (from the chat agent via MCP) ------------------------------------------------------

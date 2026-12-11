@@ -10,7 +10,9 @@ shared/NN-name.md               voice, accuracy contract, ids and citations, for
 
 `compose(agent)` = base → agent fragments → shared fragments, each trimmed, joined with `\n\n---\n\n`. Filenames must match `^\d+-[\w.-]+\.md$`.
 
-Agents: `extractor`, `auditor`, `namer`, `synthesizer`, `verifier`, `strategist`, `chat`.
+Agents: `extractor`, `auditor`, `namer`, `synthesizer`, `verifier`, `strategist`, `chat`, plus the chat's two mode directories `chat-review` and `chat-research`.
+
+**Chat modes.** `compose("chat", mode)` = base → `chat/` (shared by both modes) → `chat-<mode>/` → shared. `chat-review/` is the guided review (probe, evidence, plan, teach, ground, hand-off; ideas from [learnharness](https://learnharness.ai), text written here); `chat-research/` holds the gap-finding doctrine and what building on the research means. The mode comes from `chat_mode` in the UI context; the default is `research`.
 
 **Overrides**: Settings (⚙︎) → Agent → System prompts edits a copy under `<data>/prompts/<same path>`. An override applies only while its switch is on (`settings.json → prompts[path]`), so you can keep an edit and flip back to compare. Composition is read fresh for every call.
 

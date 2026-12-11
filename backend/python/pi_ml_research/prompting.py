@@ -21,7 +21,8 @@ from .settings import load_settings
 
 FRAGMENT_RE = re.compile(r"^\d+-[\w.-]+\.md$")
 SEPARATOR = "\n\n---\n\n"
-AGENTS = ("extractor", "auditor", "namer", "synthesizer", "verifier", "strategist", "chat")
+AGENTS = ("extractor", "auditor", "namer", "synthesizer", "verifier", "strategist", "chat", "chat-review", "chat-research")
+CHAT_MODES = ("review", "research")
 
 
 @dataclass
@@ -46,11 +47,18 @@ def _fragments(directory: str) -> list[str]:
     return sorted(f.name for f in d.iterdir() if FRAGMENT_RE.match(f.name))
 
 
-def list_segments(agent: str | None = None) -> list[Segment]:
-    """All segments (agent=None) or the composition list for one agent, in order."""
+def _dirs(agent: str, mode: str | None) -> list[str]:
+    """The fragment directories of an agent. The chat adds its mode's directory: chat, then chat-review or chat-research."""
+    if agent == "chat":
+        return ["chat", f"chat-{mode if mode in CHAT_MODES else 'research'}"]
+    return [agent]
+
+
+def list_segments(agent: str | None = None, mode: str | None = None) -> list[Segment]:
+    """All segments (agent=None) or the composition list for one agent (for the chat: in one mode), in order."""
     switches = load_settings().prompts
     paths: list[tuple[str, str]] = [("system.md", "base")]
-    agents = [agent] if agent else list(AGENTS)
+    agents = _dirs(agent, mode) if agent else list(AGENTS)
     for a in agents:
         paths += [(f"{a}/{f}", a) for f in _fragments(a)]
     paths += [(f"shared/{f}", "shared") for f in _fragments("shared")]
@@ -64,10 +72,11 @@ def list_segments(agent: str | None = None) -> list[Segment]:
     return out
 
 
-def compose(agent: str) -> str:
+def compose(agent: str, mode: str | None = None) -> str:
+    """The system prompt of an agent. For the chat, `mode` ("review" or "research", default research) picks the mode's fragments."""
     if agent not in AGENTS:
         raise ValueError(f"unknown agent {agent!r}")
-    parts = [s.effective.strip() for s in list_segments(agent)]
+    parts = [s.effective.strip() for s in list_segments(agent, mode)]
     return SEPARATOR.join(p for p in parts if p)
 
 

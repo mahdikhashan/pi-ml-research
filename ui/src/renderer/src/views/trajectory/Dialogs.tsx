@@ -33,6 +33,7 @@ export function TrajectoryDialogs({ dlg, onClose }: { dlg: DialogState | null; o
       <NewBranch opened={dlg?.kind === 'branch'} from={dlg?.from} onClose={onClose} />
       <AskQuestion opened={dlg?.kind === 'question'} from={dlg?.from} onClose={onClose} />
       <AddMethod opened={dlg?.kind === 'method'} from={dlg?.from} onClose={onClose} />
+      <AddDataset opened={dlg?.kind === 'dataset'} from={dlg?.from} onClose={onClose} />
       <Fork opened={dlg?.kind === 'fork'} from={dlg?.from} onClose={onClose} />
       <Merge opened={dlg?.kind === 'merge'} source={dlg?.branch} onClose={onClose} />
       <Checkout opened={dlg?.kind === 'checkout'} branch={dlg?.branch} onClose={onClose} />
@@ -146,6 +147,46 @@ function AddMethod({ opened, from, onClose }: { opened: boolean; from?: string; 
         </div>
         <Text size="xs" c="dimmed">Creates and checks out an m/ branch with a method step; the method joins the graph with links to what it builds on.</Text>
         <Group justify="flex-end"><Button onClick={submit} loading={busy} disabled={!name.trim() || !description.trim()}>Add method</Button></Group>
+      </Stack>
+    </Modal>
+  )
+}
+
+function AddDataset({ opened, from, onClose }: { opened: boolean; from?: string; onClose: () => void }) {
+  const slug = useStore((s) => s.slug)
+  const nodes = useStore((s) => s.nodes)
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [related, setRelated] = useState<string[]>([])
+  const { busy, run } = useRun()
+  useEffect(() => { if (opened) { setName(''); setDescription(''); setRelated([]) } }, [opened])
+  const options = useMemo(() => {
+    const groups: Record<string, { value: string; label: string }[]> = { Methods: [], Papers: [] }
+    for (const n of Object.values(nodes)) {
+      if (n.kind === 'method') groups.Methods.push({ value: n.id, label: truncate(n.label, 90) })
+      else if (n.kind === 'paper') groups.Papers.push({ value: n.id, label: truncate(n.label, 90) })
+    }
+    return Object.entries(groups).filter(([, items]) => items.length).map(([group, items]) => ({ group, items: items.sort((a, b) => a.label.localeCompare(b.label)) }))
+  }, [nodes])
+  const submit = () => run('Could not add the dataset', async () => {
+    const r = await api.post<{ branch: Branch; step: Step; node_id: string }>(`/api/r/${slug}/datasets`, {
+      name: name.trim(), description: description.trim(), related, ...(from ? { from } : {})
+    })
+    await after(r.step)
+    notifications.show({ title: `Branch ${r.branch?.name ?? ''} checked out`, message: `Dataset ${r.node_id ?? name} added. It shows in the gap matrix with every cell empty.` })
+    startChat()
+    onClose()
+  })
+  return (
+    <Modal opened={opened} onClose={onClose} title="Add a dataset" size="lg">
+      <Stack>
+        <StepLabel id={from} />
+        <TextInput label="Name" placeholder="e.g. Household robot planning tasks" value={name} onChange={(e) => setName(e.currentTarget.value)} data-autofocus />
+        <Textarea label="Description" description="A dataset the papers here do not cover: what it contains and what it would measure" autosize minRows={2} value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
+        <MultiSelect label="Meant for" description="Papers or methods in this research it relates to" placeholder={related.length ? '' : 'Search papers and methods'} data={options}
+          value={related} onChange={setRelated} searchable clearable limit={60} nothingFoundMessage="Nothing matches" comboboxProps={{ withinPortal: true }} />
+        <Text size="xs" c="dimmed">Creates and checks out a d/ branch with a dataset step. The dataset joins the graph; with no paper evaluated on it, every cell next to it in the gap matrix is empty.</Text>
+        <Group justify="flex-end"><Button onClick={submit} loading={busy} disabled={!name.trim() || !description.trim()}>Add dataset</Button></Group>
       </Stack>
     </Modal>
   )

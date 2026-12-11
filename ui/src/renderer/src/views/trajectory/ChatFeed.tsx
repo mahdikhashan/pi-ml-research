@@ -3,7 +3,7 @@
 // time (new steps/jobs land after the messages they follow). A step row expands inline with
 // Step / Changes / Snapshot. The composer sits at the bottom: "+" adds papers or images, a
 // review/research mode switch and the chat model picker, and the send button lives inside the box.
-import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, ScrollArea, Select, Text, Textarea, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, ScrollArea, SegmentedControl, Select, Text, Textarea, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -16,13 +16,27 @@ import { AddPapersDialog } from '../../components/Dialogs'
 import { JobCard } from '../../components/JobCard'
 import { ModelPickerButton } from '../../components/ModelPicker'
 import { StepBody } from './StepDetail'
+import { REVIEW_CARDS, ReviewCard } from './ReviewCards'
 
 const TOOL_LABEL: Record<string, string> = {
   ui_select: 'selected on map', ui_focus: 'opened', ui_show_lineage: 'opened lineage', ui_set_view: 'switched view',
   ui_filter: 'filtered', ui_highlight_gap: 'highlighted gap', search_papers: 'searched papers', get_paper: 'read paper',
   lineage: 'traced lineage', similar: 'found similar', gap_matrix: 'read gap matrix', get_question: 'read question',
   get_answer: 'read answer', add_papers: 'added papers', remove_node: 'removed', save_opportunity: 'saved opportunity',
-  run_analysis: 'started analysis', list_papers: 'listed papers', list_questions: 'listed questions', recent_changes: 'read recent changes'
+  run_analysis: 'started analysis', list_papers: 'listed papers', list_questions: 'listed questions', recent_changes: 'read recent changes',
+  get_method: 'read method', get_dataset: 'read dataset', compare: 'compared', topic_overview: 'read overview', reading_list: 'made a reading list',
+  get_learner: 'read what you hold', mark_node: 'marked what you hold', create_branch: 'created a branch', ask_question: 'recorded a question',
+  add_method: 'added a method', add_dataset: 'added a dataset', fork_research: 'forked the research'
+}
+
+/** What the chat offers to try, per mode (the empty feed's suggestions and the composer's hint). */
+const STARTERS = {
+  review: ['“Give me an overview of this area”', '“I want to understand how the main methods differ”', '“What should I read first?”'],
+  research: ['“Which gaps here are worth a paper?”', '“Show me the lineage of the selected paper”', '“Which of these methods were never tested on ImageNet?”']
+}
+const MODE_HELP = {
+  review: 'Review: learn the area. The chat explains it, finds where your understanding ends and teaches from there.',
+  research: 'Research: find gaps and build on what is here: questions, your own methods and datasets, opportunities.'
 }
 
 function toolLabel(name: string): string {
@@ -117,6 +131,19 @@ export function ChatFeed() {
     return { feed: out, nested }
   }, [s.chat.messages, s.trajectory, s.jobs, s.slug])
 
+  // Where the researcher changed mode: the first message sent in a different mode than the one before it.
+  const modeMarks = useMemo(() => {
+    const out = new Map<number, string>()
+    let prev: string | undefined
+    s.chat.messages.forEach((m, i) => {
+      if (m.role !== 'user') return
+      const mode = m.context?.chat_mode as string | undefined
+      if (mode && prev && mode !== prev) out.set(i, mode)
+      if (mode) prev = mode
+    })
+    return out
+  }, [s.chat.messages])
+
   useEffect(() => {
     viewport.current?.scrollTo({ top: viewport.current.scrollHeight })
   }, [items.length, s.chat.messages, s.chat.busy])
@@ -153,15 +180,20 @@ export function ChatFeed() {
           <div className="feed-items">
             {s.chat.messages.length === 0 && (
               <Text size="sm" c="dimmed" py="md">
-                Ask about the papers in this research. The chat sees what you have open (pages, selection, focused paper) and can drive it:
-                select papers, open a lineage, highlight a gap. Paste or drop figures and tables as images.
-                <br /><br />Try: <i>“Which gaps here are worth a paper?”</i>, <i>“Show me the lineage of the selected paper”</i>, <i>“Which of these methods were never tested on ImageNet?”</i>
+                {s.chatMode === 'review'
+                  ? 'Review mode: learn this area. Ask for an overview, or tell the chat what you want to understand and it will find where your understanding ends and teach from there.'
+                  : 'Research mode: find gaps and build on the papers here. The chat sees what you have open (pages, selection, focused paper) and can drive it: select papers, open a lineage, highlight a gap.'}
+                {' '}Paste or drop figures and tables as images.
+                <br /><br />Try: {STARTERS[s.chatMode].map((x, i) => <span key={i}>{i > 0 && ', '}<i>{x}</i></span>)}
               </Text>
             )}
             {items.map((it, i) => {
               const isLast = i === items.length - 1
               return it.kind === 'msg' ? (
-                <Message key={`m${i}`} m={it.msg} isLast={isLast && !s.chat.busy} nested={nested.get(it.mi)} colors={colors} />
+                <div key={`m${i}`} style={{ display: 'contents' }}>
+                  {modeMarks.has(it.mi) && <div className="chat-mode-marker"><Icon name={modeMarks.get(it.mi) === 'review' ? 'learn' : 'opportunity'} size={12} />Switched to {modeMarks.get(it.mi) === 'review' ? 'Review' : 'Research'} mode</div>}
+                  <Message m={it.msg} isLast={isLast && !s.chat.busy} nested={nested.get(it.mi)} colors={colors} />
+                </div>
               ) : it.kind === 'step' ? (
                 <StepEvent key={`s${it.step.id}`} step={it.step} color={colors[it.step.branch]} />
               ) : (
@@ -190,7 +222,7 @@ export function ChatFeed() {
               ))}
             </Group>
           )}
-          <Textarea variant="unstyled" autosize minRows={2} maxRows={8} placeholder="Ask, or paste an image (⌘V)…" value={draft}
+          <Textarea variant="unstyled" autosize minRows={2} maxRows={8} placeholder={s.chatMode === 'review' ? 'What do you want to understand? Or paste an image (⌘V)…' : 'Ask, or paste an image (⌘V)…'} value={draft}
             style={{ padding: '8px 12px 0' }} className="composer-input"
             onChange={(e) => setDraft(e.currentTarget.value)}
             onPaste={(e) => {
@@ -211,10 +243,9 @@ export function ChatFeed() {
               </Menu>
               <input ref={fileRef} type="file" accept="image/*" multiple hidden
                 onChange={(e) => { if (e.target.files) void addImages([...e.target.files]); e.target.value = '' }} />
-              <Tooltip label="Chat mode" openDelay={400}>
-                <Select variant="unstyled" size="xs" w={112} allowDeselect={false} aria-label="Chat mode"
-                  value={s.chatMode} onChange={(v) => v && s.set({ chatMode: v as 'review' | 'research' })}
-                  data={[{ value: 'research', label: 'Research' }, { value: 'review', label: 'Review' }]} />
+              <Tooltip label={MODE_HELP[s.chatMode]} openDelay={300} multiline w={260}>
+                <SegmentedControl size="xs" radius="md" aria-label="Chat mode" value={s.chatMode} onChange={(v) => s.set({ chatMode: v as 'review' | 'research' })}
+                  data={[{ value: 'review', label: 'Review' }, { value: 'research', label: 'Research' }]} />
               </Tooltip>
               <ModelPickerButton />
             </Group>
@@ -323,7 +354,7 @@ function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; 
         if (part.kind === 'thinking') {
           return <ThinkingBlock key={`p${i}`} text={part.text} live={!!m.pending && part === lastPart} />
         }
-        if (part.kind === 'tool') return <ToolRow key={`p${i}`} t={part} />
+        if (part.kind === 'tool') return REVIEW_CARDS.has(part.name) ? <ReviewCard key={`p${i}`} t={part} /> : <ToolRow key={`p${i}`} t={part} />
         return (
           <div key={`p${i}`} className="chat-text">
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents(() => openOpportunity(parts))}>
@@ -338,6 +369,7 @@ function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; 
           <Tooltip label={copied ? 'Copied' : 'Copy'}><ActionIcon size="xs" variant="subtle" color="gray" onClick={copy} aria-label="Copy"><Icon name={copied ? 'check' : 'copy'} size={13} /></ActionIcon></Tooltip>
           <Tooltip label="New branch from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => s.openDialog({ kind: 'branch', from })} aria-label="New branch"><Icon name="branch" size={13} /></ActionIcon></Tooltip>
           <Tooltip label="Add a method from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => s.openDialog({ kind: 'method', from })} aria-label="Add a method"><Icon name="method" size={13} /></ActionIcon></Tooltip>
+          <Tooltip label="Add a dataset from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => s.openDialog({ kind: 'dataset', from })} aria-label="Add a dataset"><Icon name="dataset" size={13} /></ActionIcon></Tooltip>
           <Tooltip label="Ask a question from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => s.openDialog({ kind: 'question', from })} aria-label="Ask a question"><Icon name="question" size={13} /></ActionIcon></Tooltip>
           <Tooltip label="Fork research from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => s.openDialog({ kind: 'fork', from })} aria-label="Fork research"><Icon name="fork" size={13} /></ActionIcon></Tooltip>
           <div style={{ flex: 1 }} />
