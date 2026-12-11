@@ -17,6 +17,28 @@ export function splitArgs(line: string): string[] {
   while ((m = re.exec(line))) out.push(m[1] ?? m[2] ?? m[3])
   return out
 }
+/** Keys whose values are masked in the Environment dialog. */
+const SECRET_KEY = /pass(word)?|token|secret|key/i
+export const MASK = '••••••••'
+
+/** KEY=value lines, secrets masked. */
+export function envToText(env: Record<string, string>): string {
+  return Object.entries(env).map(([k, v]) => `${k}=${SECRET_KEY.test(k) && v ? MASK : v}`).join('\n')
+}
+
+/** Parses KEY=value lines; a masked value keeps the stored one. Returns an error text or the variables. */
+export function textToEnv(text: string, stored: Record<string, string>): { env: Record<string, string> } | { error: string } {
+  const env: Record<string, string> = {}
+  for (const line of text.split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const i = line.indexOf('=')
+    if (i < 1) return { error: `Not KEY=VALUE: ${line}` }
+    const key = line.slice(0, i).trim()
+    const value = line.slice(i + 1)
+    env[key] = value === MASK && key in stored ? stored[key] : value
+  }
+  return { env }
+}
+
 const quote = (a: string) => (/[\s"']/.test(a) ? (a.includes('"') ? `'${a}'` : `"${a}"`) : a)
 
 export function McpPanel() {
@@ -27,6 +49,7 @@ export function McpPanel() {
   const [msg, setMsg] = useState('')
   const [adding, setAdding] = useState(false)
   const [confirm, setConfirm] = useState<string | null>(null)
+  const [editing, setEditing] = useState<string | null>(null)
   useEffect(() => {
     api.get<Status>('/api/agent/mcp-status').then(setStatus, () => undefined)
   }, [])
@@ -67,6 +90,7 @@ export function McpPanel() {
               <Text size="xs" c="dimmed" ff="monospace" truncate title={[m.command, ...m.args].join(' ')}>{[m.command, ...m.args.map(quote)].join(' ')}</Text>
               {Object.keys(m.env).length > 0 && <Text size="xs" c="dimmed">env: {Object.keys(m.env).join(', ')}</Text>}
             </div>
+            <Button size="xs" variant="subtle" color="gray" onClick={() => setEditing(m.name)}>Environment</Button>
             {confirm === m.name ? (
               <>
                 <Button size="xs" color="red" onClick={() => { void save(servers.filter((_, j) => j !== i)); setConfirm(null) }}>Remove</Button>
@@ -78,8 +102,42 @@ export function McpPanel() {
         </div>
       ))}
       <Text size="xs" c="dimmed">Changes apply to the next chat message. A server that fails to start is reported and skipped; the chat still works.</Text>
+      <EnvModal server={servers.find((m) => m.name === editing) ?? null} onClose={() => setEditing(null)}
+        onSave={(env) => save(servers.map((m) => (m.name === editing ? { ...m, env } : m)))} />
       <AddServerModal opened={adding} onClose={() => setAdding(false)} existing={servers.map((m) => m.name)} onAdd={(m) => save([...servers, m])} />
     </Stack>
+  )
+}
+
+/** Edit one server's environment (KEY=value lines); applies to the next chat message. */
+function EnvModal({ server, onClose, onSave }: { server: McpServer | null; onClose: () => void; onSave: (env: Record<string, string>) => Promise<void> }) {
+  const [text, setText] = useState('')
+  const [err, setErr] = useState('')
+  useEffect(() => {
+    setText(server ? envToText(server.env) : '')
+    setErr('')
+  }, [server?.name])
+  const save = async () => {
+    if (!server) return
+    const r = textToEnv(text, server.env)
+    if ('error' in r) return setErr(r.error)
+    try {
+      await onSave(r.env)
+      onClose()
+    } catch (e) {
+      setErr(errorText(e))
+    }
+  }
+  return (
+    <Modal opened={!!server} onClose={onClose} title={`Environment of ${server?.name ?? ''}`} size="lg">
+      <Stack>
+        <Textarea label="Environment" placeholder={'KEY=value\nOTHER=value'} autosize minRows={4} value={text} onChange={(e) => setText(e.currentTarget.value)} data-autofocus
+          description={<>One KEY=VALUE per line; empty clears it. Stored in <Code fz={11}>settings.json</Code> as plain text. Values of keys that look secret are masked here; leave a masked value as it is to keep it.</>}
+          styles={{ input: { fontFamily: 'ui-monospace, monospace' } }} />
+        {err && <Text size="sm" c="red">{err}</Text>}
+        <Group justify="flex-end"><Button variant="default" onClick={onClose}>Cancel</Button><Button onClick={save}>Save</Button></Group>
+      </Stack>
+    </Modal>
   )
 }
 
