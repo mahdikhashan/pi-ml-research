@@ -60,6 +60,7 @@ body { background: var(--pmr-bg); }
 @keyframes pmr-blink { 50% { opacity: 0 } }
 .chat-tool { margin: 1px 0; }
 .chat-tool-label { color: var(--mantine-color-text); }
+.chat-tool-section { margin: 4px 0 0 20px; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--pmr-muted); }
 .chat-tool.error .chat-tool-label { color: var(--mantine-color-red-6); }
 .chat-tool-args {
   margin: 2px 0 6px 20px; padding: 6px 8px; border-radius: 6px; background: var(--pmr-code-bg);
@@ -93,15 +94,22 @@ body { background: var(--pmr-bg); }
   animation: pmr-working-sweep 1.6s linear infinite;
 }
 @keyframes pmr-working-sweep { from { background-position: 100% 0 } to { background-position: -200% 0 } }
-.chat-working-dots { display: inline-flex; gap: 3px; align-items: center; }
-.chat-working-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--pmr-muted); opacity: .25; animation: pmr-working-dot 1.2s ease-in-out infinite; }
-.chat-working-dots i:nth-child(2) { animation-delay: .15s; }
-.chat-working-dots i:nth-child(3) { animation-delay: .3s; }
-@keyframes pmr-working-dot { 0%, 100% { opacity: .25 } 50% { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) {
   .chat-working-text { animation: none; color: var(--pmr-muted); background: none; }
-  .chat-working-dots i { animation: none; opacity: .6; }
 }
+/* Boot screen: the app icon bigger than its window/dock size, with a light band sweeping horizontally
+   across it (the same shimmer as the chat's "Working" line) instead of a rotating spinner. */
+.boot-logo { position: relative; width: 208px; height: 208px; }
+.boot-logo img { width: 100%; height: 100%; display: block; border-radius: 24%; }
+.boot-logo::after {
+  content: ''; position: absolute; inset: 0; border-radius: 24%; pointer-events: none;
+  background: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, .55) 50%, transparent 65%);
+  background-size: 260% 100%; background-position: 130% 0;
+  mix-blend-mode: screen;
+  animation: pmr-boot-sweep 1.6s linear infinite;
+}
+@keyframes pmr-boot-sweep { from { background-position: 130% 0 } to { background-position: -160% 0 } }
+@media (prefers-reduced-motion: reduce) { .boot-logo::after { animation: none; opacity: 0 } }
 .composer { border-top: 1px solid var(--pmr-border); padding: 8px; }
 .composer.drag { background: var(--pmr-selected); }
 .thumb { width: 54px; height: 54px; object-fit: cover; border-radius: 4px; border: 1px solid var(--pmr-border); }
@@ -217,6 +225,10 @@ body { background: var(--pmr-bg); }
 .job-item { border: 1px solid var(--pmr-border); border-radius: 8px; margin-bottom: 6px; overflow: hidden; background: var(--pmr-surface); }
 .job-head { display: flex; align-items: center; gap: 8px; padding: 6px 8px; cursor: pointer; }
 .job-head:hover { background: var(--pmr-hover); }
+/* The label (and its second line, when shown) is one block centred against the badge, timer and buttons. */
+.job-text { min-width: 0; flex: 1; display: flex; flex-direction: column; justify-content: center; line-height: 1.35; }
+.job-text > p { margin: 0; line-height: inherit; }
+.job-head > p { margin: 0; line-height: 1.35; }
 .job-body { padding: 8px 10px; background: var(--pmr-code-bg); border-top: 1px solid var(--pmr-border); display: flex; flex-direction: column; gap: 6px; }
 .job-json { margin: 0; white-space: pre-wrap; word-break: break-word; font-size: 11px; background: transparent; }
 
@@ -225,6 +237,9 @@ body { background: var(--pmr-bg); }
 .page-tabs { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: 1px solid var(--pmr-border); flex-shrink: 0; overflow-x: auto; scrollbar-width: none; }
 .page-tab { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 0; border-radius: 6px; font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; color: var(--pmr-muted); background: transparent; }
 .page-tab:hover { background: var(--pmr-hover); }
+.page-tab.dragging { opacity: .4; }
+.page-tab.drop-before { box-shadow: -3px 0 0 -1px var(--pmr-accent); }
+.page-tab.drop-after { box-shadow: 3px 0 0 -1px var(--pmr-accent); }
 .page-tab.active { background: var(--pmr-selected); color: var(--mantine-color-text); font-weight: 600; }
 .page-picker { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: auto; }
 .page-picker-list { display: flex; flex-direction: column; gap: 2px; width: 72%; min-width: 300px; max-width: 440px; }

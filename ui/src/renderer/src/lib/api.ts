@@ -69,9 +69,19 @@ let BASE = ''
 
 export async function initApi(): Promise<{ base: string; error?: string }> {
   if (window.pmr) {
-    const r = await window.pmr.apiBase()
-    BASE = r.apiBase
-    return { base: BASE, error: r.error || undefined }
+    // The window opens before the backend sidecar is up (boot screen): poll api-base until it answers
+    // or reports a startup error.
+    const deadline = Date.now() + 95_000
+    for (;;) {
+      const r = await window.pmr.apiBase()
+      if (r.apiBase) {
+        BASE = r.apiBase
+        return { base: BASE }
+      }
+      if (r.error) return { base: '', error: r.error }
+      if (Date.now() > deadline) return { base: '', error: 'backend did not start within 95 s' }
+      await new Promise((res) => setTimeout(res, 400))
+    }
   }
   // Plain browser (renderer dev / checks): ?api=http://127.0.0.1:8765
   const params = new URLSearchParams(location.search)

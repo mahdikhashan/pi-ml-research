@@ -21,14 +21,14 @@ export interface JobCall { role: string; model: string; duration_ms?: number; co
 export type ChatPart =
   | { kind: 'text'; text: string; at?: string }
   | { kind: 'thinking'; text: string; at?: string; done?: boolean }
-  | { kind: 'tool'; id: string; name: string; input?: any; at?: string; done?: boolean; is_error?: boolean; ms?: number }
+  | { kind: 'tool'; id: string; name: string; input?: any; at?: string; done?: boolean; is_error?: boolean; ms?: number; output?: string }
 export interface ChatMsg {
   role: 'user' | 'assistant'; text: string; at?: string; images?: string[]; context?: any; error?: string; pending?: boolean
   /** Assistant turns only: the ordered stream (thinking / text / tool) the feed renders inline. */
   parts?: ChatPart[]
   /** Assistant turns only: when the turn finished (its steps and jobs are interleaved up to here). */
   done_at?: string
-  tools?: { id: string; name: string; input: any; done?: boolean; is_error?: boolean; ms?: number }[]
+  tools?: { id: string; name: string; input: any; done?: boolean; is_error?: boolean; ms?: number; output?: string }[]
 }
 export interface Opportunity { id: string; title: string; kind: string; rationale: string; from: Record<string, any>; supporting_evidence: { paper: string; evidence: string }[]; related_methods: string[]; related_datasets: string[]; novelty_check?: string; created_at: string }
 
