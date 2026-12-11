@@ -12,7 +12,7 @@ from typing import Callable
 import numpy as np
 
 from . import telemetry
-from . import library
+from . import job_store, library
 from .live import bus
 from .paths import data_dir
 from .research import Workspace, drop_workspace, get_workspace
@@ -35,6 +35,9 @@ class Jobs:
         self._cancel_events: dict[str, threading.Event] = {}
         self._futures: dict[str, object] = {}
         self._lock = threading.Lock()
+        for job in job_store.load():  # the jobs of earlier runs (job_store.py)
+            self.jobs[job["id"]] = job
+            self._cancel_events[job["id"]] = threading.Event()
 
     # ---- bookkeeping ------------------------------------------------------------------------
 
@@ -44,6 +47,7 @@ class Jobs:
                "calls": []}  # model calls (pi subagent runs): role, model, duration_ms, cost_usd, attempts
         self.jobs[job["id"]] = job
         self._cancel_events[job["id"]] = threading.Event()
+        job_store.save(job)
         self._emit(job)
         return job
 
@@ -52,6 +56,7 @@ class Jobs:
 
     def _update(self, job: dict, **kw) -> None:
         job.update(kw)
+        job_store.save(job)
         self._emit(job)
 
     def check_cancel(self, job: dict) -> None:
@@ -231,6 +236,8 @@ class Jobs:
 
         ws = get_workspace(slug)
         drop_workspace(slug)
+        job_store.delete_research(slug)
+        self.jobs = {i: j for i, j in self.jobs.items() if j.get("research") != slug}
         trash = data_dir() / "trash"
         trash.mkdir(exist_ok=True)
         shutil.move(str(ws.dir), str(trash / f"{slug}-{int(time.time())}"))
