@@ -27,10 +27,14 @@ export function PagesPanel() {
   const active = useStore((s) => s.activePage)
   const openPage = useStore((s) => s.openPage)
   const closePage = useStore((s) => s.closePage)
+  const movePage = useStore((s) => s.movePage)
   const slug = useStore((s) => s.slug)
   const set = useStore((s) => s.set)
   const running = useStore((s) => Object.values(s.jobs).filter((j) => j.status === 'running' || j.status === 'queued').length)
   const [menuOpen, setMenuOpen] = useState(false)
+  // Drag a tab to reorder: `drag` is the tab being moved, `drop` the tab it would land before (null: at the end).
+  const [drag, setDrag] = useState<PageId | null>(null)
+  const [drop, setDrop] = useState<{ page: PageId | null } | null>(null)
   if (!slug) return <div className="page-panel" />
   if (!pages.length) {
     return (
@@ -53,11 +57,25 @@ export function PagesPanel() {
   return (
     <div className="page-panel">
       <PreviewBanner />
-      <div className="page-tabs">
-        {pages.map((p) => {
+      <div className="page-tabs" onDragOver={(e) => { if (drag) { e.preventDefault(); if (e.target === e.currentTarget) setDrop({ page: null }) } }}
+        onDrop={(e) => { e.preventDefault(); if (drag && drop) movePage(drag, drop.page); setDrag(null); setDrop(null) }}>
+        {pages.map((p, i) => {
           const meta = PAGES.find((x) => x.id === p)!
+          const dropBefore = drag && drop?.page === p && drag !== p
           return (
-            <span key={p} className={`page-tab${p === active ? ' active' : ''}`} onClick={() => set({ activePage: p })}>
+            <span key={p} draggable
+              className={`page-tab${p === active ? ' active' : ''}${drag === p ? ' dragging' : ''}${dropBefore ? ' drop-before' : ''}${drag && drop?.page === null && i === pages.length - 1 && drag !== p ? ' drop-after' : ''}`}
+              onClick={() => set({ activePage: p })}
+              onDragStart={(e) => { setDrag(p); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', p) }}
+              onDragEnd={() => { setDrag(null); setDrop(null) }}
+              onDragOver={(e) => {
+                if (!drag) return
+                e.preventDefault()
+                // The left half of a tab drops before it; the right half before the next one (or at the end).
+                const r = e.currentTarget.getBoundingClientRect()
+                const before = e.clientX < r.left + r.width / 2 ? p : pages[i + 1] ?? null
+                if (drop?.page !== before) setDrop({ page: before })
+              }}>
               <Icon name={meta.icon} size={13} />
               {meta.label}
               {p === 'jobs' && running > 0 && <Badge size="xs" variant="light" color="indigo">{running}</Badge>}

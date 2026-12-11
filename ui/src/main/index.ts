@@ -149,19 +149,21 @@ const updater = createUpdater(app, {
 })
 registerUpdaterIpc(ipcMain, updater)
 
-app.whenReady().then(async () => {
+app.whenReady().then(() => {
   void updater.init()
   trackLaunch()
   if (process.platform === 'darwin' && !app.isPackaged && existsSync(ICON)) app.dock?.setIcon(nativeImage.createFromPath(ICON))
-  try {
-    apiBase = await startBackend()
-    void secrets.push(apiBase, 40)
-  } catch (e) {
-    backendError = String(e)
-  }
+  // Open the window right away: the renderer shows the boot screen (big blinking app icon) while the
+  // backend sidecar starts, instead of leaving the app windowless during startup.
   createWindow()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+  startBackend().then((base) => {
+    apiBase = base
+    void secrets.push(apiBase, 40)
+  }).catch((e) => {
+    backendError = String(e)
   })
 })
 

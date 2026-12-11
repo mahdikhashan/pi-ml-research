@@ -1,4 +1,4 @@
-import { Alert, Center, Loader, MantineProvider, createTheme } from '@mantine/core'
+import { Alert, Center, MantineProvider, createTheme } from '@mantine/core'
 import { Notifications, notifications } from '@mantine/notifications'
 import { useEffect, useState } from 'react'
 import { PaperDrawer } from './components/PaperDrawer'
@@ -53,7 +53,9 @@ export function App() {
       {boot.error ? (
         <Center h="100%"><Alert color="red" title="Backend not available" maw={520}>{boot.error}</Alert></Center>
       ) : !boot.ready ? (
-        <Center h="100%"><Loader /></Center>
+        // Boot screen: the app icon, larger than its title-bar/dock size, with the same horizontal
+        // shimmer as the chat's "Working" line instead of a rotating spinner.
+        <Center h="100%"><div className="boot-logo"><img src="./icon-256.png" alt="pi-ml-research is starting" /></div></Center>
       ) : (
         <Shell />
       )}

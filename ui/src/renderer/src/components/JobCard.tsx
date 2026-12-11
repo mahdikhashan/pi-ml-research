@@ -48,7 +48,7 @@ export function JobCard({ job, compact = false, defaultOpen = false }: { job: Jo
         <Badge size="xs" color={color} variant="light" style={{ flexShrink: 0 }}>
           {job.status === 'running' ? (job.step || 'running') : job.status}
         </Badge>
-        <div style={{ minWidth: 0, flex: 1 }}>
+        <div className="job-text">
           <Text size="xs" fw={500} truncate>{job.label}</Text>
           {!compact && <Text size="xs" c={job.error ? 'red' : 'dimmed'} truncate>{job.error || detail || job.kind}</Text>}
         </div>
