@@ -349,7 +349,6 @@ function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; 
       {m.pending && (
         <div className="chat-working" role="status" aria-live="polite">
           <span className="chat-working-text">Working</span>
-          <span className="chat-working-dots"><i /><i /><i /></span>
         </div>
       )}
     </div>
