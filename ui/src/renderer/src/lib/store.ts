@@ -7,8 +7,8 @@ import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow,
 
 export type Direction = 'up' | 'down' | 'both'
 /** The right-side panel's pages: the Explorer subpages, the remaining Lineage subpages and Jobs. */
-export type PageId = 'papers' | 'questions' | 'categories' | 'opportunities' | 'graph' | 'gaps' | 'citations' | 'sidechat' | 'jobs'
-export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportunities', 'graph', 'gaps', 'citations', 'sidechat', 'jobs']
+export type PageId = 'papers' | 'questions' | 'categories' | 'opportunities' | 'graph' | 'gaps' | 'citations' | 'sidechat' | 'pdf' | 'jobs'
+export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportunities', 'graph', 'gaps', 'citations', 'sidechat', 'pdf', 'jobs']
 /** The center shows either the timeline (step list) or the PR-style chat feed, never both. */
 export type CenterView = 'chat' | 'timeline'
 /** Toolbar/branch dialogs of the trajectory views (New branch, Ask question, Add method, Fork, Merge, Checkout). */
@@ -97,6 +97,10 @@ interface State {
   handleEvent: (e: any) => void
   /** Bumped when the research's citation list changes, so the Citations page reloads. */
   citationsRev: number
+  /** What the PDF page shows: a paper, and the page or highlight to jump to. */
+  pdf: { paper: string; page?: number; highlight?: string } | null
+  highlightsRev: number
+  openPdf: (paper: string, page?: number, highlight?: string) => void
   select: (ids: string[]) => void
   focus: (id: string | null) => void
   showLineage: (ids: string[], depth?: number, direction?: Direction) => void
@@ -198,7 +202,7 @@ export const useStore = create<State>((set, get) => ({
     localStorage.setItem('pmr.slug', slug)
     // A reload of the same research (records {reload: true}, e.g. after a checkout) keeps the selected step.
     const sameResearch = get().slug === slug && get().trajectory?.research === slug
-    set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null, side: null,
+    set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null, side: null, pdf: null,
       focusedQuestion: null, chat: { ...get().chat, id: null, messages: [], busy: false }, preview: null, selectedStep: sameResearch ? get().selectedStep : null })
     if (get().trajectory?.research !== slug) set({ trajectory: null, trajectoryError: null })
     snapshots.clear()
@@ -270,6 +274,12 @@ export const useStore = create<State>((set, get) => ({
   },
 
   citationsRev: 0,
+  pdf: null,
+  highlightsRev: 0,
+  openPdf: (paper, page, highlight) => {
+    set((st) => ({ pdf: { paper, page, highlight }, highlightsRev: st.highlightsRev + 1, focused: null }))
+    get().openPage('pdf')
+  },
   handleEvent: (e) => {
     const s = get()
     switch (e.type) {
@@ -295,6 +305,9 @@ export const useStore = create<State>((set, get) => ({
         if (e.maps) get().refreshPapers()
         if (e.questions) get().refreshQuestions()
         if (e.opportunities) get().refreshOpportunities()
+        break
+      case 'highlights':
+        if (e.research === s.slug) set({ highlightsRev: s.highlightsRev + 1 })
         break
       case 'citations':
         if (e.research === s.slug) set({ citationsRev: s.citationsRev + 1 })
@@ -471,6 +484,9 @@ function runUiCommand(c: any): void {
       if (PAGE_IDS.includes(c.tab)) s.openPage(c.tab)
       else if (c.view === 'lineage') s.openPage('graph')
       if (c.map) s.set({ mapMode: c.map })
+      break
+    case 'open_pdf':
+      s.openPdf(String(c.id), c.page, c.highlight)
       break
     case 'focus':
       if (String(c.id).startsWith('q:') || s.questions.find((q) => q.id === c.id)) {
