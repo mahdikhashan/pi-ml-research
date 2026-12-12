@@ -171,11 +171,10 @@ export function ChatFeed() {
               )
             })}
             {canAnalyse && (
-              <Group justify="center" py="xs">
-                <Tooltip label="New papers or changes since the last analysis" openDelay={300}>
-                  <Button size="xs" variant="light" leftSection={<Icon name="analysis" size={14} />}
-                    onClick={() => s.slug && api.post(`/api/r/${s.slug}/analyze`)}>Analyse</Button>
-                </Tooltip>
+              <Group gap={8} py="xs" wrap="wrap" align="center">
+                <Text size="sm" c="dimmed">There are new papers or changes since the last analysis.</Text>
+                <Button size="compact-xs" variant="light" leftSection={<Icon name="analysis" size={13} />}
+                  onClick={() => s.slug && api.post(`/api/r/${s.slug}/analyze`)}>Analyse</Button>
               </Group>
             )}
           </div>
