@@ -7,6 +7,7 @@ import { Icon } from '../components/Icon'
 import { AuthorModal, MagicButton, PageLayer, PaperTags, usePdfAi } from '../components/PdfAi'
 import { api, apiBase, enc } from '../lib/api'
 import type { PdfContext } from '../lib/pdfContext'
+import { byId } from '../lib/popout'
 import { useStore } from '../lib/store'
 
 interface Highlight { id: string; paper_id: string; page: number; quote: string; rects: number[][]; note?: string | null; author: string }
@@ -83,7 +84,7 @@ function PdfView({ paper, shown }: { paper: string; shown: boolean }) {
     const n = h?.page ?? target.page
     if (!n) return
     const t = setTimeout(() => {
-      const el = (h && document.getElementById(h.id)) || pageRefs.current[n - 1]
+      const el = (h && byId(h.id)) || pageRefs.current[n - 1]
       el?.scrollIntoView({ block: h ? 'center' : 'start', behavior: 'smooth' })
     }, 150)
     return () => clearTimeout(t)
@@ -94,8 +95,8 @@ function PdfView({ paper, shown }: { paper: string; shown: boolean }) {
   if (error) return shown && <Text size="sm" c="dimmed" p="md">{error.includes('404') ? 'There is no PDF of this paper in the library.' : error}</Text> || null
   if (!doc) return <Loader size="sm" m="md" />
   // text selected on a page is what the next message is about
-  const pickText = (page: number) => {
-    const text = window.getSelection()?.toString().replace(/\s+/g, ' ').trim() ?? ''
+  const pickText = (page: number, at: Element) => {
+    const text = at.ownerDocument.defaultView?.getSelection()?.toString().replace(/\s+/g, ' ').trim() ?? ''
     if (text.length >= 3) useStore.setState({ pdfPick: { paper, page, kind: 'text', label: `“${text.length > 40 ? `${text.slice(0, 40)}…` : text}”`, text: text.slice(0, 3000) }, focused: null, selection: [] })
   }
   const jump = (h: Highlight) => useStore.setState({ pdf: { paper, page: h.page, highlight: h.id }, pdfFlash: { paper, page: h.page, rects: h.rects, n: Date.now() } })
@@ -121,7 +122,7 @@ function PdfView({ paper, shown }: { paper: string; shown: boolean }) {
       <div ref={zoom.scroller} className="pdf-scroll">
         <Stack ref={zoom.pages} gap={8} p="xs" mx="auto">
           {doc.pages.map((p, i) => (
-            <div key={i} ref={(el) => { pageRefs.current[i] = el }} className="pdf-page" onMouseUp={() => pickText(i + 1)} style={{ aspectRatio: `${p.width} / ${p.height}` }}>
+            <div key={i} ref={(el) => { pageRefs.current[i] = el }} className="pdf-page" onMouseUp={(e) => pickText(i + 1, e.currentTarget)} style={{ aspectRatio: `${p.width} / ${p.height}` }}>
               <TextLayer paper={paper} page={i + 1} ratio={p.height / p.width} />
               <img loading="lazy" alt={`Page ${i + 1}`} src={`${apiBase()}/api/r/${slug}/pdf/page?paper=${enc(paper)}&n=${i + 1}${zoom.level > 1.4 ? '&scale=4' : ''}`} />
               {doc.highlights.filter((h) => h.page === i + 1).map((h) => h.rects.map((r, j) => (
@@ -193,7 +194,8 @@ function TextLayer({ paper, page, ratio }: { paper: string; page: number; ratio:
   useEffect(() => {
     const el = ref.current
     if (!el || words) return
-    const seen = new IntersectionObserver((entries) => {
+    const View = (el.ownerDocument.defaultView ?? window) as Window & typeof globalThis
+    const seen = new View.IntersectionObserver((entries) => {
       if (!entries.some((e) => e.isIntersecting)) return
       seen.disconnect()
       api.get<{ words: [number, number, number, number, string][] }>(`/api/r/${slug}/pdf/words?paper=${enc(paper)}&page=${page}`).then((r) => setWords(r.words), () => undefined)

@@ -1,6 +1,11 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 contextBridge.exposeInMainWorld('pmr', {
+  // pages moved to their own window; an empty name means the main window
+  popout: {
+    focus: (name: string): Promise<void> => ipcRenderer.invoke('popout:focus', name),
+    pin: (name: string, on: boolean): Promise<void> => ipcRenderer.invoke('popout:pin', name, on)
+  },
   apiBase: (): Promise<{ apiBase: string; error: string }> => ipcRenderer.invoke('api-base'),
   pickPdfs: (): Promise<string[]> => ipcRenderer.invoke('pick-pdfs'),
   openExternal: (url: string) => ipcRenderer.invoke('open-external', url),

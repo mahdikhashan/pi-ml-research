@@ -402,3 +402,12 @@ html.not-mac .topbar, html.not-mac .update-bar { padding-left: 12px; }
 @keyframes pmr-flash { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
 .author-paper { display: block; width: 100%; text-align: left; padding: 2px 6px; border-radius: 6px; }
 .author-paper:hover, .author-paper[aria-expanded="true"] { background: var(--pmr-hover); }
+/* A page in its own window. */
+body.popout { margin: 0; overflow: hidden; }
+.popout-root { height: 100vh; display: flex; flex-direction: column; }
+.popout-bar { display: flex; align-items: center; gap: 8px; height: 40px; flex-shrink: 0; padding: 0 10px 0 82px; border-bottom: 1px solid var(--pmr-border); background: var(--pmr-surface); -webkit-app-region: drag; font-size: 13px; }
+.not-mac .popout-bar { padding-left: 12px; }
+.popout-bar button { -webkit-app-region: no-drag; }
+.popout-name { font-weight: 600; white-space: nowrap; }
+.popout-research { color: var(--pmr-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.popout-page { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--pmr-surface); }

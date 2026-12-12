@@ -212,7 +212,9 @@ The loop is [pi](https://github.com/earendil-works/pi)'s `Agent` (`pi-agent-core
 
 **Zoom.** Pinching on a trackpad, or ⌘/Ctrl with the scroll wheel, zooms the pages (50–400 %) about the pointer; the percentage button returns to fit.
 
-**Authors.** Clicking an author lists their papers (this research, other researches, the corpus). Each opens to its abstract with: add to research, read the PDF (or find it on arXiv), find related work, cite.\n\n**Maths in replies.** `$…$`, `$$…$$`, `\(…\)` and `\[…\]` are rendered with KaTeX (`lib/math.ts`, `remark-math`, `rehype-katex`); prices such as `$5` and code are left as written.
+**Authors.** Clicking an author lists their papers (this research, other researches, the corpus). Each opens to its abstract with: add to research, read the PDF (or find it on arXiv), find related work, cite.\n\n**Pages in their own window.** A side-panel tab's right-click menu closes, moves or opens the page in a new window. That window is filled by a portal from the main renderer (`components/Popout.tsx`), so there is one store: the chat still takes the PDF open there as context, and reference links move it. It can be kept on top or docked back; closing it docks it. Code that looks into the document uses `lib/popout.ts`.
+
+**Maths in replies.** `$…$`, `$$…$$`, `\(…\)` and `\[…\]` are rendered with KaTeX (`lib/math.ts`, `remark-math`, `rehype-katex`); prices such as `$5` and code are left as written.
 
 **Errors in the chat.** A failed or stopped reply shows a card (`components/ChatError.tsx`): what happened in plain words, what to do, **Try again** (re-sends the last message), a settings shortcut for sign-in or model problems, and the raw message under Details. A stopped reply is not styled as an error. A failed tool call shows its first line without being opened.
 

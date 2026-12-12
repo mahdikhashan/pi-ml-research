@@ -3,6 +3,7 @@
 import { create } from 'zustand'
 import { api, enc } from './api'
 import { setCategoryOrder } from './colors'
+import { focusPopout } from './popout'
 import type { PdfContext } from './pdfContext'
 import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow, QuestionRow, Research, Snapshot, Trajectory } from './types'
 
@@ -78,6 +79,10 @@ interface State {
   /** Open pages of the right-side panel, in tab order. */
   pages: PageId[]
   activePage: PageId | null
+  /** Pages shown in windows of their own; they stay in `pages`, so a restart brings them back as tabs. */
+  popped: PageId[]
+  popOut: (page: PageId) => void
+  dockPage: (page: PageId) => void
   /** Open trajectory dialog and right-click menu, shared by the nav rail and the center (one shell-level mount each). */
   dlg: DialogState | null
   ctxMenu: CtxMenuState | null
@@ -372,8 +377,27 @@ export const useStore = create<State>((set, get) => ({
     set({ lineage: { ...l, seeds: ids, depth: depth ?? l.depth, direction: direction ?? l.direction }, selection: ids })
   },
 
+  popped: [],
+
+  popOut: (page) => {
+    const { pages, activePage, popped } = get()
+    if (popped.includes(page)) return focusPopout(page)
+    const left = pages.filter((p) => p !== page && !popped.includes(p))
+    const act = activePage === page ? left[Math.min(pages.indexOf(page), left.length - 1)] ?? null : activePage
+    localStorage.setItem('pmr.activePage', act ?? '')
+    if (!left.length) localStorage.setItem('pmr.pagesPinned', '0')
+    set({ popped: [...popped, page], activePage: act, ...(left.length ? {} : { pagesPinned: false }) })
+  },
+
+  dockPage: (page) => {
+    if (!get().popped.includes(page)) return
+    set({ popped: get().popped.filter((p) => p !== page) })
+    get().openPage(page)
+  },
+
   openPage: (page) => {
-    const { pages, activePage, pagesPinned } = get()
+    const { pages, activePage, pagesPinned, popped } = get()
+    if (popped.includes(page)) return focusPopout(page)
     // Opening a page (from the chat, a chip, the nav) also opens the panel it lives in, which starts closed.
     if (!pagesPinned) {
       localStorage.setItem('pmr.pagesPinned', '1')
@@ -390,12 +414,13 @@ export const useStore = create<State>((set, get) => ({
     const i = pages.indexOf(page)
     if (i === -1) return
     const next = pages.filter((p) => p !== page)
-    const act = activePage === page ? next[Math.min(i, next.length - 1)] ?? null : activePage
+    const shown = next.filter((p) => !get().popped.includes(p))
+    const act = activePage === page ? shown[Math.min(i, shown.length - 1)] ?? null : activePage
     localStorage.setItem('pmr.pages', JSON.stringify(next))
     localStorage.setItem('pmr.activePage', act ?? '')
     // Closing the last page closes the panel too; opening a page opens it again.
-    if (next.length === 0) localStorage.setItem('pmr.pagesPinned', '0')
-    set({ pages: next, activePage: act, ...(next.length === 0 ? { pagesPinned: false } : {}) })
+    if (shown.length === 0) localStorage.setItem('pmr.pagesPinned', '0')
+    set({ pages: next, activePage: act, ...(shown.length === 0 ? { pagesPinned: false } : {}) })
   },
 
   movePage: (page, before) => {
@@ -435,7 +460,7 @@ export const useStore = create<State>((set, get) => ({
     const s = get()
     const label = (id: string) => s.papers[id]?.title || s.nodes[id]?.label || id
     // the paper on screen, when the PDF page is the one being looked at
-    const reading = s.activePage === 'pdf' && s.pdf ? { id: s.pdf.paper, title: s.pdfContexts[s.pdf.paper]?.title ?? label(s.pdf.paper) } : undefined
+    const reading = (s.activePage === 'pdf' || s.popped.includes('pdf')) && s.pdf ? { id: s.pdf.paper, title: s.pdfContexts[s.pdf.paper]?.title ?? label(s.pdf.paper) } : undefined
     const picked = reading && s.pdfPick?.paper === reading.id ? { kind: s.pdfPick.kind, page: s.pdfPick.page, label: s.pdfPick.label, text: s.pdfPick.text } : undefined
     const explorerPage = ['papers', 'questions', 'categories', 'opportunities'].includes(s.activePage ?? '') ? s.activePage : undefined
     return {

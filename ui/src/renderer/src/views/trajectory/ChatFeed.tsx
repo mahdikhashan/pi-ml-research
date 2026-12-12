@@ -3,6 +3,7 @@
 // time (new steps/jobs land after the messages they follow). A step row expands inline with
 // Step / Changes / Snapshot. The composer sits at the bottom: "+" adds papers or images, a
 // review/research mode switch and the chat model picker, and the send button lives inside the box.
+import { copyText } from '../../lib/popout'
 import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, Select, Stack, Text, Textarea, Tooltip } from '@mantine/core'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
@@ -379,7 +380,7 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
   const components = useMemo(() => markdownComponents(() => openOpportunity(partsRef.current), mentions, target, pdf), [mentions, target, pdf])
   const plugins = useMemo(() => [remarkGfm, remarkMath, remarkPaperMentions(mentions), ...(pdf ? [remarkPdfRefs] : [])], [mentions, pdf])
   const copy = async () => {
-    await navigator.clipboard.writeText(m.text)
+    await copyText(m.text)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }

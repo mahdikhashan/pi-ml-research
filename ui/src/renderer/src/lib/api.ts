@@ -19,6 +19,7 @@ export interface UpdatesBridge {
 }
 
 export interface Bridge {
+  popout?: { focus: (name: string) => Promise<void>; pin: (name: string, on: boolean) => Promise<void> }
   apiBase: () => Promise<{ apiBase: string; error: string }>
   pickPdfs: () => Promise<string[]>
   openExternal: (url: string) => Promise<void>
