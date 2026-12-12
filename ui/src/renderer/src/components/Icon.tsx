@@ -3,7 +3,7 @@
 // Add a name here before using a new icon; do not import from lucide-react elsewhere.
 import {
   ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BadgeCheck, Box, Brain, Check, ChevronDown, ChevronRight, CircleDot,
-  Copy, Database, Diamond, ExternalLink, FileText, FlaskConical, GitBranch, GitFork, GitMerge, Grid2x2, Hammer, Inbox, KeyRound, LayoutGrid, Link2,
+  Copy, Database, Diamond, Ellipsis, ExternalLink, FileText, FlaskConical, GitBranch, GitCommitVertical, GitFork, GitMerge, Grid2x2, Hammer, Inbox, KeyRound, LayoutGrid, Link2,
   Maximize2, Microscope, Package, PanelLeft, PanelRight, MessageCircle, MessageSquare, Minus, Palette, Pause, Pencil, Play, Plug, Plus,
   RefreshCw, Search, Settings, Share2, SkipBack, SkipForward, SlidersHorizontal, Sparkles, Square, SquareDashedMousePointer,
   Star, TriangleAlert, Undo2, X, type LucideIcon, type LucideProps
@@ -56,6 +56,8 @@ export const ICONS = {
   stepForward: SkipForward,
   // trajectory: branches and steps
   branch: GitBranch,
+  timeline: GitCommitVertical,
+  more: Ellipsis,
   fork: GitFork,
   merge: GitMerge,
   checkout: Check,

@@ -18,7 +18,7 @@ import { Welcome } from './views/Welcome'
 const theme = createTheme({
   primaryColor: 'indigo',
   defaultRadius: 'sm',
-  fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif',
+  fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   // Every modal in the app shares the model picker's look: centered, rounded, dimmed backdrop, pop-in.
   components: {
     Modal: {

@@ -1,3 +1,5 @@
+/* Inter (SIL Open Font License 1.1), the latin subset of the variable font, bundled so the UI looks the same everywhere. */
+@font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('./assets/fonts/inter-latin-wght-normal.woff2') format('woff2-variations'); }
 /* Colours follow the Mantine color scheme (Settings → Appearance): light values here, dark below. */
 :root, [data-mantine-color-scheme='light'] {
   --pmr-border: #e9ecef; --pmr-muted: #868e96; --pmr-bg: #f8f9fa; --pmr-surface: #fff; --pmr-hover: #f1f3f5;
@@ -34,7 +36,7 @@ body { background: var(--pmr-bg); }
 .paper-item:hover { background: var(--pmr-hover); }
 .paper-item.selected { background: var(--pmr-selected); }
 .hover-card { position: absolute; pointer-events: none; z-index: 5; max-width: 320px; background: var(--pmr-surface); color: var(--mantine-color-text); border: 1px solid var(--pmr-border); border-radius: 6px; padding: 8px 10px; box-shadow: 0 4px 12px var(--pmr-shadow); font-size: 12px; }
-.chat-msg { padding: 4px 10px; font-size: 13.5px; line-height: 1.55; }
+.chat-msg { padding: 4px 10px; font-size: 14px; line-height: 1.65; }
 .chat-msg.user { align-self: flex-end; max-width: 82%; background: var(--pmr-hover); border: 0; border-radius: 12px; padding: 10px 14px; white-space: pre-wrap; }
 .chat-msg.assistant { padding-left: 10px; }
 .chat-msg p { margin: 0 0 8px; }
@@ -175,14 +177,17 @@ body { background: var(--pmr-bg); }
 .resize-handle-h { height: 5px; background: transparent; position: relative; cursor: row-resize; }
 .resize-handle-h::after { content: ''; position: absolute; inset: 2px 0; background: var(--pmr-border); }
 .resize-handle-h[data-resize-handle-state='hover']::after, .resize-handle-h[data-resize-handle-state='drag']::after { background: var(--pmr-accent); }
-.traj { flex: 1; min-height: 0; display: flex; background: var(--pmr-surface); }
+.traj { flex: 1; min-height: 0; display: flex; background: var(--pmr-surface); border: 1px solid var(--pmr-border); border-radius: 14px; overflow: hidden; }
 .traj-main { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; min-width: 0; }
 .traj-toolbar { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--pmr-border); flex-shrink: 0; overflow-x: auto; scrollbar-width: none; }
 .traj-toolbar > * { flex-shrink: 0; }
 .traj-side { height: 100%; display: flex; flex-direction: column; background: var(--pmr-bg); border-right: 1px solid var(--pmr-border); min-width: 0; }
 
 /* App-wide left rail: trajectory nav, collapsed to one icon, hover = overlay, click = pinned. */
-.center { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; }
+.center { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 8px; box-sizing: border-box; }
+.traj-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px 14px; flex-shrink: 0; min-width: 0; }
+.seg-icon { display: inline-flex; align-items: center; justify-content: center; height: 18px; }
+.traj-badge { width: 20px; height: 20px; flex-shrink: 0; border-radius: 6px; background: var(--mantine-color-text); color: var(--pmr-surface); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
 .rail-region { position: relative; flex-shrink: 0; display: flex; flex-direction: column; min-width: 0; background: var(--pmr-bg); border-right: 1px solid var(--pmr-border); }
 .pages-region { position: relative; flex-shrink: 0; display: flex; flex-direction: column; min-width: 0; background: var(--pmr-surface); border-left: 1px solid var(--pmr-border); }
 .panel-resizer { position: absolute; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 10; }
@@ -191,7 +196,7 @@ body { background: var(--pmr-bg); }
 .panel-resizer:hover { background: color-mix(in srgb, var(--pmr-accent) 35%, transparent); }
 
 /* Center chat feed: chat messages, steps and jobs in one PR-style timeline, centered with a gap. */
-.feed { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; min-width: 0; background: var(--pmr-bg); }
+.feed { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; min-width: 0; background: var(--pmr-surface); }
 /* Mantine ScrollArea's content div defaults to display: table (max-content width); force block so .feed-col centers. */
 .feed-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .feed-col { width: 100%; max-width: 780px; margin: 0 auto; padding: 0 clamp(14px, 5%, 56px); box-sizing: border-box; overflow-wrap: break-word; }
@@ -205,7 +210,7 @@ body { background: var(--pmr-bg); }
 .feed-step-detail { border: 1px solid var(--pmr-border); border-radius: 8px; margin: 2px 0 10px; background: var(--pmr-surface); overflow: hidden; }
 .feed-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .feed-meta { flex-shrink: 0; color: var(--pmr-muted); font-size: 11.5px; white-space: nowrap; }
-.composer-box { border: 1px solid var(--pmr-border); border-radius: 12px; background: var(--pmr-surface); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06); overflow: hidden; }
+.composer-box { border: 1px solid var(--pmr-border); border-radius: 12px; background: var(--pmr-surface); box-shadow: none; overflow: hidden; }
 .composer-box.drag { border-color: var(--pmr-accent); background: var(--pmr-selected); }
 .composer-box .mantine-Textarea-input { background: transparent !important; }
 
