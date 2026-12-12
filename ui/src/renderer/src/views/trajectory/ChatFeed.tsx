@@ -3,11 +3,17 @@
 // time (new steps/jobs land after the messages they follow). A step row expands inline with
 // Step / Changes / Snapshot. The composer sits at the bottom: "+" adds papers or images, a
 // review/research mode switch and the chat model picker, and the send button lives inside the box.
+import { copyText } from '../../lib/popout'
 import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, Select, Stack, Text, Textarea, Tooltip } from '@mantine/core'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
+import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
 import { api, apiBase } from '../../lib/api'
+import { prepareMath } from '../../lib/math'
+import { contextLabel, withPdfFacts } from '../../lib/pdfContext'
+import { paperOfReply, PDF_HREF, remarkPdfRefs, showInPdf } from '../../lib/pdfRefs'
 import { useSettings } from '../../lib/settings'
 import { idsInText, mentionIndex, PAPER_HREF, refsOfParts, remarkPaperMentions, type MentionIndex } from '../../lib/paperMentions'
 import { usePaperLookup } from '../../lib/usePaperLookup'
@@ -74,6 +80,8 @@ function openOpportunity(parts: ChatPart[]) {
 }
 
 const HOLD_MS = 1500
+// a formula KaTeX cannot parse stays readable as its source, in red, instead of breaking the reply
+const REHYPE: [typeof rehypeKatex, { throwOnError: boolean; strict: boolean }][] = [[rehypeKatex, { throwOnError: false, strict: false }]]
 
 export function ChatFeed() {
   const s = useStore()
@@ -133,6 +141,14 @@ export function ChatFeed() {
     viewport.current?.scrollTo({ top: viewport.current.scrollHeight })
   }, [items.length, s.chat.messages, s.chat.busy])
 
+  // a figure, table or formula picked in the PDF arrives here: attached, with the start of a question
+  useEffect(() => {
+    const p = s.pending
+    if (!p) return
+    setImages((xs) => [...xs, ...p.images])
+    useStore.setState((st) => ({ pending: null, chat: { ...st.chat, draft: st.chat.draft ? `${st.chat.draft}\n${p.draft}` : p.draft } }))
+  }, [s.pending])
+
   const addImages = async (files: File[]) => {
     if (!s.slug) return
     for (const f of files.filter((f) => f.type.startsWith('image/'))) {
@@ -180,7 +196,7 @@ export function ChatFeed() {
     setPick({ x: r.left + r.width / 2, y: r.top, text: text.slice(0, 4000), from: (msg.textContent ?? '').slice(0, 4000) })
   }
   const ctx = s.uiContext()
-  const ctxLabel = ctx.focused?.label || (ctx.selection?.length ? `${ctx.selection.length} selected` : 'trajectory')
+  const ctxLabel = contextLabel(ctx)
   const colors = useMemo(() => branchColors(s.trajectory), [s.trajectory])
 
   return (
@@ -228,6 +244,7 @@ export function ChatFeed() {
           <Tooltip label="Sent with your message so the chat knows what you're looking at">
             <Badge size="xs" variant="light" color="gray" tt="none" style={{ maxWidth: '100%' }}>context: {ctxLabel}</Badge>
           </Tooltip>
+          {ctx.selected_part && <CloseButton size="xs" aria-label="Drop the selected part from the context" onClick={() => s.set({ pdfPick: null })} />}
         </Group>
         <Queued chatId={s.chat.id} />
         <div className={`composer-box${drag ? ' drag' : ''}`}
@@ -326,11 +343,15 @@ function imgSrc(u: string): string {
 }
 
 /** Markdown for a text part: the "as an opportunity" marker and paper mentions become inline buttons. */
-function markdownComponents(onOpen: () => void, mentions: MentionIndex, target: 'chat' | 'side') {
+function markdownComponents(onOpen: () => void, mentions: MentionIndex, target: 'chat' | 'side', pdf?: string) {
   return {
     a: ({ node: _node, href, children, ...rest }: any) => {
       const paper = href?.startsWith(PAPER_HREF) ? mentions.byId.get(decodeURIComponent(href.slice(PAPER_HREF.length))) : undefined
       if (paper) return <PaperChip paper={paper} onRelated={(text) => void postMessage(text, [], {}, true, target)}>{children}</PaperChip>
+      if (pdf && href?.startsWith(PDF_HREF)) {
+        const [kind, ref] = href.slice(PDF_HREF.length).split(':')
+        return <button type="button" className="chat-pdf-ref" title="Show in the PDF" onClick={() => void showInPdf(pdf, kind, decodeURIComponent(ref))}>{children}</button>
+      }
       return href === OPPORTUNITY_HREF ? (
         <Tooltip label="Open this opportunity in the Opportunities page" openDelay={300}>
           <button type="button" className="chat-inline-action" onClick={onOpen}>
@@ -355,10 +376,11 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
   // Kept stable across renders: new component functions would remount every button and close an open menu.
   const partsRef = useRef<ChatPart[]>([])
   const target = useContext(ChatTarget)
-  const components = useMemo(() => markdownComponents(() => openOpportunity(partsRef.current), mentions, target), [mentions, target])
-  const plugins = useMemo(() => [remarkGfm, remarkPaperMentions(mentions)], [mentions])
+  const pdf = m.role === 'assistant' ? paperOfReply(m, s[target]?.messages ?? []) : undefined
+  const components = useMemo(() => markdownComponents(() => openOpportunity(partsRef.current), mentions, target, pdf), [mentions, target, pdf])
+  const plugins = useMemo(() => [remarkGfm, remarkMath, remarkPaperMentions(mentions), ...(pdf ? [remarkPdfRefs] : [])], [mentions, pdf])
   const copy = async () => {
-    await navigator.clipboard.writeText(m.text)
+    await copyText(m.text)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -421,8 +443,8 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
         if (part.kind === 'steer') return <div key={`p${i}`} className="chat-user-row"><div className="chat-msg user">{part.text}</div></div>
         return (
           <div key={`p${i}`} className="chat-text">
-            <ReactMarkdown remarkPlugins={plugins} components={components}>
-              {withOpportunityAction(part.text)}
+            <ReactMarkdown remarkPlugins={plugins} rehypePlugins={REHYPE} components={components}>
+              {withOpportunityAction(prepareMath(part.text))}
             </ReactMarkdown>
           </div>
         )
@@ -484,7 +506,8 @@ export async function postMessage(text: string, images: { url: string; path: str
   const side = target === 'side' ? s.side! : null
   // the first message of a side chat carries the selection it is about
   const first = side && !side.messages.length ? { side_chat: { selected_text: side.quote, from_message: side.from } } : {}
-  const context = { ...s.uiContext(), ...first, ...extra }
+  const context = withPdfFacts({ ...s.uiContext(), ...first, ...extra }, chat.messages, s.pdfContexts)
+  if (context.selected_part) useStore.setState({ pdfPick: null }) // a pick is for one message
   const at = new Date().toISOString()
   const user: ChatMsg = { role: 'user', text, at, images: images.map((i) => i.url), context }
   const chatId = side ? side.id ?? `c_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}` : s.chat.id

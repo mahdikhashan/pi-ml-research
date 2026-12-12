@@ -8,7 +8,7 @@ import { WhatsNewModal } from './components/Updates'
 import { connectWs, initApi } from './lib/api'
 import { useStore } from './lib/store'
 import { ThemeSync, colorSchemeManager } from './lib/theme'
-import { PagesPanel } from './views/PagesPanel'
+import { PagesPanel, Popouts } from './views/PagesPanel'
 import { Sidebar } from './views/trajectory/Sidebar'
 import { Trajectory } from './views/trajectory/Trajectory'
 import { TrajectoryDialogs } from './views/trajectory/Dialogs'
@@ -132,6 +132,7 @@ function Shell() {
           </>
         )}
         <PaperDrawer />
+        <Popouts />
         <TrajectoryDialogs dlg={dlg} onClose={() => useStore.getState().set({ dlg: null })} />
         <TrajContextMenu />
       </div>

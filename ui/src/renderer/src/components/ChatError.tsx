@@ -10,6 +10,7 @@ interface Explained { title: string; hint?: string; tone: 'stopped' | 'error'; s
 export function explain(message: string): Explained {
   const m = message.toLowerCase()
   if (/force-stopped|^stopped\.?$|request (was )?aborted|client aborted|cancelled by user/.test(m)) return { title: 'You stopped this reply', tone: 'stopped' }
+  if (/empty reply/.test(m)) return { title: 'The model gave no answer', hint: 'It produced only its reasoning. Try again, or pick another model in the message box: small and free models often fail when they need to use tools.', tone: 'error', settings: 'agent' }
   if (/rate.?limit|429|quota|overloaded|529/.test(m)) return { title: 'The model is busy or out of quota', hint: 'Wait a moment and try again, or pick another model in the message box.', tone: 'error' }
   if (/401|403|unauthorized|forbidden|api key|not logged in|sign.?in|authentication|credential/.test(m)) return { title: 'The model provider refused the request', hint: 'Check the sign-in or API key for this provider.', tone: 'error', settings: 'providers' }
   if (/unknown model|is not available|no such model|model not found/.test(m)) return { title: 'This model is not available', hint: 'Pick another model in the message box or in Settings.', tone: 'error', settings: 'agent' }

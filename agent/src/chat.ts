@@ -131,6 +131,16 @@ export async function steer(chatId: string, text: string): Promise<boolean> {
   return true;
 }
 
+/** A turn can end with reasoning only: no answer and no tool call (small or free models, mostly, when they mean
+ *  to call a tool). The researcher would see nothing at all. */
+export function saidNothing(messages: any[]): boolean {
+  const last = [...messages].reverse().find((m) => m.role === "assistant");
+  if (!last || last.stopReason === "error" || last.stopReason === "aborted") return false;
+  return !(last.content ?? []).some((c: any) => c.type === "toolCall" || (c.type === "text" && c.text.trim()));
+}
+
+const NUDGE = "Your last reply was empty: it had reasoning only, with no answer and no tool call. Reply now: either make the tool calls you need, or answer the question directly with what you have.";
+
 const PAPER_ID = /^(arxiv:|local:|doi:|p\d{4,}$|[0-9a-f]{8}-[0-9a-f]{4}-)/i;
 
 /** The papers a tool result lists, read before the text is cut: the chat turns their mentions into buttons. */
@@ -311,6 +321,10 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
     const before = chat.session.messages.length;
     const images: ImageContent[] = cmd.images.map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType }));
     await chat.session.prompt(cmd.text, { expandPromptTemplates: false, ...(images.length ? { images } : {}) });
+    if (saidNothing(chat.session.messages.slice(before))) {
+      log(`chat ${chat.id}: empty reply from ${cmd.model.provider}/${cmd.model.id}, asking once more`);
+      await chat.session.prompt(NUDGE, { expandPromptTemplates: false });
+    }
 
     const produced = chat.session.messages.slice(before);
     const cost = produced.reduce((sum, m: any) => sum + (m.role === "assistant" ? m.usage?.cost?.total ?? 0 : 0), 0);
@@ -320,6 +334,8 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
     if (chat.steering.length) emit({ kind: "steer_dropped", texts: chat.steering.splice(0) });
     if (last && (last.stopReason === "error" || last.stopReason === "aborted")) {
       emit({ kind: last.stopReason === "aborted" ? "done" : "error", message: last.errorMessage ?? "stopped", cost_usd: cost });
+    } else if (saidNothing(produced)) {
+      emit({ kind: "error", message: `The model returned an empty reply twice (${cmd.model.provider}/${cmd.model.id}).`, cost_usd: cost });
     } else {
       emit({ kind: "done", cost_usd: cost });
     }
