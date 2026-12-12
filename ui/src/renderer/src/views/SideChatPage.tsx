@@ -32,7 +32,7 @@ export function SideChatPage() {
       <Stack gap="xs" p="md">
         <Text size="sm" c="dimmed">Select text in the chat and choose “Ask in side chat”. The main conversation is not touched.</Text>
         {rows.map((r) => (
-          <UnstyledButton key={r.id} className="side-row" onClick={() => void open(r)}>
+          <UnstyledButton key={r.id} className="sidechat-row" onClick={() => void open(r)}>
             <Text size="sm" lineClamp={1}>{r.title}</Text>
             <Text size="xs" c="dimmed" lineClamp={2}>“{r.side?.quote}” · {relTime(r.updated)}</Text>
           </UnstyledButton>

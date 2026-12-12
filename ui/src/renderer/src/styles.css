@@ -313,8 +313,8 @@ body { background: var(--pmr-bg); }
 /* Side chats (SideChatPage.tsx) and the button that opens one from selected text. */
 .side-pick { position: fixed; z-index: 300; transform: translate(-50%, calc(-100% - 6px)); box-shadow: 0 4px 14px var(--pmr-shadow); }
 .side-quote { border-left: 2px solid var(--pmr-accent); padding-left: 8px; white-space: pre-wrap; }
-.side-row { display: block; width: 100%; padding: 8px 10px; border: 1px solid var(--pmr-border); border-radius: 10px; }
-.side-row:hover { background: var(--pmr-hover); }
+.sidechat-row { display: block; width: 100%; padding: 8px 10px; border: 1px solid var(--pmr-border); border-radius: 10px; }
+.sidechat-row:hover { background: var(--pmr-hover); }
 /* PDF viewer (PdfPage.tsx): page images with highlight rectangles over them. */
 .pdf-page { position: relative; width: 100%; background: #fff; border: 1px solid var(--pmr-border); }
 .pdf-page img { display: block; width: 100%; height: 100%; }
