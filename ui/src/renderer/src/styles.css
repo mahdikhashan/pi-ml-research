@@ -13,16 +13,16 @@
 }
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--pmr-bg); }
-.topbar { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 84px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--pmr-border); background: var(--pmr-surface); -webkit-app-region: drag; }
+.topbar { height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 84px; overflow-x: auto; scrollbar-width: none; background: var(--pmr-bg); -webkit-app-region: drag; }
 .topbar > * { flex-shrink: 0; }
 .topbar .brand { margin-right: 6px; }
 .topbar button, .topbar input, .topbar .mantine-Select-root, .topbar .mantine-SegmentedControl-root { -webkit-app-region: no-drag; }
-.shell { flex: 1 1 0; min-height: 0; display: flex; }
+.shell { flex: 1 1 0; min-height: 0; display: flex; gap: 4px; padding: 0 4px 4px; box-sizing: border-box; }
 .resize-handle { width: 5px; background: transparent; position: relative; cursor: col-resize; }
 .resize-handle::after { content: ''; position: absolute; inset: 0 2px; background: var(--pmr-border); }
 .resize-handle[data-resize-handle-state='hover']::after, .resize-handle[data-resize-handle-state='drag']::after { background: var(--pmr-accent); }
 .panel { height: 100%; display: flex; flex-direction: column; background: var(--pmr-surface); min-width: 0; }
-.workspace { height: 100%; display: flex; flex-direction: column; min-width: 0; }
+.workspace { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; min-width: 0; background: var(--pmr-surface); border: 1px solid var(--pmr-border); border-radius: 14px; overflow: hidden; }
 .scroll { overflow: auto; min-height: 0; }
 .explorer-body { flex: 1; display: flex; min-height: 0; }
 .map-pane { flex: 1 1 60%; position: relative; min-width: 0; min-height: 0; border-right: 1px solid var(--pmr-border); background: var(--pmr-bg); }
@@ -181,18 +181,18 @@ body { background: var(--pmr-bg); }
 .traj-main { flex: 1 1 0; height: 100%; display: flex; flex-direction: column; min-width: 0; }
 .traj-toolbar { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--pmr-border); flex-shrink: 0; overflow-x: auto; scrollbar-width: none; }
 .traj-toolbar > * { flex-shrink: 0; }
-.traj-side { height: 100%; display: flex; flex-direction: column; background: var(--pmr-bg); border-right: 1px solid var(--pmr-border); min-width: 0; }
+.traj-side { height: 100%; display: flex; flex-direction: column; background: transparent; border-right: none; min-width: 0; }
 
 /* App-wide left rail: trajectory nav, collapsed to one icon, hover = overlay, click = pinned. */
-.center { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; padding: 4px; box-sizing: border-box; }
+.center { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column; }
 .traj-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px 14px; flex-shrink: 0; min-width: 0; }
 .seg-icon { display: inline-flex; align-items: center; justify-content: center; height: 18px; }
 .traj-badge { width: 20px; height: 20px; flex-shrink: 0; border-radius: 6px; background: var(--mantine-color-text); color: var(--pmr-surface); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
-.rail-region { position: relative; flex-shrink: 0; display: flex; flex-direction: column; min-width: 0; background: var(--pmr-bg); border-right: 1px solid var(--pmr-border); }
-.pages-region { position: relative; flex-shrink: 0; display: flex; flex-direction: column; min-width: 0; background: var(--pmr-surface); border-left: 1px solid var(--pmr-border); }
+.rail-region { position: relative; flex-shrink: 0; display: flex; flex-direction: column; min-width: 0; background: var(--pmr-surface); border: 1px solid var(--pmr-border); border-radius: 14px; overflow: hidden; }
+.pages-region { position: relative; flex-shrink: 0; display: flex; flex-direction: column; min-width: 0; background: var(--pmr-surface); border: 1px solid var(--pmr-border); border-radius: 14px; overflow: hidden; }
 .panel-resizer { position: absolute; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 10; }
-.panel-resizer.rail { right: -4px; }
-.panel-resizer.pages { left: -4px; }
+.panel-resizer.rail { right: 0; }
+.panel-resizer.pages { left: 0; }
 .panel-resizer:hover { background: color-mix(in srgb, var(--pmr-accent) 35%, transparent); }
 
 /* Center chat feed: chat messages, steps and jobs in one PR-style timeline, centered with a gap. */
