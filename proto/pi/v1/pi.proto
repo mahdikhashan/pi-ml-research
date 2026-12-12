@@ -84,6 +84,7 @@ message McpServer {
   string command = 2;
   repeated string args = 3;
   map<string, string> env = 4;
+  string description = 5;
 }
 
 message Image {
@@ -104,6 +105,9 @@ message PromptRequest {
   repeated McpServer mcp_servers = 10;
   string claude_path = 11;
   repeated string disabled_tools = 12;  // tool names (research or MCP) the researcher turned off
+  repeated McpServer on_demand_mcp_servers = 13;  // switched off: not loaded, turned on for one reply when needed
+  bool mcp_auto_on = 14;                          // false: a server starts only if it is in approved_mcp_servers
+  repeated string approved_mcp_servers = 15;      // the researcher agreed to these for this reply
 }
 
 message ChatRef {

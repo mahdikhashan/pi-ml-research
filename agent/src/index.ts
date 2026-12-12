@@ -73,7 +73,7 @@ function unary<Req, Res>(name: string, fn: (req: Req, call: grpc.ServerUnaryCall
   };
 }
 
-const specs = (servers: any[]): McpServerSpec[] => (servers ?? []).map((s) => ({ name: s.name, command: s.command, args: s.args ?? [], env: s.env ?? {} }));
+const specs = (servers: any[]): McpServerSpec[] => (servers ?? []).map((s) => ({ name: s.name, command: s.command, args: s.args ?? [], env: s.env ?? {}, description: s.description ?? "" }));
 
 function cancelSignal(call: grpc.ServerUnaryCall<any, any> | grpc.ServerWritableStream<any, any>): AbortSignal {
   const ac = new AbortController();
@@ -115,6 +115,7 @@ const service = {
       text: r.text, images: (r.images ?? []).map((i: any) => ({ mimeType: i.mime_type, data: Buffer.from(i.data).toString("base64") })),
       state_path: r.state_path, cwd: r.cwd, mcp_servers: specs(r.mcp_servers), claude_path: r.claude_path,
       disabled_tools: r.disabled_tools ?? [],
+      on_demand_mcp_servers: specs(r.on_demand_mcp_servers), mcp_auto_on: !!r.mcp_auto_on, approved_mcp_servers: r.approved_mcp_servers ?? [],
     }, emit).finally(() => call.end());
   },
 

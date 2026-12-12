@@ -24,6 +24,7 @@ import { claudeSession, disposeClaudeSession } from "./claude-code/session.ts";
 import { activePackages } from "./packages.ts";
 import { credentials, log, onCredentialsChanged } from "./runtime.ts";
 import { mcpTools, type McpServerSpec } from "./tools/mcp.ts";
+import { OnDemandMcp, onDemandTools } from "./tools/mcp-on-demand.ts";
 import { researchTools, type ResearchContext } from "./tools/research.ts";
 
 export type ChatEmit = (event: Record<string, unknown>) => void;
@@ -41,6 +42,9 @@ export interface PromptInput {
   mcp_servers: McpServerSpec[];
   claude_path?: string;
   disabled_tools?: string[];
+  on_demand_mcp_servers?: McpServerSpec[];
+  mcp_auto_on?: boolean;
+  approved_mcp_servers?: string[];
 }
 
 interface ChatState {
@@ -57,6 +61,8 @@ interface Chat {
   /** What the session was built with (system prompt, tools); a change builds a new session. */
   sessionKey?: string;
   ctx: ResearchContext;
+  /** Switched-off MCP servers this chat turned on for the current reply. */
+  onDemand: OnDemandMcp;
   statePath: string;
   state: ChatState;
   busy: boolean;
@@ -188,6 +194,7 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
     chat = {
       id: cmd.chat_id,
       ctx: { api: cmd.api, slug: cmd.research },
+      onDemand: new OnDemandMcp(log),
       statePath: cmd.state_path,
       state: saved ?? { version: 1, provider: cmd.model.provider, model: cmd.model.id, messages: [] },
       busy: false,
@@ -212,10 +219,13 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
     const external = await mcpTools(cmd.mcp_servers, log);
     emit({ kind: "init", mcp: { "pi-ml-research": "connected", ...external.status }, provider: cmd.model.provider, model: cmd.model.id, packages: activePackages().map((p) => p.id) });
     const off = new Set(cmd.disabled_tools ?? []);
-    const tools = [...researchTools(() => chat!.ctx), ...external.tools].filter((t) => !off.has(t.name));
+    const sleeping = cmd.on_demand_mcp_servers ?? [];
+    chat.onDemand.configure(sleeping, !!cmd.mcp_auto_on, new Set(cmd.approved_mcp_servers ?? []), off);
+    const gateway = sleeping.length ? onDemandTools(sleeping, () => chat!.onDemand) : [];
+    const tools = [...researchTools(() => chat!.ctx), ...external.tools, ...gateway].filter((t) => !off.has(t.name));
 
     // A new system prompt or tool set (prompt override, MCP servers) needs a new session; the history carries over.
-    const key = JSON.stringify([cmd.system_prompt, tools.map((t) => t.name)]);
+    const key = JSON.stringify([cmd.system_prompt, tools.map((t) => t.name), sleeping.map((s) => [s.name, s.description])]);
     if (!chat.session || chat.sessionKey !== key) {
       if (chat.session) {
         saveState(chat);
@@ -263,6 +273,7 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
   } catch (e) {
     emit({ kind: "error", message: String((e as Error)?.message ?? e) });
   } finally {
+    void chat.onDemand.turnOffAll(); // whatever this reply turned on goes off again, however the reply ended
     chat.busy = false;
   }
 }
@@ -274,6 +285,7 @@ export function abort(chatId: string): void {
 export async function close(chatId: string): Promise<void> {
   const chat = chats.get(chatId);
   chats.delete(chatId);
+  void chat?.onDemand.turnOffAll();
   const sid = (chat?.session as any)?.sessionManager?.getSessionId?.();
   chat?.session?.dispose();
   if (sid) await disposeClaudeSession(sid);

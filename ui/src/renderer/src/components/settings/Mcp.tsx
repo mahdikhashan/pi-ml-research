@@ -80,6 +80,9 @@ export function McpPanel() {
         <Button size="xs" variant="default" leftSection={<Icon name="refresh" size={14} />} loading={checking} onClick={check} disabled={!servers.some((m) => m.enabled)}>Check servers</Button>
         <Text size="sm" c="dimmed">{msg || (status?.checked_at ? `Last reported ${new Date(status.checked_at).toLocaleString()}.` : '')}</Text>
       </Group>
+      <Switch size="sm" checked={st.settings?.mcp_auto_on ?? false} onChange={(e) => st.saveSettings({ mcp_auto_on: e.currentTarget.checked })}
+        label="Let the agent start a switched-off server without asking (for that reply only; downloads it on first use)"
+        description="Off: the agent suggests a server in the chat, and it starts only when you press the button." />
       {servers.length === 0 && <Text size="sm" c="dimmed">No MCP servers.</Text>}
       {servers.map((m, i) => (
         <div key={m.name} className="provider-card">

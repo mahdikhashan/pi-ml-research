@@ -79,7 +79,7 @@ class CompleteResponse(_message.Message):
     def __init__(self, json: _Optional[str] = ..., provider: _Optional[str] = ..., model: _Optional[str] = ..., cost_usd: _Optional[float] = ..., duration_ms: _Optional[int] = ..., usage: _Optional[_Union[Usage, _Mapping]] = ..., attempts: _Optional[int] = ...) -> None: ...
 
 class McpServer(_message.Message):
-    __slots__ = ("name", "command", "args", "env")
+    __slots__ = ("name", "command", "args", "env", "description")
     class EnvEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -91,11 +91,13 @@ class McpServer(_message.Message):
     COMMAND_FIELD_NUMBER: _ClassVar[int]
     ARGS_FIELD_NUMBER: _ClassVar[int]
     ENV_FIELD_NUMBER: _ClassVar[int]
+    DESCRIPTION_FIELD_NUMBER: _ClassVar[int]
     name: str
     command: str
     args: _containers.RepeatedScalarFieldContainer[str]
     env: _containers.ScalarMap[str, str]
-    def __init__(self, name: _Optional[str] = ..., command: _Optional[str] = ..., args: _Optional[_Iterable[str]] = ..., env: _Optional[_Mapping[str, str]] = ...) -> None: ...
+    description: str
+    def __init__(self, name: _Optional[str] = ..., command: _Optional[str] = ..., args: _Optional[_Iterable[str]] = ..., env: _Optional[_Mapping[str, str]] = ..., description: _Optional[str] = ...) -> None: ...
 
 class Image(_message.Message):
     __slots__ = ("mime_type", "data")
@@ -106,7 +108,7 @@ class Image(_message.Message):
     def __init__(self, mime_type: _Optional[str] = ..., data: _Optional[bytes] = ...) -> None: ...
 
 class PromptRequest(_message.Message):
-    __slots__ = ("chat_id", "research", "api", "system_prompt", "model", "text", "images", "state_path", "cwd", "mcp_servers", "claude_path", "disabled_tools")
+    __slots__ = ("chat_id", "research", "api", "system_prompt", "model", "text", "images", "state_path", "cwd", "mcp_servers", "claude_path", "disabled_tools", "on_demand_mcp_servers", "mcp_auto_on", "approved_mcp_servers")
     CHAT_ID_FIELD_NUMBER: _ClassVar[int]
     RESEARCH_FIELD_NUMBER: _ClassVar[int]
     API_FIELD_NUMBER: _ClassVar[int]
@@ -119,6 +121,9 @@ class PromptRequest(_message.Message):
     MCP_SERVERS_FIELD_NUMBER: _ClassVar[int]
     CLAUDE_PATH_FIELD_NUMBER: _ClassVar[int]
     DISABLED_TOOLS_FIELD_NUMBER: _ClassVar[int]
+    ON_DEMAND_MCP_SERVERS_FIELD_NUMBER: _ClassVar[int]
+    MCP_AUTO_ON_FIELD_NUMBER: _ClassVar[int]
+    APPROVED_MCP_SERVERS_FIELD_NUMBER: _ClassVar[int]
     chat_id: str
     research: str
     api: str
@@ -131,7 +136,10 @@ class PromptRequest(_message.Message):
     mcp_servers: _containers.RepeatedCompositeFieldContainer[McpServer]
     claude_path: str
     disabled_tools: _containers.RepeatedScalarFieldContainer[str]
-    def __init__(self, chat_id: _Optional[str] = ..., research: _Optional[str] = ..., api: _Optional[str] = ..., system_prompt: _Optional[str] = ..., model: _Optional[_Union[Model, _Mapping]] = ..., text: _Optional[str] = ..., images: _Optional[_Iterable[_Union[Image, _Mapping]]] = ..., state_path: _Optional[str] = ..., cwd: _Optional[str] = ..., mcp_servers: _Optional[_Iterable[_Union[McpServer, _Mapping]]] = ..., claude_path: _Optional[str] = ..., disabled_tools: _Optional[_Iterable[str]] = ...) -> None: ...
+    on_demand_mcp_servers: _containers.RepeatedCompositeFieldContainer[McpServer]
+    mcp_auto_on: bool
+    approved_mcp_servers: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, chat_id: _Optional[str] = ..., research: _Optional[str] = ..., api: _Optional[str] = ..., system_prompt: _Optional[str] = ..., model: _Optional[_Union[Model, _Mapping]] = ..., text: _Optional[str] = ..., images: _Optional[_Iterable[_Union[Image, _Mapping]]] = ..., state_path: _Optional[str] = ..., cwd: _Optional[str] = ..., mcp_servers: _Optional[_Iterable[_Union[McpServer, _Mapping]]] = ..., claude_path: _Optional[str] = ..., disabled_tools: _Optional[_Iterable[str]] = ..., on_demand_mcp_servers: _Optional[_Iterable[_Union[McpServer, _Mapping]]] = ..., mcp_auto_on: _Optional[bool] = ..., approved_mcp_servers: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class ChatRef(_message.Message):
     __slots__ = ("chat_id",)
