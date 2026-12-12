@@ -39,6 +39,8 @@ permissions:
 jobs:
   release:
     name: Build and release (macOS arm64)
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     runs-on: macos-latest # Apple Silicon (arm64); a pinned image gets retired (macos-14 was)
     timeout-minutes: 60
     steps:
@@ -172,3 +174,43 @@ jobs:
             release/release-notes.md
           gh release edit "$tag" --draft=false --latest
           echo "::notice::Published $tag: $(gh release view "$tag" --json url --jq .url)"
+
+  # Linux and Windows installers, added to the release the job above published. They are extras: the
+  # release (and the macOS updater, which only reads the mac assets) does not depend on them.
+  desktop:
+    name: Add ${{ matrix.os }} installer to the release
+    needs: release
+    if: needs.release.outputs.version != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4 # the pushed commit, the one the release is tagged at
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/python/uv.lock
+      - name: Build
+        shell: bash
+        env:
+          VERSION: ${{ needs.release.outputs.version }}
+          MAIN_VITE_SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          MAIN_VITE_SENTRY_BACKEND_DSN: ${{ secrets.SENTRY_BACKEND_DSN }}
+        run: scripts/build-desktop.sh
+      - name: Upload to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          shopt -s nullglob
+          files=(ui/dist/*.AppImage ui/dist/*.exe)
+          [ ${#files[@]} -gt 0 ] || { echo "::error::No installer was built"; exit 1; }
+          gh release upload "v$VERSION" "${files[@]}" --clobber

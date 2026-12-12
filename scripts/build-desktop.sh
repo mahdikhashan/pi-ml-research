@@ -17,9 +17,21 @@ case "$(uname -s)" in
   *) echo "this builds Linux or Windows; on macOS run scripts/build-mac.sh"; exit 1 ;;
 esac
 
+# $VERSION (set by the release workflow) is stamped into the manifests for this build only, as in build-mac.sh.
+if [ -n "${VERSION:-}" ]; then
+  VERSION="${VERSION#v}"
+  BACKUP="$(mktemp -d)"
+  STAMPED=(ui/package.json agent/package.json backend/python/pyproject.toml backend/python/uv.lock)
+  for f in "${STAMPED[@]}"; do mkdir -p "$BACKUP/$(dirname "$f")"; cp "$ROOT/$f" "$BACKUP/$f"; done
+  restore() { for f in "${STAMPED[@]}"; do cp "$BACKUP/$f" "$ROOT/$f"; done; rm -rf "$BACKUP"; }
+  trap restore EXIT
+  (cd "$ROOT" && node scripts/release/stamp-version.mjs "$VERSION")
+fi
+
 echo "==> 1/4 Python env with release Rust index"
 cd "$ROOT/backend/python"
-uv sync --locked --reinstall-package pi-ml-research-index
+if [ -n "${VERSION:-}" ]; then LOCKED=(); else LOCKED=(--locked); fi # a stamped version changes the lock file
+uv sync ${LOCKED[@]+"${LOCKED[@]}"} --reinstall-package pi-ml-research-index
 
 echo "==> 2/4 Freeze backend (PyInstaller)"
 rm -rf "$ROOT/backend/build" "$ROOT/backend/dist"

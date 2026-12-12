@@ -121,3 +121,7 @@ Builds are unsigned by default (`mac.identity: null` in `ui/electron-builder.yml
 4. In `ui/electron-builder.yml`, under `mac:`, remove `identity: null`, set `hardenedRuntime: true`, add `notarize: true`, and add entitlements Electron needs under the hardened runtime (`entitlements: build/entitlements.mac.plist`, `entitlementsInherit: build/entitlements.mac.plist`, with `com.apple.security.cs.allow-jit` and `com.apple.security.cs.allow-unsigned-executable-memory`). The PyInstaller backend in `Resources/backend` is signed along with the app.
 
 `scripts/build-mac.sh` zips the app after electron-builder has signed it, so the update payload carries the signature; nothing else changes. Once builds are signed, the first-launch steps above are no longer needed.
+
+## Linux and Windows installers
+
+After the macOS release is published, the `desktop` job builds `pi-ml-research-<version>-linux-x86_64.AppImage` and `pi-ml-research-<version>-windows-x64.exe` (`scripts/build-desktop.sh` with the release version) and uploads them to the same release. A failure there leaves the macOS release as it is; re-run the failed job. The in-app updater is macOS only and ignores these assets.

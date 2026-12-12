@@ -13,6 +13,7 @@ Differences on Linux and Windows:
 - Data is kept in `%APPDATA%\pi-ml-research` (Windows) or `$XDG_DATA_HOME/pi-ml-research`, default `~/.local/share/pi-ml-research` (Linux).
 - The window has the system's title bar.
 - The app does not update itself; install a newer build over the old one.
+- Releases carry both installers beside the macOS assets; they appear a few minutes after the release itself.
 - Both installers are unsigned, so Windows SmartScreen warns on first run.
 - On Linux, saving provider API keys needs a keyring (libsecret / GNOME Keyring or KWallet).
 - Claude Code must be on the `PATH` as a real executable; an npm `claude.cmd` shim on Windows will not start.
