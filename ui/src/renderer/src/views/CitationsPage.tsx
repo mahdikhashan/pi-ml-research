@@ -1,4 +1,5 @@
 // The research's citation list: what you intend to cite, copied out as BibTeX, APA or Markdown.
+import { copyText } from '../lib/popout'
 import { ActionIcon, Anchor, Button, Group, ScrollArea, SegmentedControl, Stack, Text, TextInput, Tooltip } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useEffect, useState } from 'react'
@@ -25,7 +26,7 @@ export function CitationsPage() {
   const copy = async (keys?: string) => {
     try {
       const r = await api.get<{ text: string }>(`/api/r/${slug}/citations/export?format=${fmt}${keys ? `&keys=${enc(keys)}` : ''}`)
-      await navigator.clipboard.writeText(r.text)
+      await copyText(r.text)
       setCopied(keys ?? '*')
       setTimeout(() => setCopied(''), 1500)
     } catch (e) { fail('Could not build the citations')(e) }

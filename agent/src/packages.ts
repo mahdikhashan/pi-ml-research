@@ -71,7 +71,15 @@ export const PACKAGES: PiPackage[] = [
   { id: "@quintinshaw/pi-dynamic-workflows", entry: "@quintinshaw/pi-dynamic-workflows/extensions/workflow.ts" },
   { id: "pi-web-search", entry: "pi-web-search/src/index.ts", conflicts: ["pi-web-access"] }, // both register web_search
   { id: "pi-mcp-adapter", entry: "pi-mcp-adapter/index.ts" },
-  { id: "@langchain/langsmith-pi-extension", entry: "@langchain/langsmith-pi-extension/dist/index.js" },
+  {
+    id: "@langchain/langsmith-pi-extension",
+    entry: "@langchain/langsmith-pi-extension/dist/index.js",
+    // The extension starts only on TRACE_TO_LANGSMITH; the app's LangSmith switch sets LANGSMITH_TRACING, which
+    // is what the SDK (and the analysis runs) read. Without this the chat is never traced.
+    setup() {
+      if (/^(1|true|yes|on)$/i.test(process.env.LANGSMITH_TRACING?.trim() ?? "")) process.env.TRACE_TO_LANGSMITH ||= "true";
+    },
+  },
   { id: "@braintrust/pi-extension", entry: "@braintrust/pi-extension/dist/index.mjs" },
   { id: "pi-claude-bridge", entry: "pi-claude-bridge/src/index.ts" },
 ];

@@ -4,9 +4,10 @@
 import {
   ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BadgeCheck, Box, Brain, Check, ChevronDown, ChevronRight, CircleDot,
   Copy, Database, Diamond, Ellipsis, ExternalLink, FileText, FlaskConical, GitBranch, GitCommitVertical, GitFork, GitMerge, Grid2x2, Hammer, Inbox, KeyRound, LayoutGrid, Link2,
-  Maximize2, Microscope, Quote, Package, PanelLeft, PanelRight, MessageCircle, MessageSquare, Minus, Palette, Pause, Pencil, Play, Plug, Plus,
+  Maximize2, Microscope, Quote, WandSparkles, Package, PanelLeft, PanelRight, MessageCircle, MessageSquare, Minus, Palette, Pause, Pencil, Play, Plug, Plus,
   RefreshCw, Search, Settings, Share2, SkipBack, SkipForward, SlidersHorizontal, Sparkles, Square, SquareDashedMousePointer,
-  Star, TriangleAlert, Undo2, X, type LucideIcon, type LucideProps
+  Star, TriangleAlert, Undo2, X, type LucideIcon, type LucideProps,
+  Pin, SquareArrowDownLeft
 } from 'lucide-react'
 
 export const ICONS = {
@@ -75,6 +76,9 @@ export const ICONS = {
   analysis: Microscope,
   inbox: Inbox,
   cite: Quote,
+  magic: WandSparkles,
+  dock: SquareArrowDownLeft,
+  pin: Pin,
   opportunity: Diamond,
   note: Pencil,
   thinking: Brain

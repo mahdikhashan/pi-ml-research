@@ -50,7 +50,7 @@ def _render(path: str, number: int, scale: float) -> bytes:
 
 
 def page_png(paper_id: str, number: int, scale: float = 2.0) -> bytes:
-    return _render(str(pdf_path(paper_id)), number, max(0.5, min(3.0, scale)))
+    return _render(str(pdf_path(paper_id)), number, max(0.5, min(4.0, scale)))
 
 
 def page_text(paper_id: str, number: int = 1) -> dict:
@@ -85,6 +85,17 @@ def _page_words(page) -> list[tuple[str, list[tuple]]]:
     return out
 
 
+def line_rects(page, words: list) -> list[list[float]]:
+    """One rectangle per line of text over these (token, boxes) words, as fractions of the page."""
+    lines: dict[tuple, list[float]] = {}
+    for _, boxes in words:
+        for x0, y0, x1, y1, line in boxes:
+            r = lines.setdefault(line, [x0, y0, x1, y1])
+            r[:] = [min(r[0], x0), min(r[1], y0), max(r[2], x1), max(r[3], y1)]
+    w, h = page.rect.width, page.rect.height
+    return [[round(a / w, 5), round(b / h, 5), round(c / w, 5), round(d / h, 5)] for a, b, c, d in lines.values()]
+
+
 def find_quote(paper_id: str, quote: str, page: int | None = None) -> tuple[int, list[list[float]]]:
     """(page number, rectangles as fractions of the page) of the first place the quote's words appear in order."""
     want = _tokens(quote)
@@ -99,13 +110,7 @@ def find_quote(paper_id: str, quote: str, page: int | None = None) -> tuple[int,
             have = [t for t, _ in words]
             for start in range(len(have) - len(want) + 1):
                 if have[start : start + len(want)] == want:
-                    lines: dict[tuple, list[float]] = {}  # one rectangle per line of text
-                    for _, boxes in words[start : start + len(want)]:
-                        for x0, y0, x1, y1, line in boxes:
-                            r = lines.setdefault(line, [x0, y0, x1, y1])
-                            r[:] = [min(r[0], x0), min(r[1], y0), max(r[2], x1), max(r[3], y1)]
-                    w, h = pg.rect.width, pg.rect.height
-                    return n, [[round(a / w, 5), round(b / h, 5), round(c / w, 5), round(d / h, 5)] for a, b, c, d in lines.values()]
+                    return n, line_rects(pg, words[start : start + len(want)])
     raise ValueError("that text is not in the PDF word for word; read the page with read_pdf and quote it exactly")
 
 
