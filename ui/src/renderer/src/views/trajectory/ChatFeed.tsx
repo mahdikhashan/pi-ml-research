@@ -12,6 +12,7 @@ import { useSettings } from '../../lib/settings'
 import { idsInText, mentionIndex, PAPER_HREF, refsOfParts, remarkPaperMentions, type MentionIndex } from '../../lib/paperMentions'
 import { usePaperLookup } from '../../lib/usePaperLookup'
 import { PaperChip } from '../../components/PaperChip'
+import { ChatError, explain, firstLine } from '../../components/ChatError'
 import { needsAnalyse, useStore } from '../../lib/store'
 import { branchColors, KIND_ICON, relTime, shortId } from '../../lib/trajectory'
 import type { ChatMsg, ChatPart, Job, Step } from '../../lib/types'
@@ -383,6 +384,10 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
     ...(m.text ? [{ kind: 'text' as const, text: m.text, at: m.at }] : [])
   ]
   partsRef.current = parts
+  // A failed last reply can be asked again (text only: a message with images is re-sent by hand).
+  const thread = s[target]?.messages ?? []
+  const asked = m.error && !s[target]?.busy && thread[thread.length - 1] === m ? [...thread].reverse().find((x) => x.role === 'user') : undefined
+  const retry = asked && !asked.images?.length ? () => void postMessage(asked.text, [], {}, true, target) : undefined
   // The turn's parts and the trajectory steps/jobs that ran during it, in the order they happened.
   type Row = { at: number; seq: number; part?: ChatPart; item?: FlowItem }
   const rows: Row[] = parts.map((part, idx) => ({ at: Date.parse(part.at || '') || 0, seq: idx, part }))
@@ -412,7 +417,7 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
           </div>
         )
       })}
-      {m.error && <Text size="xs" c="red">{m.error}</Text>}
+      {m.error && <ChatError message={m.error} onRetry={retry} />}
       {isLast && !!m.text && !m.pending ? (
         <Group gap={2} mt={4} wrap="nowrap">
           <Tooltip label={copied ? 'Copied' : 'Copy'}><ActionIcon size="xs" variant="subtle" color="gray" onClick={copy} aria-label="Copy"><Icon name={copied ? 'check' : 'copy'} size={13} /></ActionIcon></Tooltip>
@@ -554,14 +559,16 @@ function ToolRow({ t }: { t: Extract<ChatPart, { kind: 'tool' }> }) {
         {t.done && t.ms != null && <span className="feed-meta">{Math.round(t.ms)} ms</span>}
         <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
       </button>
+      {t.done && t.is_error && !open && <div className="chat-tool-why">{explain(t.output || '').tone === 'stopped' ? 'Stopped before it finished.' : firstLine(t.output || 'No details given.')}</div>}
       {t.name === 'mcp_turn_on' && t.done && !t.is_error && <KeepServerOn name={String((t.input as { server?: string })?.server ?? '')} usedOnce={!t.output?.startsWith('Not turned on')} />}
       {open && (
         <>
+          {t.done && t.is_error && <div className="chat-tool-problem">{(t.output || 'No details given.').replace(/^error:\s*/i, '')}</div>}
           <div className="chat-tool-section">Input</div>
           <pre className="chat-tool-args">{JSON.stringify(t.input ?? {}, null, 1)}</pre>
-          {t.done && (
+          {t.done && !t.is_error && (
             <>
-              <div className="chat-tool-section">{t.is_error ? 'Error' : 'Output'}</div>
+              <div className="chat-tool-section">Output</div>
               <pre className="chat-tool-args">{t.output || '(no output)'}</pre>
             </>
           )}
