@@ -90,6 +90,7 @@ class ChatRunner:
         # MCP server status as last reported by the service (a chat's `init` event or a check).
         self.mcp_status: dict[str, str] = {}
         self.mcp_checked_at: str | None = None
+        self.forced: set[str] = set()  # chats whose turn was force-stopped
         self.mcp_tool_names: dict[str, list[str]] = {}  # server -> tool names, from the last check
         self.calls: dict[str, object] = {}  # chat id -> the running Prompt stream
 
@@ -116,11 +117,30 @@ class ChatRunner:
     def send(self, slug: str, chat_id: str, text: str, images: list[str], ui_context: dict | None) -> None:
         threading.Thread(target=self._run, args=(slug, chat_id, text, images, ui_context), daemon=True).start()
 
-    def stop(self, chat_id: str) -> None:
-        try:
-            service.call("Abort", pi_pb2.ChatRef(chat_id=chat_id), timeout=10)
-        except Exception:
-            pass
+    def stop(self, chat_id: str, force: bool = False) -> None:
+        """Ask the turn to stop. `force` (the Stop button held for a moment) also drops the stream to the pi service,
+        so the turn ends here at once even if the service is stuck, and closes the service's session for this chat
+        (the next message builds a new one from the saved transcript)."""
+        if force:
+            self.forced.add(chat_id)
+            call = self.calls.get(chat_id)
+            if call is not None:
+                try:
+                    call.cancel()
+                except Exception:
+                    pass
+
+        def tell_service() -> None:
+            for rpc in (("Abort", 10), ("CloseChat", 5)) if force else (("Abort", 10),):
+                try:
+                    service.call(rpc[0], pi_pb2.ChatRef(chat_id=chat_id), timeout=rpc[1])
+                except Exception:
+                    pass
+
+        if force:
+            threading.Thread(target=tell_service, daemon=True).start()  # a stuck service must not stall the request
+        else:
+            tell_service()
 
     def _emit(self, slug: str, chat_id: str, event: dict) -> None:
         bus.publish({"type": "chat", "research": slug, "chat": chat_id, "event": event})
@@ -213,12 +233,13 @@ class ChatRunner:
             failed = assistant.get("error")
             telemetry.task("chat_turn", not failed, time.monotonic() - t0, failed, tools=len(assistant["tools"]), **where)
         except Exception as e:
-            message = e.details() if isinstance(e, grpc.RpcError) else str(e)
+            message = "Force-stopped." if chat_id in self.forced else (e.details() if isinstance(e, grpc.RpcError) else str(e))
             assistant["error"] = message
             self._emit(slug, chat_id, {"kind": "error", "message": message})
             telemetry.task("chat_turn", False, time.monotonic() - t0, message, **where)
         finally:
             self.calls.pop(chat_id, None)
+            self.forced.discard(chat_id)
             h["messages"].append(assistant)
             _save_chat(slug, h)
 

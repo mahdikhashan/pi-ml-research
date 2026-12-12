@@ -730,8 +730,9 @@ def chat_send(slug: str, body: ChatMessage) -> dict:
 
 
 @app.post("/api/r/{slug}/chats/{chat_id}/stop")
-def chat_stop(slug: str, chat_id: str) -> dict:
-    runner.stop(chat_id)
+def chat_stop(slug: str, chat_id: str, force: bool = False) -> dict:
+    """Stop the running turn; `force=true` ends it at once even if the agent is stuck."""
+    runner.stop(chat_id, force)
     return {"ok": True}
 
 

@@ -211,6 +211,9 @@ body { background: var(--pmr-bg); }
 .feed-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .feed-meta { flex-shrink: 0; color: var(--pmr-muted); font-size: 11.5px; white-space: nowrap; }
 .composer-box { border: 1px solid var(--pmr-border); border-radius: 12px; background: var(--pmr-surface); box-shadow: none; overflow: hidden; }
+.stop-btn { position: relative; overflow: hidden; }
+.stop-btn.holding::after { content: ''; position: absolute; inset: 0; background: rgba(0, 0, 0, .3); transform-origin: left; animation: pmr-hold 1.5s linear forwards; }
+@keyframes pmr-hold { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .composer-box.drag { border-color: var(--pmr-accent); background: var(--pmr-selected); }
 .composer-box .mantine-Textarea-input { background: transparent !important; }
 

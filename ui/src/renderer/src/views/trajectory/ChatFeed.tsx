@@ -65,6 +65,8 @@ function openOpportunity(parts: ChatPart[]) {
   st.set({ highlightedOpportunity: opp?.id ?? null })
 }
 
+const HOLD_MS = 1500
+
 export function ChatFeed() {
   const s = useStore()
   const [images, setImages] = useState<{ path: string; url: string }[]>([])
@@ -143,7 +145,20 @@ export function ChatFeed() {
     setImages([])
   }
 
-  const stop = () => s.slug && s.chat.id && api.post(`/api/r/${s.slug}/chats/${s.chat.id}/stop`)
+  const stop = (force = false) => s.slug && s.chat.id && api.post(`/api/r/${s.slug}/chats/${s.chat.id}/stop${force ? '?force=true' : ''}`)
+  // Holding Stop for HOLD_MS force-stops the turn (a click only asks it to stop).
+  const holdTimer = useRef<number | undefined>(undefined)
+  const heldFired = useRef(false)
+  const [holding, setHolding] = useState(false)
+  const startHold = () => {
+    heldFired.current = false
+    setHolding(true)
+    holdTimer.current = window.setTimeout(() => { holdTimer.current = undefined; heldFired.current = true; setHolding(false); void stop(true) }, HOLD_MS)
+  }
+  const endHold = () => {
+    if (holdTimer.current !== undefined) { window.clearTimeout(holdTimer.current); holdTimer.current = undefined }
+    setHolding(false)
+  }
   const ctx = s.uiContext()
   const ctxLabel = ctx.focused?.label || (ctx.selection?.length ? `${ctx.selection.length} selected` : 'trajectory')
   const colors = useMemo(() => branchColors(s.trajectory), [s.trajectory])
@@ -230,7 +245,9 @@ export function ChatFeed() {
               <ModelPickerButton />
             </Group>
             {s.chat.busy ? (
-              <ActionIcon size="lg" radius="md" variant="filled" color="red" onClick={stop} aria-label="Stop"><Icon name="stop" size={14} fill="currentColor" /></ActionIcon>
+              <ActionIcon size="lg" radius="md" variant="filled" color="red" className={`stop-btn${holding ? ' holding' : ''}`} title="Click to stop, hold to force stop"
+                onPointerDown={startHold} onPointerUp={endHold} onPointerLeave={endHold} onPointerCancel={endHold}
+                onClick={() => { if (heldFired.current) { heldFired.current = false; return } void stop() }} aria-label="Stop (hold to force stop)"><Icon name="stop" size={14} fill="currentColor" /></ActionIcon>
             ) : (
               <ActionIcon size="lg" radius="md" variant="filled" onClick={send} disabled={!draft.trim() && !images.length} aria-label="Send"><Icon name="send" size={16} /></ActionIcon>
             )}
