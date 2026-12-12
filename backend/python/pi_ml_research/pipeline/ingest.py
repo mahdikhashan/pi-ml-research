@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import re
 import json
 from pathlib import Path
 from typing import Any, Callable, Literal, TypedDict
@@ -28,7 +29,7 @@ from ..paths import library_dir, sha256_bytes, slugify
 from ..research import Workspace, dataset_node, method_node, now
 from ..schema import Extraction, Paper, Provenance, Reference
 from ..settings import load_settings
-from ..sources import arxiv, pdf, semantic_scholar
+from ..sources import arxiv, pdf, semantic_scholar, web
 
 Progress = Callable[[str, dict | None], None]
 
@@ -69,6 +70,34 @@ def _ctx(config) -> tuple[Workspace, LLMBackend, Progress, dict]:
 # ---- nodes ---------------------------------------------------------------------------------------
 
 
+def _names(author: str) -> list[str]:
+    """A PDF's author field as separate people: "Ann Lee, Bo Tang" is two, "Lee, Ann" is one."""
+    parts = [p.strip() for p in re.split(r"[;,&]|\band\b", author) if p.strip()]
+    return parts if parts and all(" " in p for p in parts) else [author] if author else []
+
+
+def _from_pdf(data: bytes, url: str) -> IngestState:
+    """A paper that arrived as a PDF (a file or a link): its details come from Semantic Scholar by title, else the PDF."""
+    sha = sha256_bytes(data)
+    (library_dir() / "pdf" / f"{sha}.pdf").write_bytes(data)
+    t = pdf.pdf_text(data)
+    title = t["title"] if len(t["title"]) > 10 else pdf.guess_title(t["body"])
+    match = semantic_scholar.match_title(title)
+    ext = (match or {}).get("externalIds") or {}
+    aid = ext.get("ArXiv")
+    pid = f"arxiv:{aid}" if aid else f"local:{sha[:16]}"
+    if library.has_paper(pid):
+        return {"paper_id": pid, "cached": True}
+    meta = {"title": (match or {}).get("title") or title,
+            "authors": [a.get("name", "") for a in (match or {}).get("authors") or []] or _names(t["author"]),
+            "year": (match or {}).get("year"), "abstract": (match or {}).get("abstract"),
+            "venue": (match or {}).get("venue"), "urls": {"pdf": url}}
+    refs = semantic_scholar.references(arxiv_id=aid) if aid else (
+        semantic_scholar.references(s2_id=match["paperId"]) if match and match.get("paperId") else [])
+    return {"paper_id": pid, "meta": meta, "body": t["body"], "references_text": t["references_text"] if not refs else "",
+            "references": [r.model_dump() for r in refs], "input_sha": sha, "cached": False}
+
+
 def fetch(state: IngestState, config) -> IngestState:
     ws, _, progress, _ = _ctx(config)
     raw = state["input"].strip()
@@ -78,28 +107,10 @@ def fetch(state: IngestState, config) -> IngestState:
     aid = arxiv.parse_arxiv_id(raw)
     pdf_path = Path(raw).expanduser()
     if not aid and raw.lower().endswith(".pdf") and pdf_path.exists():
-        data = pdf_path.read_bytes()
-        sha = sha256_bytes(data)
-        (library_dir() / "pdf" / f"{sha}.pdf").write_bytes(data)
-        t = pdf.pdf_text(data)
-        title = t["title"] if len(t["title"]) > 10 else pdf.guess_title(t["body"])
-        match = semantic_scholar.match_title(title)
-        ext = (match or {}).get("externalIds") or {}
-        if ext.get("ArXiv"):
-            aid = ext["ArXiv"]
-            pid = f"arxiv:{aid}"
-        else:
-            pid = f"local:{sha[:16]}"
-        if library.has_paper(pid):
-            return {"paper_id": pid, "cached": True}
-        meta = {"title": (match or {}).get("title") or title,
-                "authors": [a.get("name", "") for a in (match or {}).get("authors") or []] or ([t["author"]] if t["author"] else []),
-                "year": (match or {}).get("year"), "abstract": (match or {}).get("abstract"),
-                "venue": (match or {}).get("venue"), "urls": {"pdf": f"file://{pdf_path}"}}
-        refs = semantic_scholar.references(arxiv_id=aid) if aid else (
-            semantic_scholar.references(s2_id=match["paperId"]) if match and match.get("paperId") else [])
-        return {"paper_id": pid, "meta": meta, "body": t["body"], "references_text": t["references_text"] if not refs else "",
-                "references": [r.model_dump() for r in refs], "input_sha": sha, "cached": False}
+        return _from_pdf(pdf_path.read_bytes(), f"file://{pdf_path}")
+    if not aid and raw.lower().startswith(("http://", "https://")):
+        data, url = web.fetch_pdf(raw)
+        return _from_pdf(data, url)
 
     if not aid:  # a Semantic Scholar id (e.g. a cited paper from the graph) or a title
         match = semantic_scholar.paper_by_id(raw[3:]) if raw.startswith("s2:") else semantic_scholar.match_title(raw)

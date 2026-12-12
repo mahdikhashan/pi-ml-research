@@ -212,6 +212,8 @@ The loop is [pi](https://github.com/earendil-works/pi)'s `Agent` (`pi-agent-core
 
 **Side chats.** Selecting text in a chat message offers “Ask in side chat”. It opens the Side chat page in the right panel: a separate chat session on the same research (`context.side_chat` carries the selection and the message it came from on the first turn). Side chats are saved like chats, flagged `side`, listed on that page, and never reopened as the main conversation.
 
+**Paper links.** An ingest input that is a web link and not arXiv is downloaded (`sources/web.py`): a PDF directly, or a paper's page through its `citation_pdf_url` tag. Only public addresses are fetched, checked at every redirect, up to 100 MB. It then goes the same way as a local PDF.
+
 **PDF viewer and highlights** (`highlights.py`, `views/PdfPage.tsx`). The PDF page in the right panel shows the pages of the PDF ingest saved, rendered to PNG by PyMuPDF, with highlight rectangles over them. A highlight (`<research>/highlights.json`: paper, page, rectangles as page fractions, quote, note) is made only where the quote's words are found in order in the PDF (line breaks and hyphenation allowed). The agent uses `read_pdf`, `highlight_text` (which opens the viewer on the passage through the `open_pdf` UI command), `list_highlights`, `remove_highlight`; the paper drawer has a “PDF” button. The PDF itself is never changed.
 
 **OpenReview MCP.** `openreview` is added by default, switched off, so the agent can suggest it. It runs `openreview-mcp` from our fork (`mahdikhashan/openreview-mcp`) at a pinned commit; update the pin in `settings.py` after reviewing upstream changes. It helps write `openreview-py` code (method search, signatures, test examples); it does not fetch reviews or papers.
