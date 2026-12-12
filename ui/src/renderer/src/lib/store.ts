@@ -7,8 +7,8 @@ import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow,
 
 export type Direction = 'up' | 'down' | 'both'
 /** The right-side panel's pages: the Explorer subpages, the remaining Lineage subpages and Jobs. */
-export type PageId = 'papers' | 'questions' | 'categories' | 'opportunities' | 'graph' | 'gaps' | 'jobs'
-export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportunities', 'graph', 'gaps', 'jobs']
+export type PageId = 'papers' | 'questions' | 'categories' | 'opportunities' | 'graph' | 'gaps' | 'citations' | 'jobs'
+export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportunities', 'graph', 'gaps', 'citations', 'jobs']
 /** The center shows either the timeline (step list) or the PR-style chat feed, never both. */
 export type CenterView = 'chat' | 'timeline'
 /** Toolbar/branch dialogs of the trajectory views (New branch, Ask question, Add method, Fork, Merge, Checkout). */
@@ -92,6 +92,8 @@ interface State {
   refreshOpportunities: () => Promise<void>
   applyDelta: (d: Delta) => void
   handleEvent: (e: any) => void
+  /** Bumped when the research's citation list changes, so the Citations page reloads. */
+  citationsRev: number
   select: (ids: string[]) => void
   focus: (id: string | null) => void
   showLineage: (ids: string[], depth?: number, direction?: Direction) => void
@@ -258,6 +260,7 @@ export const useStore = create<State>((set, get) => ({
     if (removedPaper || addedPapers.length) get().refreshQuestions()
   },
 
+  citationsRev: 0,
   handleEvent: (e) => {
     const s = get()
     switch (e.type) {
@@ -283,6 +286,9 @@ export const useStore = create<State>((set, get) => ({
         if (e.maps) get().refreshPapers()
         if (e.questions) get().refreshQuestions()
         if (e.opportunities) get().refreshOpportunities()
+        break
+      case 'citations':
+        if (e.research === s.slug) set({ citationsRev: s.citationsRev + 1 })
         break
       case 'ui':
         if (e.research === s.slug) runUiCommand(e.command)

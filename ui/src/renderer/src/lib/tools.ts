@@ -9,6 +9,7 @@ import { useSettings, type McpServer } from './settings'
 export const RESEARCH_TOOLS: { group: string; names: string[] }[] = [
   { group: 'Read the research', names: ['list_papers', 'recent_changes', 'search_papers', 'search_entities', 'get_paper', 'get_node', 'lineage', 'lineage_path', 'similar', 'gap_matrix', 'list_questions', 'get_question', 'get_answer', 'list_opportunities'] },
   { group: 'Change the research', names: ['add_papers', 'remove_node', 'restore_node', 'run_analysis', 'save_opportunity'] },
+  { group: 'Citations', names: ['list_citations', 'add_citation', 'remove_citation', 'build_citations'] },
   { group: 'Search the literature corpus', names: ['corpus_search_papers', 'corpus_search_by_method', 'corpus_search_by_problem', 'corpus_search_by_dataset', 'corpus_search_by_architecture', 'corpus_search_by_contribution', 'corpus_find_similar_papers', 'corpus_find_foundational_work', 'corpus_find_recent_work', 'corpus_compare_methods'] },
   { group: 'Use switched-off MCP servers', names: ['mcp_turn_on', 'mcp_call', 'mcp_turn_off'] },
   { group: 'Drive the workspace', names: ['ui_set_view', 'ui_focus', 'ui_select', 'ui_show_lineage', 'ui_filter', 'ui_highlight_gap'] }

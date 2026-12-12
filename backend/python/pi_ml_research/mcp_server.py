@@ -255,6 +255,35 @@ def ui_highlight_gap(method: str, dataset: str) -> dict:
     return _ui({"action": "highlight_gap", "row": method, "col": dataset})
 
 
+# ---- citations -------------------------------------------------------------------------------------------
+
+
+@mcp.tool()
+def list_citations() -> list[dict]:
+    """The research's citation list: key, title, authors, year, venue, arxiv/doi."""
+    return _get("/citations")["citations"]
+
+
+@mcp.tool()
+def add_citation(paper_id: str | None = None, title: str | None = None, authors: list[str] | None = None, year: int | None = None,
+                 venue: str | None = None, arxiv: str | None = None, doi: str | None = None, url: str | None = None, note: str | None = None) -> dict:
+    """Add a work to the citation list. Prefer paper_id (a research or corpus paper): its fields are filled in. Otherwise give
+    title, authors and year exactly as known; never invent them."""
+    return _send("POST", "/citations", {k: v for k, v in locals().items() if v is not None})
+
+
+@mcp.tool()
+def remove_citation(key: str) -> dict:
+    """Remove a work from the citation list by its citation key (or paper id)."""
+    return _send("DELETE", f"/citations/{key}")
+
+
+@mcp.tool()
+def build_citations(format: Literal["bibtex", "apa", "markdown"] = "bibtex", keys: list[str] | None = None) -> str:
+    """Build the bibliography (all, or the given keys) as BibTeX, APA or a Markdown list."""
+    return _get("/citations/export", format=format, keys=",".join(keys) if keys else None)["text"]
+
+
 # ---- literature corpus (retrieval/, docs/retrieval.md) -----------------------------------------------------
 # The whole indexed corpus (not this research): ~100K+ conference papers searched by question, method, problem,
 # dataset, architecture, contribution, or by a paper. Same names as agent/src/tools/research.ts.
