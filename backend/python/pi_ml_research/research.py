@@ -15,6 +15,7 @@ State on disk (researches/<slug>/):
 from __future__ import annotations
 
 import json
+import logging
 import random
 import threading
 import time
@@ -30,6 +31,10 @@ from .live import bus
 from .paths import researches_dir, safe_name, slugify
 from .schema import DATASET_ROLE_EDGE, METHOD_ROLE_EDGE, Answer, Opportunity, Paper, Question, Research
 from .sources import neurips_corpus
+
+log = logging.getLogger(__name__)
+# Bump when what goes into the index changes (_paper_ops, the vectors), so saved ones are rebuilt.
+INDEX_LAYOUT = 1
 
 MAPS = {"topic": "paper", "problem": "problem", "method": "method_text"}  # map name -> vector field
 LINEAGE_KINDS = ["introduces", "uses", "extends", "compares", "originates_in", "evaluates_on", "cites"]
@@ -135,6 +140,7 @@ class Workspace:
             tmp.write_text(json.dumps(st))
             tmp.replace(self.dir / "state.json")
             self.index.save(str(self.dir / "index" / "index.bin"))
+            (self.dir / "index" / "meta.json").write_text(json.dumps({"layout": INDEX_LAYOUT, "corpus": self._corpus_files(), "records": self._indexed}))
             self.index_rev = self.index.rev
 
     def save_analysis(self) -> None:
@@ -146,16 +152,31 @@ class Workspace:
 
     # ---- index --------------------------------------------------------------------------------
 
+    def _corpus_files(self) -> list[int]:
+        """For a corpus research: which corpus files the index could have been built from."""
+        if self.meta.data_source != neurips_corpus.NAME:
+            return []
+        files = [neurips_corpus.corpus_dir() / f for f in (*neurips_corpus.FILES, "embeddings.npz")]
+        return [f.stat().st_mtime_ns if f.exists() else 0 for f in files]
+
     def _open_index(self):
+        """The saved index if it still describes this research, else one rebuilt from the records and saved."""
         snap = self.dir / "index" / "index.bin"
-        if snap.exists():
+        self._indexed: dict[str, int] = {}  # paper id -> version of its record that was indexed
+        if snap.exists() and (snap.parent / "meta.json").exists():  # without it, saved by an older version
             try:
-                idx = pi_ml_research_index.Index.load(str(snap))
-                if idx.rev == self.index_rev:
-                    return idx
-            except Exception:
-                pass
-        return self.rebuild_index()
+                meta = json.loads((snap.parent / "meta.json").read_text(encoding="utf-8"))
+                stale = meta["layout"] != INDEX_LAYOUT or meta.get("corpus") != self._corpus_files() or any(library.record_stamp(p) != t for p, t in meta["records"].items())
+                if not stale:
+                    idx = pi_ml_research_index.Index.load(str(snap))
+                    if idx.rev == self.index_rev:
+                        self._indexed = meta["records"]
+                        return idx
+            except (OSError, KeyError, ValueError) as e:
+                log.warning("index of %s could not be loaded, rebuilding: %s", self.slug, e)
+        self.index = self.rebuild_index()
+        self.save_state()
+        return self.index
 
     def rebuild_index(self):
         """Rebuild the Rust index from the ledger-derived state and the library. The revision keeps
@@ -167,13 +188,16 @@ class Workspace:
         if corpus and neurips_corpus.is_downloaded():
             self._load_corpus_into_index()
         batch: list[dict] = []
+        members = set(self.papers)
+        self._indexed = {}
         for pid in self.papers:
             if corpus and pid in neurips_corpus.papers():
                 continue
             p = library.get_paper(pid)
             if p is None:
                 continue
-            batch += self._paper_ops(p)
+            self._indexed[pid] = library.record_stamp(pid)
+            batch += self._paper_ops(p, members)
             self._set_paper_vectors(p)
             self._set_entity_vectors(p)
         batch += self._question_ops()
@@ -389,7 +413,7 @@ class Workspace:
             node_id = self.aliases[node_id]
         return node_id
 
-    def _paper_ops(self, p: Paper) -> list[dict]:
+    def _paper_ops(self, p: Paper, members: set[str] | None = None) -> list[dict]:
         ops: list[dict] = [
             {"op": "upsert_node", "id": p.id, "kind": "paper", "label": p.title,
              "attrs": {"year": p.year, "paper_type": p.paper_type, "origin": p.origin}},
@@ -423,15 +447,13 @@ class Workspace:
             ops += [{"op": "upsert_node", "id": task_node(t), "kind": "task", "label": t.replace("-", " ")},
                     {"op": "add_edge", "src": p.id, "dst": task_node(t), "kind": "addresses"}]
         # citations among papers of this research, both directions
-        members = set(self.papers) | {p.id}
+        if members is None:
+            members = set(self.papers) | {p.id}
         for r in p.references:
             if r.ref_id and r.ref_id in members and r.ref_id != p.id:
                 ops.append({"op": "add_edge", "src": p.id, "dst": r.ref_id, "kind": "cites"})
-        for other in self.papers:
-            if other == p.id:
-                continue
-            op_ = library.get_paper(other) if not other.startswith("p") else None
-            if op_ and any(r.ref_id == p.id for r in op_.references):
+        for other in sorted(library.citing(p.id) & members):
+            if other != p.id and not other.startswith("p"):
                 ops.append({"op": "add_edge", "src": other, "dst": p.id, "kind": "cites"})
         return ops
 
@@ -592,6 +614,7 @@ class Workspace:
             elif p.id in self.removed:
                 self._ledger({"type": "node_restored", "id": p.id})
             self.removed.discard(p.id)
+            self._indexed[p.id] = library.record_stamp(p.id)
             self._set_paper_vectors(p)
             self._set_entity_vectors(p)
             delta = self.apply(self._stamp(self._paper_ops(p)) + [{"op": "restore_node", "id": p.id}])
