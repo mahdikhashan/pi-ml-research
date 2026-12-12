@@ -1,9 +1,10 @@
 // Side chats: ask about a piece of a reply without adding to the main conversation. Opened from selected text in
 // the chat; each is its own chat session over the same research, shown in the right panel.
 import { ActionIcon, Button, Group, ScrollArea, Stack, Text, Textarea, Tooltip, UnstyledButton } from '@mantine/core'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { api } from '../lib/api'
+import { useFollowBottom } from '../lib/followBottom'
 import { useStore } from '../lib/store'
 import { relTime } from '../lib/trajectory'
 import type { ChatMsg } from '../lib/types'
@@ -16,12 +17,11 @@ export function SideChatPage() {
   const side = useStore((s) => s.side)
   const [rows, setRows] = useState<SideRow[]>([])
   const [draft, setDraft] = useState('')
-  const end = useRef<HTMLDivElement>(null)
+  const bottom = useFollowBottom(side?.id, side?.messages.filter((m) => m.role === 'user').length ?? 0, [side?.messages])
   useEffect(() => {
     if (!slug || side) return
     api.get<{ chats: SideRow[] }>(`/api/r/${slug}/chats`).then((r) => setRows(r.chats.filter((c) => c.side)), () => setRows([]))
   }, [slug, side])
-  useEffect(() => { end.current?.scrollIntoView({ block: 'end' }) }, [side?.messages])
 
   const open = async (row: SideRow) => {
     const h = await api.get<{ id: string; messages: ChatMsg[] }>(`/api/r/${slug}/chats/${row.id}`)
@@ -53,12 +53,11 @@ export function SideChatPage() {
         <Text size="xs" c="dimmed" lineClamp={4} className="side-quote" style={{ flex: 1 }}>{side.quote}</Text>
         <Button size="compact-xs" variant="subtle" color="gray" onClick={() => useStore.setState({ side: null })}>All side chats</Button>
       </Group>
-      <ScrollArea style={{ flex: 1 }}>
+      <ScrollArea style={{ flex: 1 }} viewportRef={bottom.ref} viewportProps={{ onScroll: bottom.onScroll, onWheel: bottom.onWheel }}>
         <Stack gap={14} px="md" py="sm">
           <ChatTarget.Provider value="side">
             {side.messages.map((m, i) => <Message key={i} m={m} />)}
           </ChatTarget.Provider>
-          <div ref={end} />
         </Stack>
       </ScrollArea>
       <div style={{ padding: '0 10px' }}><Queued chatId={side.id} /></div>
