@@ -8,7 +8,8 @@ import { useSettings, type McpServer } from './settings'
 // Same names as agent/src/tools/research.ts and backend/python/pi_ml_research/mcp_server.py.
 export const RESEARCH_TOOLS: { group: string; names: string[] }[] = [
   { group: 'Read the research', names: ['list_papers', 'recent_changes', 'search_papers', 'search_entities', 'get_paper', 'get_node', 'lineage', 'lineage_path', 'similar', 'gap_matrix', 'list_questions', 'get_question', 'get_answer', 'list_opportunities'] },
-  { group: 'Change the research', names: ['add_papers', 'remove_node', 'restore_node', 'run_analysis', 'save_opportunity'] },
+  { group: 'Change the research', names: ['add_papers', 'run_analysis', 'save_opportunity'] },
+  { group: 'Propose changes (you approve them)', names: ['list_branches', 'propose_branch', 'propose_question', 'propose_method', 'propose_dataset', 'propose_eval', 'propose_fork', 'propose_merge', 'propose_switch', 'propose_edit', 'propose_delete', 'propose_restore'] },
   { group: 'PDFs', names: ['read_pdf', 'highlight_text', 'list_highlights', 'remove_highlight'] },
   { group: 'Citations', names: ['list_citations', 'add_citation', 'remove_citation', 'build_citations'] },
   { group: 'Search the literature corpus', names: ['corpus_search_papers', 'corpus_search_by_method', 'corpus_search_by_problem', 'corpus_search_by_dataset', 'corpus_search_by_architecture', 'corpus_search_by_contribution', 'corpus_find_similar_papers', 'corpus_find_foundational_work', 'corpus_find_recent_work', 'corpus_compare_methods'] },

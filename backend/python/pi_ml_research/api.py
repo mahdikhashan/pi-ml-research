@@ -545,6 +545,28 @@ def new_branch(slug: str, body: NewBranch) -> dict:
     return _traj(lambda: trajectory.create_branch(ws, body.name, body.from_, body.kind, body.title, body.checkout))
 
 
+class BranchChange(BaseModel):
+    title: str | None = None
+    archived: bool | None = None
+
+
+@app.patch("/api/r/{slug}/branches/{name:path}")
+def change_branch(slug: str, name: str, body: BranchChange) -> dict:
+    ws = ws_or_404(slug)
+    return _traj(lambda: ws.traj.update_branch(name, body.title, body.archived))
+
+
+class ItemChange(BaseModel):
+    name: str | None = None
+    description: str | None = None
+
+
+@app.patch("/api/r/{slug}/items/{node_id:path}")
+def change_item(slug: str, node_id: str, body: ItemChange) -> dict:
+    ws = ws_or_404(slug)
+    return _traj(lambda: trajectory.update_item(ws, node_id, body.name, body.description))
+
+
 class Checkout(BaseModel):
     branch: str
 

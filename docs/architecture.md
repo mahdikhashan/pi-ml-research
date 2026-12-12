@@ -280,6 +280,8 @@ A research's history is a git-style commit DAG over its ledger (`pi_ml_research/
 
 Endpoints (under `/api/r/{slug}`): `GET trajectory`, `GET steps/{id}`, `GET snapshot?step=`, `POST branches`, `POST checkout`, `POST questions`, `POST methods`, `POST merge`, `POST fork`, `GET|POST annotations`, `DELETE annotations/{id}`, `GET similar-links`.
 
+**Changes the agent proposes** (`agent/src/tools/changes.ts`, `lib/proposals.ts`). For branches, questions, methods, datasets, evals, forks, merges, switches, edits, removals and restores the agent has `propose_*` tools that change nothing; the chat asks under the reply and the UI performs an approved one, building the request from the tool's arguments. Removing is soft: a branch is archived (`PATCH …/branches/{name}`, hidden from the list, restorable from the Archived section), a node is removed in the ledger (restorable). `PATCH …/items/{id}` edits your own methods, datasets, evals and questions; the edit is a new step. External MCP clients keep `remove_node` and `restore_node`.
+
 ## Storage
 
 See [data-format.md](data-format.md). In short: the **library** holds each extracted paper once (JSON + Markdown mirror + embeddings), shared by all researches. A **research** holds an append-only `ledger.jsonl`, derived `state.json`, `analysis.json`, `opportunities.jsonl`, the index snapshot, chats, attachments, and agent-readable views (`views/*.jsonl`, `q/*.md`, `llms.txt`).

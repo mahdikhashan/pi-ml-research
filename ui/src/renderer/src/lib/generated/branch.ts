@@ -9,6 +9,7 @@ export type CreatedAt = string;
 export type Ahead = number;
 export type Behind = number;
 export type MergedInto = string | null;
+export type Archived = boolean;
 export type Likes = number;
 export type Comments = number;
 
@@ -22,6 +23,7 @@ export interface Branch {
   ahead?: Ahead;
   behind?: Behind;
   merged_into?: MergedInto;
+  archived?: Archived;
   stats?: AnnotationStats;
   extensions?: Extensions;
 }

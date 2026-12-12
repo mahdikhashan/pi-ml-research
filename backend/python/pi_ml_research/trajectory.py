@@ -367,6 +367,25 @@ class Trajectory:
                 bus.publish({"type": "trajectory", "research": self.slug})
             return self.branch(name)
 
+    def update_branch(self, name: str, title: str | None = None, archived: bool | None = None) -> dict:
+        """Rename a branch's title, or archive (soft delete) and restore it. Its steps stay in the history."""
+        with self.lock:
+            if name == "main":
+                raise ValueError("main cannot be edited or archived")
+            if name not in self.branches:
+                raise KeyError(name)
+            if archived and name == self.head_name:
+                raise ValueError(f"{name} is checked out: switch to another branch first")
+            if title is not None:
+                if not title.strip():
+                    raise ValueError("the title is empty")
+                self.branches[name]["title"] = title.strip()
+            if archived is not None:
+                self.branches[name]["archived"] = archived
+            self._save_branches()
+        bus.publish({"type": "trajectory", "research": self.slug})
+        return self.branch(name)
+
     def merge(self, source: str, target: str = "main") -> dict:
         with self.lock:
             for b in (source, target):
@@ -505,13 +524,14 @@ class Trajectory:
         if kind == "corpus_loaded":
             return f"Loaded the {p.get('corpus')} corpus ({p.get('papers', 0):,} papers)"
         if kind == "question_asked":
-            return f"Asked: {p.get('question') or p.get('label')}"
+            return f"{'Edited question' if p.get('updated') else 'Asked'}: {p.get('question') or p.get('label')}"
+        verb = "Edited" if p.get("updated") else "Added"
         if kind == "method_added":
-            return f"Added method {p.get('name')}"
+            return f"{verb} method {p.get('name')}"
         if kind == "dataset_added":
-            return f"Added dataset {p.get('name')}"
+            return f"{verb} dataset {p.get('name')}"
         if kind == "eval_added":
-            return f"Added eval {p.get('name')}"
+            return f"{verb} eval {p.get('name')}"
         if kind == "branch_created":
             return f"Created branch {p.get('name')}"
         if kind == "merge":
@@ -556,6 +576,7 @@ class Trajectory:
         return {"name": name, "kind": info.get("kind") or "branch", "title": info.get("title") or name, "head": head,
                 "base": info.get("base"), "created_at": info.get("created_at") or "", "ahead": ahead, "behind": behind,
                 "merged_into": info.get("merged_into"),
+                "archived": bool(info.get("archived")),
                 "stats": stats.get(("branch", name), {"likes": 0, "comments": 0})}
 
     def overview(self) -> dict:
@@ -759,6 +780,36 @@ def add_eval(ws: "Workspace", name: str, description: str, metric: str | None, d
         step = ws.add_user_eval({"key": key, "name": name, "description": description, "metric": metric or None,
                                  "datasets": datasets, "evaluates": evaluates})
         return {"branch": ws.traj.branch(bname), "step": ws.traj.step_out(step), "node_id": f"t:{key}"}
+
+
+def update_item(ws: "Workspace", node_id: str, name: str | None = None, description: str | None = None) -> dict:
+    """Edit what the researcher added: a method, dataset or eval (name, description) or a question (its wording)."""
+    name = name.strip() if name is not None else None
+    if name is not None and not name:
+        raise ValueError("the name is empty")
+    if name is None and description is None:
+        raise ValueError("nothing to change: give a name or a description")
+    prefix, _, key = node_id.partition(":")
+    with ws.lock:
+        if prefix == "q":
+            q = ws.all_questions().get(key)
+            if q is None or q.origin != "user":
+                raise KeyError(f"{node_id} is not a question you asked")
+            label = name if len(name or "") <= 80 else (name or "")[:77].rstrip() + "…"
+            new = q.model_copy(update={"question": name or q.question, "label": label or q.label})
+            step = ws.add_user_question(new, updated=True)
+        else:
+            store, add = {"m": (ws.methods, ws.add_user_method), "d": (ws.datasets, ws.add_user_dataset),
+                          "t": (ws.evals, ws.add_user_eval)}.get(prefix, ({}, None))
+            if key not in store:
+                raise KeyError(f"{node_id} is not a method, dataset or eval you added (those from papers cannot be edited)")
+            item = {**store[key], "updated": True}
+            if name is not None:
+                item["name"] = name
+            if description is not None:
+                item["description"] = description
+            step = add(item)
+        return {"step": ws.traj.step_out(step), "node_id": node_id}
 
 
 def merge(ws: "Workspace", source: str, target: str = "main") -> dict:

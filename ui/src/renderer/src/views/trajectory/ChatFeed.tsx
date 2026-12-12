@@ -13,6 +13,7 @@ import { idsInText, mentionIndex, PAPER_HREF, refsOfParts, remarkPaperMentions, 
 import { usePaperLookup } from '../../lib/usePaperLookup'
 import { PaperChip } from '../../components/PaperChip'
 import { AskCard } from '../../components/AskCard'
+import { proposal } from '../../lib/proposals'
 import { ChatError, explain, firstLine } from '../../components/ChatError'
 import { needsAnalyse, useStore } from '../../lib/store'
 import { branchColors, KIND_ICON, relTime, shortId } from '../../lib/trajectory'
@@ -389,7 +390,9 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
   const thread = s[target]?.messages ?? []
   const asked = m.error && !s[target]?.busy && thread[thread.length - 1] === m ? [...thread].reverse().find((x) => x.role === 'user') : undefined
   // asked only while this is the last reply: once the conversation moves on, the question is moot
-  const asks = !m.pending && !s[target]?.busy && thread[thread.length - 1] === m
+  const lastReply = !m.pending && !s[target]?.busy && thread[thread.length - 1] === m
+  const proposals = m.pending ? [] : parts.filter((p): p is Extract<ChatPart, { kind: 'tool' }> => p.kind === 'tool' && p.name.startsWith('propose_') && !!p.done && !p.is_error)
+  const asks = lastReply
     ? parts.filter((p, i): p is Extract<ChatPart, { kind: 'tool' }> =>
         p.kind === 'tool' && p.name === 'mcp_turn_on' && !!p.output?.startsWith('Not turned on')
         && parts.findIndex((q) => q.kind === 'tool' && q.name === 'mcp_turn_on' && (q.input as { server?: string })?.server === (p.input as { server?: string })?.server) === i)
@@ -426,6 +429,7 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
       })}
       {m.error && <ChatError message={m.error} onRetry={retry} />}
       {asks.map((call, i) => <McpAsk key={call.id} call={call} first={i === 0} />)}
+      {proposals.map((call) => <ProposalAsk key={call.id} call={call} open={lastReply} first={!asks.length && call === proposals.find((p) => !answered()[p.id])} />)}
       {isLast && !!m.text && !m.pending ? (
         <Group gap={2} mt={4} wrap="nowrap">
           <Tooltip label={copied ? 'Copied' : 'Copy'}><ActionIcon size="xs" variant="subtle" color="gray" onClick={copy} aria-label="Copy"><Icon name={copied ? 'check' : 'copy'} size={13} /></ActionIcon></Tooltip>
@@ -569,6 +573,46 @@ function McpAsk({ call, first }: { call: Extract<ChatPart, { kind: 'tool' }>; fi
       onYes={() => void postMessage(`Use ${name} for this and continue.`, [], { approved_mcp: [name] }, true, target)}
       onNo={no}
       more={{ label: 'Always on', onClick: () => void keepOn() }}
+      shortcut={first}
+    />
+  )
+}
+
+const ANSWERED = 'pmr.proposals'
+const answered = (): Record<string, string> => { try { return JSON.parse(localStorage.getItem(ANSWERED) || '{}') } catch { return {} } }
+const remember = (id: string, what: 'done' | 'no') => localStorage.setItem(ANSWERED, JSON.stringify(Object.fromEntries([...Object.entries(answered()).slice(-299), [id, what]])))
+
+/** A change the agent proposed: asked while the reply is the last one; what was approved stays noted. */
+function ProposalAsk({ call, open, first }: { call: Extract<ChatPart, { kind: 'tool' }>; open: boolean; first: boolean }) {
+  const slug = useStore((s) => s.slug)
+  const [state, setState] = useState(() => answered()[call.id])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const p = proposal(call.name, call.input)
+  if (!p || !slug) return null
+  if (state === 'done') return <Text size="xs" c="dimmed" mt={6}><Icon name="check" size={11} /> {p.done}</Text>
+  if (state === 'no' || !open) return null
+  const yes = async () => {
+    if (busy) return
+    setBusy(true); setError('')
+    try {
+      await p.run(slug)
+      remember(call.id, 'done'); setState('done')
+      useStore.getState().refreshTrajectory()
+    } catch (e) {
+      setError(String((e as Error)?.message ?? e).slice(0, 300))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <AskCard
+      about={<>{p.about}{error && <Text span size="sm" c="red" display="block" mt={4}>Could not do it: {error}</Text>}</>}
+      question={p.question}
+      yes={p.yes}
+      onYes={() => void yes()}
+      onNo={() => { remember(call.id, 'no'); setState('no') }}
+      disabled={busy}
       shortcut={first}
     />
   )
