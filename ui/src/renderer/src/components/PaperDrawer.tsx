@@ -1,4 +1,5 @@
 // Paper details (NeurIPS-style fields + methods with lineage + datasets + results), with actions.
+import { cite } from '../views/CitationsPage'
 import { Anchor, Badge, Button, Divider, Drawer, Group, Loader, ScrollArea, SegmentedControl, Stack, Table, Text, Title } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import { api, enc } from '../lib/api'
@@ -40,6 +41,7 @@ export function PaperDrawer() {
           <Group gap={6}>
             <Button size="compact-xs" variant="light" onClick={() => s.showLineage([id], 2, 'up')}>Lineage (ancestors)</Button>
             <Button size="compact-xs" variant="light" onClick={() => s.showLineage([id], 2, 'down')}>Descendants</Button>
+            <Button size="compact-xs" variant="default" leftSection={<Icon name="cite" size={12} />} onClick={() => void cite({ paper_id: id })}>Cite</Button>
             <Button size="compact-xs" variant="default" onClick={() => askChat(`About "${p.title}" (${id}): what does it leave open, and what could extend it?`)}>Ask chat</Button>
             <Button size="compact-xs" variant="subtle" color="red" onClick={() => s.removeNode(id)}>Remove</Button>
           </Group>

@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile, W
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import api_keys, library, prompting, trajectory
+from . import api_keys, citations, library, prompting, trajectory
 from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
 from .jobs import jobs
 from .live import bus
@@ -753,6 +753,62 @@ async def attach(slug: str, file: UploadFile = File(...)) -> dict:
     if len(data) > 20 * 1024 * 1024:
         raise HTTPException(413, "image larger than 20 MB")
     return {"path": save_attachment(slug, data, file.filename or "image.png")}
+
+
+# ---- citations -----------------------------------------------------------------------------------------
+
+
+class CitationIn(BaseModel):
+    paper_id: str | None = None
+    title: str | None = None
+    authors: list[str] | str | None = None
+    year: int | None = None
+    venue: str | None = None
+    arxiv: str | None = None
+    doi: str | None = None
+    url: str | None = None
+    note: str | None = None
+
+
+def _citations_changed(slug: str) -> None:
+    bus.publish({"type": "citations", "research": slug})
+
+
+@app.get("/api/r/{slug}/citations")
+def list_citations(slug: str) -> dict:
+    return {"citations": citations.load(ws_or_404(slug))}
+
+
+@app.post("/api/r/{slug}/citations")
+def add_citation(slug: str, body: CitationIn) -> dict:
+    try:
+        entry, added = citations.add(ws_or_404(slug), body.model_dump(exclude_none=True), trajectory.author_var.get())
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if added:
+        _citations_changed(slug)
+    return {"citation": entry, "added": added}
+
+
+@app.delete("/api/r/{slug}/citations/{ref:path}")
+def remove_citation(slug: str, ref: str) -> dict:
+    try:
+        entry = citations.remove(ws_or_404(slug), ref)
+    except KeyError as e:
+        raise HTTPException(404, str(e).strip("'\""))
+    _citations_changed(slug)
+    return {"removed": entry}
+
+
+@app.get("/api/r/{slug}/citations/export")
+def export_citations(slug: str, format: str = "bibtex", keys: str | None = None) -> dict:
+    try:
+        text = citations.build(ws_or_404(slug), format, [k for k in (keys or "").split(",") if k] or None)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except KeyError as e:
+        raise HTTPException(404, str(e).strip("'\""))
+    return {"format": format, "text": text}
 
 
 # ---- literature retrieval (retrieval/, docs/retrieval.md) --------------------------------------------------

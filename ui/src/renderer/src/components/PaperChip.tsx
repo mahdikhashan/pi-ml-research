@@ -6,6 +6,7 @@ import type { ReactNode } from 'react'
 import { api } from '../lib/api'
 import type { Mentionable } from '../lib/paperMentions'
 import { useStore } from '../lib/store'
+import { cite } from '../views/CitationsPage'
 import { Icon } from './Icon'
 
 export function PaperChip({ paper, children, onRelated }: { paper: Mentionable; children: ReactNode; onRelated: (text: string) => void }) {
@@ -45,6 +46,7 @@ export function PaperChip({ paper, children, onRelated }: { paper: Mentionable; 
           <Text size="xs" c="dimmed">Not in this research{paper.year ? ` · ${paper.year}` : ''}</Text>
         </Menu.Label>
         <Menu.Item leftSection={<Icon name="add" size={14} />} disabled={!slug || !input} onClick={() => void add()}>Add to research</Menu.Item>
+        <Menu.Item leftSection={<Icon name="cite" size={14} />} disabled={!slug} onClick={() => void cite(arxiv || !paper.title ? { paper_id: paper.id } : { paper_id: paper.id, title: paper.title, year: paper.year })}>Cite</Menu.Item>
         <Menu.Item leftSection={<Icon name="search" size={14} />} disabled={busy} onClick={() => onRelated(`Find papers related to “${name}”${arxiv ? ` (${paper.id})` : ''}.`)}>Find related papers</Menu.Item>
         {arxiv && <Menu.Item leftSection={<Icon name="external" size={14} />} component="a" href={`https://arxiv.org/abs/${arxiv}`} target="_blank">Open on arXiv</Menu.Item>}
       </Menu.Dropdown>

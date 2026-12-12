@@ -94,7 +94,7 @@ export type FutureWork = Note[];
 export type Assumptions = Note[];
 
 /**
- * What the extractor agent returns for one paper (validated by `claude --json-schema`).
+ * What the extractor agent returns for one paper (validated against this schema by the pi service and again in Python).
  */
 export interface Extraction {
   paper_type: PaperType;
