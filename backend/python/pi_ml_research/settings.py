@@ -45,8 +45,16 @@ OPENREVIEW_MCP_COMMAND = [
     "openreview-mcp",
 ]
 DEFAULT_MCP_SERVERS[OPENREVIEW_MCP_NAME] = OPENREVIEW_MCP_COMMAND
+# potentialpaper.com's papers, reviews and scores, from this repository's mcps/potentialpaper.
+POTENTIALPAPER_MCP_NAME = "potentialpaper"
+DEFAULT_MCP_SERVERS[POTENTIALPAPER_MCP_NAME] = [
+    "uvx",
+    "--from",
+    "git+https://github.com/mahdikhashan/pi-ml-research#subdirectory=mcps/potentialpaper",
+    "potentialpaper-mcp",
+]
 # Default servers that start turned off.
-DEFAULT_MCP_DISABLED = {*OPENPAPERS_MCP_SERVERS, OPENREVIEW_MCP_NAME}
+DEFAULT_MCP_DISABLED = {*OPENPAPERS_MCP_SERVERS, OPENREVIEW_MCP_NAME, POTENTIALPAPER_MCP_NAME}
 NEURIPS_MCP_COMMAND = [
     "uvx",
     "--from",
@@ -109,6 +117,8 @@ def describe_mcp(server: McpServer) -> str:
         return "NeurIPS 2026 papers, the research questions they ask, and checked answers."
     if server.name == OPENREVIEW_MCP_NAME:
         return "OpenReview's API for Python (openreview-py): find methods, their signatures and real examples."
+    if server.name == POTENTIALPAPER_MCP_NAME:
+        return "potentialpaper.com: venue submissions, their peer reviews, decisions and review score distributions."
     if server.name == ARXIVSIGNALS_MCP_NAME:
         return "arxivsignals.io's daily arXiv feed: today's new papers, categorised and searchable."
     return ""
