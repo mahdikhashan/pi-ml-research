@@ -21,7 +21,7 @@ from . import highlights, library
 from .paths import data_dir, library_dir
 from .research import Workspace
 
-VERSION = 1  # bump to drop cached pages
+VERSION = 3  # bump to drop cached pages
 MODEL_REPO = "PaddlePaddle/PP-DocLayout_plus-L_onnx"
 MODEL_REV = "feb74619326f634e0e883218598096a3733ad9f7"
 MODEL_SHA256 = "77afb2caa74dd13240d087d2eced91d7fcd2caebd16006a0a66162fc8707ff0e"
@@ -238,6 +238,66 @@ def _cache_file(path: Path, number: int) -> Path:
     d.mkdir(parents=True, exist_ok=True)
     return d / f"v{VERSION}-page-{number}.json"
 
+_AFFILIATION = re.compile(r"(?i)@|https?:|\b(universit|institu|school|academy|laborator|labs?\b|department|dept|college|cent(?:er|re)|research|"
+                          r"scienc|intelligence|technolog|engineering|comput|inc\b|corporation|company|group|team|faculty)")
+_PERSON = re.compile(r"^(?:[^\W\d_][\w'’.-]*)(?: (?:[^\W\d_][\w'’.-]*|van|von|de|del|der|da|di|le|la|bin)){1,4}$")
+
+
+def _read_authors(page) -> list[str]:
+    """Names between the title and the abstract on the first page: the lines set in the same font as the first
+    one that reads as a person's name. Superscript markers and affiliation lines are left out."""
+    lines = [ln for b in page.get_text("dict")["blocks"] for ln in b.get("lines", []) if abs(ln["dir"][1]) < 0.1]
+    if not lines:
+        return []
+    title_size = max(sp["size"] for ln in lines for sp in ln["spans"] if sp["text"].strip())
+    top = max(ln["bbox"][3] for ln in lines if any(sp["size"] >= title_size - 0.5 for sp in ln["spans"]))
+    end = next((ln["bbox"][1] for ln in lines if re.match(r"(?i)\s*a ?bstract\b", "".join(sp["text"] for sp in ln["spans"]))),
+               page.rect.height * 0.45)
+    names: list[str] = []
+    style = None
+    for ln in sorted(lines, key=lambda x: (round(x["bbox"][1]), x["bbox"][0])):
+        if not top - 1 <= ln["bbox"][1] < end:
+            continue
+        spans = [sp for sp in ln["spans"] if sp["text"].strip()]
+        if not spans or _AFFILIATION.search("".join(sp["text"] for sp in ln["spans"])):
+            continue
+        size = max(sp["size"] for sp in spans)
+        body = [sp for sp in spans if sp["size"] >= size - 1]
+        font = (body[0]["font"], round(size))
+        if style not in (None, font):
+            continue
+        # superscript markers separate one name from the next, as commas and "and" do
+        text = "".join(sp["text"] if sp in body or not sp["text"].strip() else "|" for sp in ln["spans"])
+        for part in re.split(r"[|,;*†‡§¶∗⋆♠♣♢♡]|\d|\band\b|&|\s{2,}", text):
+            name = " ".join(part.split()).strip(" .-")
+            if _PERSON.match(name) and not re.search(r"\w{3,}\. ", name) and name[0].isupper() and name.split()[-1][0].isupper() and name not in names:
+                names.append(name)
+                style = font
+    return names[:40]
+
+
+def _split_names(entries: list[str]) -> list[str]:
+    """Some records keep every author in one entry ("Ann Lee, Bo Tang"); "Lee, Ann" is one person and stays."""
+    out: list[str] = []
+    for entry in entries:
+        parts = [p.strip(" .-*†‡0123456789") for p in re.split(r",|;|&|\band\b", entry)]
+        parts = [p for p in parts if p]
+        out.extend(parts if len(parts) > 1 and all(_PERSON.match(p) for p in parts) else [entry])
+    return list(dict.fromkeys(out))
+
+
+def authors_of(paper_id: str) -> list[str]:
+    """The record's authors, else the ones printed on the PDF (a locally added paper may have none recorded)."""
+    paper = library.get_paper(paper_id)
+    if paper and paper.authors:
+        return _split_names(paper.authors)
+    try:
+        with highlights._lock, pymupdf.open(highlights.pdf_path(paper_id)) as doc:
+            return _read_authors(doc[0])
+    except (highlights.NoPdf, FileNotFoundError, KeyError, ValueError):
+        return []
+
+
 
 def analyse_page(paper_id: str, number: int) -> dict:
     path = highlights.pdf_path(paper_id)
@@ -245,6 +305,7 @@ def analyse_page(paper_id: str, number: int) -> dict:
     if cache.exists():
         return json.loads(cache.read_text(encoding="utf-8"))
     paper = library.get_paper(paper_id)
+    names = authors_of(paper_id) if number == 1 else []  # before the lock below: it takes it too
     with highlights._lock, pymupdf.open(path) as doc:
         if not 1 <= number <= doc.page_count:
             raise ValueError(f"page {number} of {doc.page_count}")
@@ -259,8 +320,8 @@ def analyse_page(paper_id: str, number: int) -> dict:
                 out[key] = read()
             except Exception as e:  # noqa: BLE001
                 out["notes"].append(f"{what} could not be read on page {number}: {str(e)[:160]}")
-        if number == 1 and paper:
-            for name in paper.authors:
+        if number == 1:
+            for name in names:
                 if hits := page.search_for(name):
                     out["authors"].append({"name": name, "rects": [_frac(hits[0], page)]})
     try:
@@ -299,6 +360,7 @@ def analyse_page(paper_id: str, number: int) -> dict:
 
 # ---- the paper ---------------------------------------------------------------------------------------------
 
+_PROCEEDINGS = {"Machine Learning": "ICML", "Learning Representations": "ICLR", "Neural Information Processing Systems": "NeurIPS"}
 _VENUES = r"NeurIPS|ICML|ICLR|CVPR|ICCV|ECCV|AAAI|IJCAI|NAACL|EMNLP|ACL|COLING|COLM|KDD|SIGIR|COLT|AISTATS|UAI"
 
 
@@ -310,11 +372,15 @@ def venue(paper_id: str) -> dict:
     path = highlights.pdf_path(paper_id)
     with highlights._lock, pymupdf.open(path) as doc:
         first = doc[0].get_text()
+    flat = " ".join(first.split())
+    if m := re.search(r"Proceedings of the .{0,40}?Conference on (%s)(.{0,120})" % "|".join(_PROCEEDINGS), flat):
+        year = re.search(r"\b20\d\d\b", m.group(2))
+        return {"name": f"{_PROCEEDINGS[m.group(1)]} {year.group() if year else ''}".strip(), "source": "printed on the first page"}
     for rx in (r"(?:Published|Accepted) (?:as a [\w ]+? )?(?:paper )?(?:at|to|in) ((?:%s)\b[^\n.,]{0,12})" % _VENUES,
-               r"(Proceedings of the [^\n]{5,110}?(?:Conference|Symposium|Meeting|Workshop)[^\n]{0,60})",
+               r"(Proceedings of the [^.]{5,110}?(?:Conference|Symposium|Meeting|Workshop)[^.,(]{0,60})",
                r"\b((?:%s)\s?(?:20\d\d|’\d\d|'\d\d))\b" % _VENUES,
                r"((?:Transactions on|Journal of) [A-Z][^\n.,]{3,60})"):
-        if m := re.search(rx, first):
+        if m := re.search(rx, flat if rx.startswith("(Proceedings") else first):
             return {"name": " ".join(m.group(1).split()), "source": "printed on the first page"}
     if paper:
         try:
@@ -334,7 +400,7 @@ def venue(paper_id: str) -> dict:
 
 def info(paper_id: str) -> dict:
     paper = library.get_paper(paper_id)
-    return {"title": paper.title if paper else paper_id, "authors": paper.authors if paper else [], "venue": venue(paper_id),
+    return {"title": paper.title if paper else paper_id, "authors": authors_of(paper_id), "venue": venue(paper_id),
             "model_ready": model_ready(), "pages": len(highlights.pages(paper_id))}
 
 
@@ -349,9 +415,10 @@ def author(ws: Workspace, name: str) -> dict:
     visible = set(ws.visible_papers())
     for pid in library.all_library_ids():
         p = library.get_paper(pid)
-        if p and any(_same(name, a) for a in p.authors):
+        names = authors_of(pid) if p else []
+        if any(_same(name, a) for a in names):
             row = {"id": pid, "title": p.title, "year": p.year}
-            (mine if pid in visible else others).append(row | ({"authors": p.authors} if pid in visible else {}))
+            (mine if pid in visible else others).append(row | ({"authors": names} if pid in visible else {}))
     corpus: list[dict] = []
     try:
         import polars as pl
@@ -430,12 +497,14 @@ def context(paper_id: str) -> dict:
     out: dict = {"id": paper_id, "title": paper.title if paper else paper_id, "pages": n_pages}
     if paper:
         out.update({k: v for k, v in {
-            "authors": paper.authors[:20], "year": paper.year, "abstract": (paper.abstract or paper.summary or "")[:900] or None,
+            "year": paper.year, "abstract": (paper.abstract or paper.summary or "")[:900] or None,
             "methods": [f"{m.key} ({m.role})" for m in paper.methods[:15]] or None,
             "datasets": [d.key for d in paper.datasets[:10]] or None,
             "cites": [r.title + (f" [arxiv:{r.arxiv}]" if r.arxiv else "") for r in paper.references[:30]] or None,
             "n_references": len(paper.references) or None,
         }.items() if v})
+    if names := authors_of(paper_id):
+        out["authors"] = names[:20]
     where = venue(paper_id)
     if where["name"]:
         out["venue"] = where["name"]
