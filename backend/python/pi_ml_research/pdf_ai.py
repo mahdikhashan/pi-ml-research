@@ -412,12 +412,20 @@ def author(ws: Workspace, name: str) -> dict:
     """An author's papers: in this research (with co-authors, for the graph), in other researches' library, and in
     the literature corpus. Matching is by name only, so two people with one name are not told apart."""
     mine, others = [], []
+    held: set[str] = set()  # titles already listed from the library
     visible = set(ws.visible_papers())
     for pid in library.all_library_ids():
         p = library.get_paper(pid)
         names = authors_of(pid) if p else []
         if any(_same(name, a) for a in names):
-            row = {"id": pid, "title": p.title, "year": p.year}
+            try:
+                highlights.pdf_path(pid)
+                has_pdf = True
+            except highlights.NoPdf:
+                has_pdf = False
+            row = {"id": pid, "title": p.title, "year": p.year, "venue": p.venue, "has_pdf": has_pdf,
+                   "abstract": (p.abstract or p.summary or "")[:900]}
+            held.add(p.title.lower())
             (mine if pid in visible else others).append(row | ({"authors": names} if pid in visible else {}))
     corpus: list[dict] = []
     try:
@@ -427,7 +435,9 @@ def author(ws: Workspace, name: str) -> dict:
 
         if processed_path().exists():
             corpus = (pl.scan_parquet(processed_path()).filter(pl.col("authors").list.contains(name))
-                      .select(pl.col("paper_id").alias("id"), "title", "year").sort("year", descending=True).head(50).collect().to_dicts())
+                      .select(pl.col("paper_id").alias("id"), "title", "year", "venue", pl.col("abstract").str.slice(0, 900))
+                      .sort("year", descending=True).head(50).collect().to_dicts())
+            corpus = [r for r in corpus if r["title"].lower() not in held]
     except Exception:  # noqa: BLE001
         corpus = []
     return {"name": name, "in_research": mine, "elsewhere": others, "corpus": corpus}

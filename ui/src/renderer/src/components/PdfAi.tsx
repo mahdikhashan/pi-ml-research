@@ -1,10 +1,12 @@
 // The interactive layer of the PDF viewer: the button that reads the paper, and what can then be clicked on its
 // pages (figures, tables, formulas, citations, authors, code links) or is marked (questions, contributions).
-import { Anchor, Badge, Group, Menu, Modal, ScrollArea, SegmentedControl, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { Anchor, Badge, Button, Group, Menu, Modal, ScrollArea, SegmentedControl, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { notifications } from '@mantine/notifications'
 import { useEffect, useRef, useState } from 'react'
 import { api, apiBase, enc } from '../lib/api'
 import type { Mentionable } from '../lib/paperMentions'
 import { useStore } from '../lib/store'
+import { cite } from '../views/CitationsPage'
 import { postMessage } from '../views/trajectory/ChatFeed'
 import { Icon } from './Icon'
 import { PaperMenuItems } from './PaperChip'
@@ -154,23 +156,24 @@ export function PaperTags({ info, onAuthor }: { info: PaperInfo; onAuthor: (name
   )
 }
 
-interface AuthorPapers { name: string; in_research: { id: string; title: string; year?: number; authors: string[] }[]; elsewhere: { id: string; title: string; year?: number }[]; corpus: { id: string; title: string; year?: number }[] }
+interface FoundPaper { id: string; title: string; year?: number; venue?: string | null; abstract?: string; has_pdf?: boolean }
+interface AuthorPapers { name: string; in_research: (FoundPaper & { authors: string[] })[]; elsewhere: FoundPaper[]; corpus: FoundPaper[] }
 
 export function AuthorModal({ name, onClose, onAuthor }: { name: string | null; onClose: () => void; onAuthor: (name: string) => void }) {
   const slug = useStore((s) => s.slug)
   const [data, setData] = useState<AuthorPapers | null>(null)
   const [view, setView] = useState('list')
+  const [picked, setPicked] = useState<string | null>(null)
   useEffect(() => {
     setData(null)
+    setPicked(null)
     if (name && slug) api.get<AuthorPapers>(`/api/r/${slug}/author?name=${enc(name)}`).then(setData, () => setData({ name, in_research: [], elsewhere: [], corpus: [] }))
   }, [name, slug])
   const open = (id: string) => { useStore.setState({ focused: id }); onClose() }
-  const list = (title: string, rows: { id: string; title: string; year?: number }[], inResearch = false) => !!rows.length && (
-    <Stack gap={2}>
+  const list = (title: string, rows: FoundPaper[], inResearch = false) => !!rows.length && (
+    <Stack gap={4}>
       <Text size="xs" fw={600} c="dimmed" tt="uppercase">{title} ({rows.length})</Text>
-      {rows.map((p) => inResearch
-        ? <Anchor key={p.id} component="button" size="sm" ta="left" onClick={() => open(p.id)}>{p.title}{p.year ? ` (${p.year})` : ''}</Anchor>
-        : <Text key={p.id} size="sm">{p.title}{p.year ? ` (${p.year})` : ''}</Text>)}
+      {rows.map((p) => <AuthorPaper key={p.id} paper={p} inResearch={inResearch} open={picked === p.id} onToggle={() => setPicked(picked === p.id ? null : p.id)} onClose={onClose} />)}
     </Stack>
   )
   return (
@@ -192,6 +195,50 @@ export function AuthorModal({ name, onClose, onAuthor }: { name: string | null; 
         </Stack>
       )}
     </Modal>
+  )
+}
+
+/** One of an author's papers: a click shows what it is about and what can be done with it. */
+function AuthorPaper({ paper, inResearch, open, onToggle, onClose }: { paper: FoundPaper; inResearch: boolean; open: boolean; onToggle: () => void; onClose: () => void }) {
+  const slug = useStore((s) => s.slug)
+  const busy = useStore((s) => s.chat.busy)
+  const [adding, setAdding] = useState(false)
+  // library papers have an id that adds and cites them; the corpus only knows the title
+  const known = /^(arxiv|s2|local):/.test(paper.id)
+  const arxiv = paper.id.startsWith('arxiv:') ? paper.id.slice(6) : null
+  const add = async () => {
+    setAdding(true)
+    try {
+      await api.post(`/api/r/${slug}/papers`, { inputs: [known ? paper.id : paper.title] })
+      notifications.show({ title: 'Adding to the research', message: paper.title })
+    } catch (e) {
+      setAdding(false)
+      notifications.show({ color: 'red', title: 'Could not add the paper', message: String((e as Error)?.message ?? e).slice(0, 300) })
+    }
+  }
+  const then = (f: () => void) => () => { onClose(); f() }
+  return (
+    <div>
+      <UnstyledButton className="author-paper" aria-expanded={open} onClick={onToggle}>
+        <Text size="sm">{paper.title}{paper.year ? ` (${paper.year})` : ''}</Text>
+      </UnstyledButton>
+      {open && (
+        <Stack gap={6} pl="sm" pt={4} pb={6}>
+          {paper.venue && <Text size="xs" c="dimmed">{paper.venue.toUpperCase()}</Text>}
+          {paper.abstract && <Text size="xs" lineClamp={6}>{paper.abstract}</Text>}
+          <Group gap={6}>
+            {inResearch
+              ? <Button size="compact-xs" onClick={then(() => useStore.setState({ focused: paper.id }))}>Details</Button>
+              : <Button size="compact-xs" disabled={adding} onClick={() => void add()}>{adding ? 'Adding…' : 'Add to research'}</Button>}
+            {paper.has_pdf
+              ? <Button size="compact-xs" variant="default" onClick={then(() => useStore.getState().openPdf(paper.id))}>Read PDF</Button>
+              : <Button size="compact-xs" variant="default" component="a" target="_blank" rel="noreferrer" href={arxiv ? `https://arxiv.org/pdf/${arxiv}` : `https://arxiv.org/search/?searchtype=title&query=${enc(paper.title)}`}>{arxiv ? 'PDF on arXiv' : 'Find on arXiv'}</Button>}
+            <Button size="compact-xs" variant="default" disabled={busy} onClick={then(() => void postMessage(`Find papers related to “${paper.title}”${arxiv ? ` (${paper.id})` : ''}.`, [], {}, true, 'chat'))}>Find related</Button>
+            <Button size="compact-xs" variant="default" onClick={() => void cite(known ? { paper_id: paper.id, title: paper.title, year: paper.year } : { title: paper.title, year: paper.year })}>Cite</Button>
+          </Group>
+        </Stack>
+      )}
+    </div>
   )
 }
 

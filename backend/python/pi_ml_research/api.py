@@ -1,10 +1,10 @@
 """HTTP + WebSocket API for the UI and the MCP server. Bound to 127.0.0.1 only."""
 from __future__ import annotations
 
-import os
-
 import asyncio
 import json
+import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -21,7 +21,7 @@ from .paths import data_dir, library_dir
 from .research import LINEAGE_KINDS, get_workspace, list_researches
 from .schema import AnnotationTarget, Opportunity
 from .settings import Settings, load_settings, save_settings
-from .sources import neurips_corpus
+from .sources import arxiv, neurips_corpus
 
 
 @asynccontextmanager
@@ -365,7 +365,12 @@ class AddPapers(BaseModel):
 @app.post("/api/r/{slug}/papers")
 def add_papers(slug: str, body: AddPapers) -> dict:
     ws_or_404(slug)
-    inputs = [x.strip() for line in body.inputs for x in line.replace(",", "\n").splitlines() if x.strip()]
+    inputs: list[str] = []
+    for line in (x.strip() for entry in body.inputs for x in entry.splitlines()):
+        parts = [p.strip() for p in line.split(",") if p.strip()]
+        # commas separate ids and links; a title keeps its commas
+        ids = all(arxiv.parse_arxiv_id(p) or re.match(r"(?i)(arxiv|s2|local):|https?://", p) for p in parts)
+        inputs.extend(parts if ids else [line])
     return {"jobs": jobs.ingest(slug, inputs)}
 
 
