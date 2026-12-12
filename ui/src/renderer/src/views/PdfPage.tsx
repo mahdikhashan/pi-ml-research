@@ -49,7 +49,7 @@ export function PdfPage() {
     (e) => notifications.show({ color: 'red', title: 'Could not remove the highlight', message: String((e as Error).message ?? e) })
   )
   return (
-    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
+    <div className={ai.busy ? 'pdf-viewer reading' : 'pdf-viewer'}>
       <Stack gap={4} px="sm" py="xs" style={{ flexShrink: 0, maxHeight: '30%', overflowY: 'auto' }}>
         <Text size="sm" fw={600} lineClamp={1}>{title ?? ai.info?.title ?? paper}</Text>
         {ai.info && <PaperTags info={ai.info} onAuthor={setAuthor} />}
@@ -66,7 +66,7 @@ export function PdfPage() {
       <ScrollArea style={{ flex: 1 }}>
         <Stack gap={8} p="xs">
           {doc.pages.map((p, i) => (
-            <div key={i} ref={(el) => { pageRefs.current[i] = el }} className={`pdf-page${ai.running === i + 1 ? ' reading' : ''}`} style={{ aspectRatio: `${p.width} / ${p.height}` }}>
+            <div key={i} ref={(el) => { pageRefs.current[i] = el }} className="pdf-page" style={{ aspectRatio: `${p.width} / ${p.height}` }}>
               <img loading="lazy" alt={`Page ${i + 1}`} src={`${apiBase()}/api/r/${slug}/pdf/page?paper=${enc(paper)}&n=${i + 1}`} />
               {doc.highlights.filter((h) => h.page === i + 1).map((h) => h.rects.map((r, j) => (
                 <div key={`${h.id}-${j}`} id={j === 0 ? h.id : undefined} className={`pdf-highlight${target?.highlight === h.id ? ' current' : ''}`} title={h.note ?? h.quote}

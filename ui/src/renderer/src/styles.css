@@ -352,11 +352,13 @@ html.not-mac .topbar, html.not-mac .update-bar { padding-left: 12px; }
 .pdf-magic-btn:hover { filter: brightness(1.08); }
 .pdf-magic-btn.busy { background-size: 200% 200%; animation: pmr-magic 1.4s linear infinite; }
 @keyframes pmr-magic { 0% { filter: hue-rotate(0deg); } 50% { filter: hue-rotate(45deg) brightness(1.15); } 100% { filter: hue-rotate(0deg); } }
-.pdf-page.reading::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 4;
-  background: linear-gradient(105deg, transparent 30%, rgba(124, 93, 250, .20) 45%, rgba(77, 171, 247, .28) 50%, rgba(124, 93, 250, .20) 55%, transparent 70%);
-  background-size: 260% 100%; animation: pmr-shimmer 1.3s linear infinite; }
+/* while the paper is being read, a shimmer sweeps the whole viewer (the button stays above it) */
+.pdf-viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.pdf-viewer.reading::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 5;
+  background: linear-gradient(105deg, transparent 30%, rgba(124, 93, 250, .14) 43%, rgba(77, 171, 247, .24) 50%, rgba(124, 93, 250, .14) 57%, transparent 70%);
+  background-size: 260% 100%; animation: pmr-shimmer 1.5s linear infinite; }
 @keyframes pmr-shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
-@media (prefers-reduced-motion: reduce) { .pdf-page.reading::after, .pdf-magic-btn.busy { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .pdf-viewer.reading::after, .pdf-magic-btn.busy { animation: none; } }
 .pdf-ai { position: absolute; border: 0; padding: 0; margin: 0; background: transparent; display: block; }
 .pdf-ai.code { background: rgba(250, 82, 82, .22); border-bottom: 2px solid #e03131; cursor: pointer; z-index: 3; }
 .pdf-ai.question { background: rgba(151, 117, 250, .24); border-radius: 2px; }

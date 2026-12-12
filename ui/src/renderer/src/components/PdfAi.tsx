@@ -63,11 +63,12 @@ export function usePdfAi(slug: string | null, paper: string | undefined) {
     }
   }
   const done = !!info && Object.keys(pages).length === info.pages
-  return { info, pages, running, status, shown, done, start, stop, toggle: () => setShown((v) => !v) }
+  const busy = running !== null || status.endsWith('…') // "Page 3 of 22" or "Getting the model…"
+  return { info, pages, busy, status, shown, done, start, stop, toggle: () => setShown((v) => !v) }
 }
 
 export function MagicButton({ ai }: { ai: ReturnType<typeof usePdfAi> }) {
-  const busy = ai.running !== null || ai.status.endsWith('…')
+  const busy = ai.busy
   const label = busy ? 'Stop reading' : ai.done ? (ai.shown ? 'Hide what was found' : 'Show what was found') : 'Make this paper interactive'
   const note = ai.status || (ai.shown && ai.done ? Object.values(ai.pages).flatMap((p) => p.notes)[0] ?? '' : '')
   return (
