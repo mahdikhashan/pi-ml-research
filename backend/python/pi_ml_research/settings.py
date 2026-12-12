@@ -35,8 +35,18 @@ OPENPAPERS_MCP_SERVERS = {f"openpapers-{v}": [*OPENPAPERS_MCP_COMMAND, f"openpap
 # MCP servers added by default (besides neurips-2026, which older settings already carry), each once:
 # a server the user removed is not added again (tracked in extensions["mcp_defaults_added"]).
 DEFAULT_MCP_SERVERS = {ARXIVSIGNALS_MCP_NAME: ARXIVSIGNALS_MCP_COMMAND, **OPENPAPERS_MCP_SERVERS}
+# OpenReview's own MCP server (how to use openreview-py), from our fork, pinned to a reviewed commit so an
+# upstream change never runs by itself. It has no licence file: we run it, we do not ship its code.
+OPENREVIEW_MCP_NAME = "openreview"
+OPENREVIEW_MCP_COMMAND = [
+    "uvx",
+    "--from",
+    "git+https://github.com/mahdikhashan/openreview-mcp@bfd0686467f30efc3a56cd1e4622031a1cee2731",
+    "openreview-mcp",
+]
+DEFAULT_MCP_SERVERS[OPENREVIEW_MCP_NAME] = OPENREVIEW_MCP_COMMAND
 # Default servers that start turned off.
-DEFAULT_MCP_DISABLED = set(OPENPAPERS_MCP_SERVERS)
+DEFAULT_MCP_DISABLED = {*OPENPAPERS_MCP_SERVERS, OPENREVIEW_MCP_NAME}
 NEURIPS_MCP_COMMAND = [
     "uvx",
     "--from",
@@ -97,6 +107,8 @@ def describe_mcp(server: McpServer) -> str:
         return f"{venue} conference/journal papers from OpenPapers: search them and read their records."
     if server.name == NEURIPS_MCP_NAME:
         return "NeurIPS 2026 papers, the research questions they ask, and checked answers."
+    if server.name == OPENREVIEW_MCP_NAME:
+        return "OpenReview's API for Python (openreview-py): find methods, their signatures and real examples."
     if server.name == ARXIVSIGNALS_MCP_NAME:
         return "arxivsignals.io's daily arXiv feed: today's new papers, categorised and searchable."
     return ""
