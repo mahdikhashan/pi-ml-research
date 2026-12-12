@@ -56,12 +56,13 @@ rm -rf "$ROOT/ui/dist"
 npx electron-vite build
 npx electron-builder "--$OS" dir --config electron-builder.yml --publish never
 APP_DIR="$ROOT/ui/dist/$UNPACKED"
+APP_NATIVE="$NATIVE/ui/dist/$UNPACKED" # the same folder, as a path a Windows program can open
 # electron-builder leaves node_modules out of extraResources (as in build-mac.sh)
 cp -R "$ROOT/agent/app/node_modules" "$APP_DIR/resources/agent/node_modules"
 CHECK_OUT="$(mktemp)"
 # (the service exits when its stdin closes, so it is held open)
 sleep 70 | PMR_PI_TOKEN="build-check-$RANDOM" PMR_PI_HOME="$(mktemp -d)" ELECTRON_RUN_AS_NODE=1 \
-  "$APP_DIR/$EXE" "$APP_DIR/resources/agent/agent.mjs" > "$CHECK_OUT" 2>&1 &
+  "$APP_DIR/$EXE" "$APP_NATIVE/resources/agent/agent.mjs" > "$CHECK_OUT" 2>&1 &
 CHECK_PID=$!
 for _ in $(seq 1 120); do grep -q '^PMR_PI_READY ' "$CHECK_OUT" && break; sleep 0.5; done
 kill "$CHECK_PID" 2>/dev/null || true
@@ -70,5 +71,5 @@ if grep -q '^PMR_PI_READY ' "$CHECK_OUT"; then
 else
   echo "the pi service does not start from inside the app:"; tail -20 "$CHECK_OUT"; exit 1
 fi
-npx electron-builder "--$OS" "$TARGET" --prepackaged "$APP_DIR" --config electron-builder.yml --publish never
+npx electron-builder "--$OS" "$TARGET" --prepackaged "$APP_NATIVE" --config electron-builder.yml --publish never
 ls -lh "$ROOT/ui/dist"
