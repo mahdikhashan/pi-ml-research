@@ -124,6 +124,11 @@ class ChatRunner:
     def send(self, slug: str, chat_id: str, text: str, images: list[str], ui_context: dict | None) -> None:
         threading.Thread(target=self._run, args=(slug, chat_id, text, images, ui_context), daemon=True).start()
 
+    def steer(self, chat_id: str, text: str) -> bool:
+        """Add a message to the running turn; False when none is running (send it as a new message)."""
+        r = on_error(lambda: service.call("Steer", pi_pb2.SteerRequest(chat_id=chat_id, text=text), timeout=15))
+        return bool(r.accepted)
+
     def stop(self, chat_id: str, force: bool = False) -> None:
         """Ask the turn to stop. `force` (the Stop button held for a moment) also drops the stream to the pi service,
         so the turn ends here at once even if the service is stuck, and closes the service's session for this chat
@@ -203,6 +208,8 @@ class ChatRunner:
                         p.update(done=True, is_error=ev.get("is_error"), ms=ev.get("ms"), output=ev.get("output"))
                         if ev.get("papers"):
                             p["papers"] = ev["papers"]
+            elif kind == "steer":  # the model has received the message: it stays where it arrived in the reply
+                parts.append({"kind": "steer", "text": ev.get("text", ""), "at": at})
             elif kind == "init":
                 h["agent"] = {"provider": ev.get("provider"), "model": ev.get("model")}
                 self._set_mcp_status(ev.get("mcp") or {})

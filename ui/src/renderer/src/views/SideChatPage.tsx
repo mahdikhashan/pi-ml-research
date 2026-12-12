@@ -7,7 +7,7 @@ import { api } from '../lib/api'
 import { useStore } from '../lib/store'
 import { relTime } from '../lib/trajectory'
 import type { ChatMsg } from '../lib/types'
-import { ChatTarget, Message, postMessage } from './trajectory/ChatFeed'
+import { ChatTarget, Message, postMessage, Queued, steerMessage } from './trajectory/ChatFeed'
 
 interface SideRow { id: string; title: string; updated: string; side?: { quote: string; from?: string } | null }
 
@@ -42,9 +42,10 @@ export function SideChatPage() {
   }
   const send = async () => {
     const text = draft.trim()
-    if (!text || side.busy) return
+    if (!text) return
     setDraft('')
-    await postMessage(text, [], {}, true, 'side')
+    if (side.busy) { if (!(await steerMessage(text, 'side'))) setDraft(text) }
+    else await postMessage(text, [], {}, true, 'side')
   }
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -60,8 +61,9 @@ export function SideChatPage() {
           <div ref={end} />
         </Stack>
       </ScrollArea>
+      <div style={{ padding: '0 10px' }}><Queued chatId={side.id} /></div>
       <Group gap="xs" p="xs" wrap="nowrap" align="flex-end">
-        <Textarea size="xs" style={{ flex: 1 }} autosize minRows={1} maxRows={6} autoFocus placeholder="Ask about the selection…" value={draft}
+        <Textarea size="xs" style={{ flex: 1 }} autosize minRows={1} maxRows={6} autoFocus placeholder={side.busy ? 'Add to the reply being written…' : 'Ask about the selection…'} value={draft}
           onChange={(e) => setDraft(e.currentTarget.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} />
         {side.busy ? (

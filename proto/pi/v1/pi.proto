@@ -19,6 +19,8 @@ service Pi {
   rpc Prompt(PromptRequest) returns (stream ChatEvent);
   rpc Abort(ChatRef) returns (Empty);
   rpc CloseChat(ChatRef) returns (Empty);
+  // A message typed while a turn is running: pi delivers it after the current step, inside the same turn.
+  rpc Steer(SteerRequest) returns (SteerResponse);
 
   // Providers, models and MCP servers, for Settings.
   rpc ListProviders(Empty) returns (ListProvidersResponse);
@@ -112,6 +114,15 @@ message PromptRequest {
 
 message ChatRef {
   string chat_id = 1;
+}
+
+message SteerRequest {
+  string chat_id = 1;
+  string text = 2;
+}
+
+message SteerResponse {
+  bool accepted = 1;  // false: no turn is running in this chat
 }
 
 // One chat event. `json` holds the same object the old stdio protocol sent:

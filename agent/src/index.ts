@@ -17,7 +17,7 @@ import { fileURLToPath } from "node:url";
 import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
 
-import { abort, abortAll, close, prompt, setChatHome } from "./chat.ts";
+import { abort, abortAll, close, prompt, setChatHome, steer } from "./chat.ts";
 import { disposeAllClaudeSessions } from "./claude-code/session.ts";
 import { complete, CompleteError, hostProblems, hostReady, hostSettled, isAvailable, packageProviders, startHost, stopHost } from "./pipeline.ts";
 import { answerLogin, beginLogin, getSignIns, listProviders, log, logout, models, packageProviderInfos, setCredentials } from "./runtime.ts";
@@ -119,6 +119,7 @@ const service = {
     }, emit).finally(() => call.end());
   },
 
+  Steer: unary("Steer", async (req: any) => ({ accepted: await steer(req.chat_id, req.text) })),
   Abort: unary("Abort", async (req: any) => (abort(req.chat_id), {})),
   CloseChat: unary("CloseChat", async (req: any) => (await close(req.chat_id), {})),
 

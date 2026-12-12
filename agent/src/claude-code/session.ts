@@ -240,6 +240,9 @@ export class ClaudeCodeSession {
       if (this.sent < 0) this.sent = msgs.length;
     }
     const tail = msgs.slice(this.sent);
+    // A message steered in while the CLI waits on tools is written first, so it arrives with their results.
+    const steered = this.awaitingPi.size > 0 && this.proc?.exitCode === null ? tail.filter((m) => m.role === "user") : [];
+    for (const u of steered) this.write({ type: "user", message: { role: "user", content: userBlocks((u as any).content) } });
     for (const m of tail) {
       if (m.role !== "toolResult") continue;
       const held = this.awaitingPi.get(m.toolCallId);
@@ -254,7 +257,7 @@ export class ClaudeCodeSession {
     }
 
     // 2. New user input → the CLI (starting or resuming a process when needed).
-    const users = tail.filter((m) => m.role === "user");
+    const users = tail.filter((m) => m.role === "user" && !steered.includes(m));
     const started = await this.ensureProcess(model, prompt, options?.reasoning);
     if (started && !this.config.resumeId) {
       const before = msgs.slice(0, this.sent).filter((m) => m.role !== "system");

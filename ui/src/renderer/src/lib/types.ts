@@ -21,6 +21,7 @@ export interface JobCall { role: string; model: string; duration_ms?: number; co
 export type ChatPart =
   | { kind: 'text'; text: string; at?: string }
   | { kind: 'thinking'; text: string; at?: string; done?: boolean }
+  | { kind: 'steer'; text: string; at?: string }
   | { kind: 'tool'; id: string; name: string; input?: any; at?: string; done?: boolean; is_error?: boolean; ms?: number; output?: string; papers?: { id: string; title: string; year?: number }[] }
 export interface ChatMsg {
   role: 'user' | 'assistant'; text: string; at?: string; images?: string[]; context?: any; error?: string; pending?: boolean
