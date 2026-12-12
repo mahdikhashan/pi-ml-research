@@ -328,7 +328,9 @@ export const useStore = create<State>((set, get) => ({
     const act = activePage === page ? next[Math.min(i, next.length - 1)] ?? null : activePage
     localStorage.setItem('pmr.pages', JSON.stringify(next))
     localStorage.setItem('pmr.activePage', act ?? '')
-    set({ pages: next, activePage: act })
+    // Closing the last page closes the panel too; opening a page opens it again.
+    if (next.length === 0) localStorage.setItem('pmr.pagesPinned', '0')
+    set({ pages: next, activePage: act, ...(next.length === 0 ? { pagesPinned: false } : {}) })
   },
 
   movePage: (page, before) => {
