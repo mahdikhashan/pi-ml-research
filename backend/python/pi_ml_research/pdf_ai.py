@@ -379,3 +379,78 @@ def crop(paper_id: str, number: int, rect: list[float]) -> bytes:
             raise ValueError("that region is too small")
         clip = pymupdf.Rect(x0 * w - 4, y0 * h - 4, x1 * w + 4, y1 * h + 4) & page.rect
         return page.get_pixmap(matrix=pymupdf.Matrix(2.5, 2.5), clip=clip).tobytes("png")
+
+
+# ---- the paper as chat context -----------------------------------------------------------------------------
+
+_HEADING = re.compile(r"^(?:\d{1,2}(?:\.\d{1,2})*\.?|[A-Z](?:\.\d{1,2})+)\s+[A-Z][^\n]{2,70}$")
+_CAPTION = re.compile(r"^(Figure|Fig\.|Table|Algorithm)\s*(\d+)\s*[.:|]\s*(.+)", re.S)
+
+
+def context(paper_id: str) -> dict:
+    """What the chat should know about an open paper: its record and the structure read from the PDF (sections,
+    figure and table captions, code links, contributions, questions, the works it cites). No model is involved;
+    anything not found is simply absent."""
+    paper = library.get_paper(paper_id)
+    path = highlights.pdf_path(paper_id)
+    analysed = len(list((library_dir() / "analysis" / path.stem).glob(f"v{VERSION}-page-*.json")))
+    cache = library_dir() / "analysis" / path.stem / f"v{VERSION}-context-{analysed}.json"
+    if cache.exists():
+        return json.loads(cache.read_text(encoding="utf-8"))
+    sections: list[str] = []
+    captions: dict[str, str] = {}
+    code: list[str] = []
+    contributions: list[str] = []
+    questions: list[str] = []
+    with highlights._lock, pymupdf.open(path) as doc:
+        n_pages = doc.page_count
+        references_from = _references_from(doc)
+        for number, page in enumerate(doc, 1):
+            for block in page.get_text("blocks"):
+                text = " ".join(block[4].split())
+                if m := _CAPTION.match(text):
+                    kind = "Figure" if m[1].startswith("Fig") else m[1]
+                    captions.setdefault(f"{kind} {m[2]}", f"(p. {number}) {m[3][:180]}")
+                elif number < references_from:
+                    for line in block[4].splitlines() if len(block[4]) < 200 else []:
+                        head = " ".join(line.split())
+                        if _HEADING.match(head) and len(sections) < 40:
+                            sections.append(f"{head} (p. {number})")
+                    joined = " ".join(block[4].replace("\n", " ").split())
+                    if re.fullmatch(r"\d{1,2}(?:\.\d{1,2})*\.? [A-Z][^.]{2,70}", joined) and len(sections) < 40:
+                        sections.append(f"{joined} (p. {number})")  # a heading split over two lines
+            if number <= 6 or number == n_pages:
+                for mark in _marks(page, number, references_from):
+                    bucket = {"code": code, "contribution": contributions, "question": questions}[mark["kind"]]
+                    if mark["kind"] == "question" and (number > 3 or re.match(r"^\(?[QA]\s?:", mark["text"])):
+                        continue  # past the introduction a question is mostly an example in a figure or prompt
+                    value = mark.get("url") if mark["kind"] == "code" else mark["text"][:300]
+                    if value and value not in bucket and len(bucket) < 6:
+                        bucket.append(value)
+    out: dict = {"id": paper_id, "title": paper.title if paper else paper_id, "pages": n_pages}
+    if paper:
+        out.update({k: v for k, v in {
+            "authors": paper.authors[:20], "year": paper.year, "abstract": (paper.abstract or paper.summary or "")[:900] or None,
+            "methods": [f"{m.key} ({m.role})" for m in paper.methods[:15]] or None,
+            "datasets": [d.key for d in paper.datasets[:10]] or None,
+            "cites": [r.title + (f" [arxiv:{r.arxiv}]" if r.arxiv else "") for r in paper.references[:30]] or None,
+            "n_references": len(paper.references) or None,
+        }.items() if v})
+    where = venue(paper_id)
+    if where["name"]:
+        out["venue"] = where["name"]
+    out.update({k: v for k, v in {"sections": list(dict.fromkeys(sections)), "figures_and_tables": captions,
+                                  "code": code, "contributions": contributions, "research_questions": questions}.items() if v})
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    cache.write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+    return out
+
+
+def words(paper_id: str, number: int) -> list[list]:
+    """[x0, y0, x1, y1, word] (fractions of the page) in reading order, for a selectable text layer."""
+    path = highlights.pdf_path(paper_id)
+    with highlights._lock, pymupdf.open(path) as doc:
+        if not 1 <= number <= doc.page_count:
+            raise ValueError(f"page {number} of {doc.page_count}")
+        page = doc[number - 1]
+        return [[*_frac(w[:4], page), w[4]] for w in page.get_text("words")]

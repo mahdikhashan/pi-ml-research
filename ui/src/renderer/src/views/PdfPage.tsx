@@ -6,20 +6,57 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { AuthorModal, MagicButton, PageLayer, PaperTags, usePdfAi } from '../components/PdfAi'
 import { api, apiBase, enc } from '../lib/api'
+import type { PdfContext } from '../lib/pdfContext'
 import { useStore } from '../lib/store'
 
 interface Highlight { id: string; paper_id: string; page: number; quote: string; rects: number[][]; note?: string | null; author: string }
 interface Doc { pages: { width: number; height: number }[]; highlights: Highlight[] }
 
+/** The open PDFs: a tab each, all kept loaded so switching keeps the place and what was found. */
 export function PdfPage() {
   const slug = useStore((s) => s.slug)
-  const target = useStore((s) => s.pdf)
+  const open = useStore((s) => s.pdfs)
+  const active = useStore((s) => s.pdf?.paper)
+  const contexts = useStore((s) => s.pdfContexts)
+  const papers = useStore((s) => s.papers)
+  // each open paper's facts, for its tab title and as chat context
+  useEffect(() => {
+    if (!slug) return
+    for (const paper of open) {
+      if (useStore.getState().pdfContexts[paper]) continue
+      api.get<PdfContext>(`/api/r/${slug}/pdf/context?paper=${enc(paper)}`).then(
+        (c) => useStore.setState((s) => (s.slug === slug ? { pdfContexts: { ...s.pdfContexts, [paper]: c } } : {})),
+        () => undefined // no PDF: the viewer says so
+      )
+    }
+  }, [slug, open])
+  if (!open.length || !active) return <Text size="sm" c="dimmed" p="md">Open a paper and choose “PDF”, or ask the chat to highlight a passage.</Text>
+  return (
+    <div className="pdf-tabs-page">
+      <div className="pdf-tabs" role="tablist" aria-label="Open PDFs">
+        {open.map((p) => {
+          const title = contexts[p]?.title ?? papers[p]?.title ?? p
+          return (
+            <div key={p} className={`pdf-tab${p === active ? ' on' : ''}`}>
+              <button type="button" role="tab" aria-selected={p === active} className="pdf-tab-name" title={title} onClick={() => useStore.setState({ pdf: { paper: p }, pdfPick: null, focused: null, selection: [] })}>{title}</button>
+              <button type="button" className="pdf-tab-close" aria-label={`Close ${title}`} onClick={() => useStore.getState().closePdf(p)}><Icon name="close" size={11} /></button>
+            </div>
+          )
+        })}
+      </div>
+      {open.map((p) => <PdfView key={`${slug}:${p}`} paper={p} shown={p === active} />)}
+    </div>
+  )
+}
+
+function PdfView({ paper, shown }: { paper: string; shown: boolean }) {
+  const slug = useStore((s) => s.slug)
+  const target = useStore((s) => (s.pdf?.paper === paper ? s.pdf : null))
   const rev = useStore((s) => s.highlightsRev)
-  const title = useStore((s) => (s.pdf ? s.papers[s.pdf.paper]?.title : undefined))
+  const title = useStore((s) => s.papers[paper]?.title)
   const [doc, setDoc] = useState<Doc | null>(null)
   const [error, setError] = useState('')
   const pageRefs = useRef<(HTMLDivElement | null)[]>([])
-  const paper = target?.paper
   const ai = usePdfAi(slug, paper)
   const [author, setAuthor] = useState<string | null>(null)
   useEffect(() => { setDoc(null); setError('') }, [slug, paper])
@@ -40,16 +77,21 @@ export function PdfPage() {
     return () => clearTimeout(t)
   }, [doc, target])
 
-  if (!paper) return <Text size="sm" c="dimmed" p="md">Open a paper and choose “PDF”, or ask the chat to highlight a passage.</Text>
-  if (error) return <Text size="sm" c="dimmed" p="md">{error.includes('404') ? 'There is no PDF of this paper in the library.' : error}</Text>
+  if (!shown && !doc) return null
+  if (error) return shown && <Text size="sm" c="dimmed" p="md">{error.includes('404') ? 'There is no PDF of this paper in the library.' : error}</Text> || null
   if (!doc) return <Loader size="sm" m="md" />
+  // text selected on a page is what the next message is about
+  const pickText = (page: number) => {
+    const text = window.getSelection()?.toString().replace(/\s+/g, ' ').trim() ?? ''
+    if (text.length >= 3) useStore.setState({ pdfPick: { paper, page, kind: 'text', label: `“${text.length > 40 ? `${text.slice(0, 40)}…` : text}”`, text: text.slice(0, 3000) }, focused: null, selection: [] })
+  }
   const jump = (h: Highlight) => useStore.setState({ pdf: { paper, page: h.page, highlight: h.id } })
   const remove = (h: Highlight) => api.del(`/api/r/${slug}/highlights/${h.id}`).then(
     () => useStore.setState((s) => ({ highlightsRev: s.highlightsRev + 1 })),
     (e) => notifications.show({ color: 'red', title: 'Could not remove the highlight', message: String((e as Error).message ?? e) })
   )
   return (
-    <div className={ai.busy ? 'pdf-viewer reading' : 'pdf-viewer'}>
+    <div className={ai.busy ? 'pdf-viewer reading' : 'pdf-viewer'} style={shown ? undefined : { display: 'none' }}>
       <Stack gap={4} px="sm" py="xs" style={{ flexShrink: 0, maxHeight: '30%', overflowY: 'auto' }}>
         <Text size="sm" fw={600} lineClamp={1}>{title ?? ai.info?.title ?? paper}</Text>
         {ai.info && <PaperTags info={ai.info} onAuthor={setAuthor} />}
@@ -66,7 +108,8 @@ export function PdfPage() {
       <ScrollArea style={{ flex: 1 }}>
         <Stack gap={8} p="xs">
           {doc.pages.map((p, i) => (
-            <div key={i} ref={(el) => { pageRefs.current[i] = el }} className="pdf-page" style={{ aspectRatio: `${p.width} / ${p.height}` }}>
+            <div key={i} ref={(el) => { pageRefs.current[i] = el }} className="pdf-page" onMouseUp={() => pickText(i + 1)} style={{ aspectRatio: `${p.width} / ${p.height}` }}>
+              <TextLayer paper={paper} page={i + 1} ratio={p.height / p.width} />
               <img loading="lazy" alt={`Page ${i + 1}`} src={`${apiBase()}/api/r/${slug}/pdf/page?paper=${enc(paper)}&n=${i + 1}`} />
               {doc.highlights.filter((h) => h.page === i + 1).map((h) => h.rects.map((r, j) => (
                 <div key={`${h.id}-${j}`} id={j === 0 ? h.id : undefined} className={`pdf-highlight${target?.highlight === h.id ? ' current' : ''}`} title={h.note ?? h.quote}
@@ -79,6 +122,32 @@ export function PdfPage() {
       </ScrollArea>
       <MagicButton ai={ai} />
       <AuthorModal name={author} onClose={() => setAuthor(null)} onAuthor={setAuthor} />
+    </div>
+  )
+}
+
+/** The page's words as invisible text over the image, so it can be selected. Loaded when the page is near view. */
+function TextLayer({ paper, page, ratio }: { paper: string; page: number; ratio: number }) {
+  const slug = useStore((s) => s.slug)
+  const ref = useRef<HTMLDivElement>(null)
+  const [words, setWords] = useState<[number, number, number, number, string][] | null>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || words) return
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return
+      seen.disconnect()
+      api.get<{ words: [number, number, number, number, string][] }>(`/api/r/${slug}/pdf/words?paper=${enc(paper)}&page=${page}`).then((r) => setWords(r.words), () => undefined)
+    }, { rootMargin: '400px' })
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [slug, paper, page, words])
+  return (
+    <div ref={ref} className="pdf-text">
+      {words?.map((w, i) => (
+        // font size in container units, so the text scales with the page; the space keeps copied words apart
+        <span key={i} style={{ left: `${w[0] * 100}%`, top: `${w[1] * 100}%`, width: `${(w[2] - w[0]) * 100}%`, height: `${(w[3] - w[1]) * 100}%`, fontSize: `${(w[3] - w[1]) * ratio * 82}cqw` }}>{`${w[4]} `}</span>
+      ))}
     </div>
   )
 }

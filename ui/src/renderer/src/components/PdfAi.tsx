@@ -106,6 +106,8 @@ export function PageLayer({ data, paper, onAuthor }: { data: PageAi; paper: stri
     const reads = r.kind === 'formula' && r.text && !r.text.includes('\uFFFD') ? `, reads: ${r.text.slice(0, 200)}` : ''
     const text = `About ${what.length > 140 ? `${what.slice(0, 137)}…` : what} (${paper}, page ${data.page}${reads}): `
     useStore.getState().attachToChat([{ path, url }], text)
+    const label = what.length > 40 ? `${what.slice(0, 40)}…` : what
+    useStore.setState({ pdfPick: { paper, page: data.page, kind: r.kind, label, text: `${r.caption} ${r.text}`.trim().slice(0, 1500) }, focused: null, selection: [] })
   }
   return (
     <>

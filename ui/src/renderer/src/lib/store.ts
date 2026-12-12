@@ -3,6 +3,7 @@
 import { create } from 'zustand'
 import { api, enc } from './api'
 import { setCategoryOrder } from './colors'
+import type { PdfContext } from './pdfContext'
 import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow, QuestionRow, Research, Snapshot, Trajectory } from './types'
 
 export type Direction = 'up' | 'down' | 'both'
@@ -101,6 +102,13 @@ interface State {
   citationsRev: number
   /** What the PDF page shows: a paper, and the page or highlight to jump to. */
   pdf: { paper: string; page?: number; highlight?: string } | null
+  /** The papers open in the PDF page, in tab order; `pdf` is the one shown. */
+  pdfs: string[]
+  closePdf: (paper: string) => void
+  /** What the chat is told about each open paper (GET …/pdf/context). */
+  pdfContexts: Record<string, PdfContext>
+  /** A part of the open paper the researcher picked (selected text, a figure, a table): it goes with the next message. */
+  pdfPick: { paper: string; page: number; kind: string; label: string; text: string } | null
   highlightsRev: number
   /** Images and a message start handed to the chat box from elsewhere (a figure picked in the PDF). */
   pending: { images: { path: string; url: string }[]; draft: string } | null
@@ -208,7 +216,8 @@ export const useStore = create<State>((set, get) => ({
     localStorage.setItem('pmr.slug', slug)
     // A reload of the same research (records {reload: true}, e.g. after a checkout) keeps the selected step.
     const sameResearch = get().slug === slug && get().trajectory?.research === slug
-    set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null, side: null, pdf: null,
+    set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null, side: null, pdfPick: null, pdfContexts: {},
+      pdfs: JSON.parse(localStorage.getItem(`pmr.pdfs.${slug}`) || '[]'), pdf: (() => { const open: string[] = JSON.parse(localStorage.getItem(`pmr.pdfs.${slug}`) || '[]'); return open.length ? { paper: open[open.length - 1] } : null })(),
       focusedQuestion: null, chat: { ...get().chat, id: null, messages: [], busy: false }, preview: null, selectedStep: sameResearch ? get().selectedStep : null })
     if (get().trajectory?.research !== slug) set({ trajectory: null, trajectoryError: null })
     snapshots.clear()
@@ -281,11 +290,26 @@ export const useStore = create<State>((set, get) => ({
 
   citationsRev: 0,
   pdf: null,
+  pdfs: [],
+  pdfContexts: {},
+  pdfPick: null,
+  closePdf: (paper) => {
+    const { slug, pdfs, pdf, pdfPick } = get()
+    const left = pdfs.filter((p) => p !== paper)
+    localStorage.setItem(`pmr.pdfs.${slug}`, JSON.stringify(left))
+    const next = pdf?.paper === paper ? left[Math.min(pdfs.indexOf(paper), left.length - 1)] : undefined
+    set({ pdfs: left, pdf: pdf?.paper === paper ? (next ? { paper: next } : null) : pdf, pdfPick: pdfPick?.paper === paper ? null : pdfPick })
+  },
   highlightsRev: 0,
   pending: null,
   attachToChat: (images, draft) => set({ pending: { images, draft }, centerView: 'chat' }),
   openPdf: (paper, page, highlight) => {
-    set((st) => ({ pdf: { paper, page, highlight }, highlightsRev: st.highlightsRev + 1, focused: null }))
+    set((st) => {
+      const pdfs = st.pdfs.includes(paper) ? st.pdfs : [...st.pdfs, paper]
+      localStorage.setItem(`pmr.pdfs.${st.slug}`, JSON.stringify(pdfs))
+      // opening a paper is choosing it: what was selected elsewhere no longer speaks for the chat
+      return { pdf: { paper, page, highlight }, pdfs, highlightsRev: st.highlightsRev + 1, focused: null, selection: [] }
+    })
     get().openPage('pdf')
   },
   handleEvent: (e) => {
@@ -407,12 +431,17 @@ export const useStore = create<State>((set, get) => ({
   uiContext: () => {
     const s = get()
     const label = (id: string) => s.papers[id]?.title || s.nodes[id]?.label || id
+    // the paper on screen, when the PDF page is the one being looked at
+    const reading = s.activePage === 'pdf' && s.pdf ? { id: s.pdf.paper, title: s.pdfContexts[s.pdf.paper]?.title ?? label(s.pdf.paper) } : undefined
+    const picked = reading && s.pdfPick?.paper === reading.id ? { kind: s.pdfPick.kind, page: s.pdfPick.page, label: s.pdfPick.label, text: s.pdfPick.text } : undefined
     const explorerPage = ['papers', 'questions', 'categories', 'opportunities'].includes(s.activePage ?? '') ? s.activePage : undefined
     return {
       research: s.slug,
       chat_mode: s.chatMode,
       // The shell is fixed (trajectory center + page panel); the chat reads the open page as the "view".
       view: 'trajectory',
+      active_pdf: reading,
+      selected_part: picked,
       explorer_tab: explorerPage ?? undefined,
       map: s.activePage === 'papers' ? s.mapMode : undefined,
       selection: s.selection.slice(0, 40).map((id) => ({ id, label: label(id) })),

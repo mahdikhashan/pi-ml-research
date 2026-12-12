@@ -970,6 +970,18 @@ def pdf_attach(slug: str, body: Region) -> dict:
     return {"path": save_attachment(slug, png, f"{body.page}-region.png")}
 
 
+@app.get("/api/r/{slug}/pdf/context")
+def pdf_context(slug: str, paper: str) -> dict:
+    ws_or_404(slug)
+    return _pdf_call(lambda: pdf_ai.context(paper))
+
+
+@app.get("/api/r/{slug}/pdf/words")
+def pdf_words(slug: str, paper: str, page: int) -> dict:
+    ws_or_404(slug)
+    return {"words": _pdf_call(lambda: pdf_ai.words(paper, page))}
+
+
 @app.get("/api/r/{slug}/author")
 def author_papers(slug: str, name: str) -> dict:
     return pdf_ai.author(ws_or_404(slug), name)

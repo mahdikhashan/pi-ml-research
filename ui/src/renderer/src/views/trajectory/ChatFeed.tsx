@@ -11,6 +11,7 @@ import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import { api, apiBase } from '../../lib/api'
 import { prepareMath } from '../../lib/math'
+import { contextLabel, withPdfFacts } from '../../lib/pdfContext'
 import { useSettings } from '../../lib/settings'
 import { idsInText, mentionIndex, PAPER_HREF, refsOfParts, remarkPaperMentions, type MentionIndex } from '../../lib/paperMentions'
 import { usePaperLookup } from '../../lib/usePaperLookup'
@@ -193,7 +194,7 @@ export function ChatFeed() {
     setPick({ x: r.left + r.width / 2, y: r.top, text: text.slice(0, 4000), from: (msg.textContent ?? '').slice(0, 4000) })
   }
   const ctx = s.uiContext()
-  const ctxLabel = ctx.focused?.label || (ctx.selection?.length ? `${ctx.selection.length} selected` : 'trajectory')
+  const ctxLabel = contextLabel(ctx)
   const colors = useMemo(() => branchColors(s.trajectory), [s.trajectory])
 
   return (
@@ -241,6 +242,7 @@ export function ChatFeed() {
           <Tooltip label="Sent with your message so the chat knows what you're looking at">
             <Badge size="xs" variant="light" color="gray" tt="none" style={{ maxWidth: '100%' }}>context: {ctxLabel}</Badge>
           </Tooltip>
+          {ctx.selected_part && <CloseButton size="xs" aria-label="Drop the selected part from the context" onClick={() => s.set({ pdfPick: null })} />}
         </Group>
         <Queued chatId={s.chat.id} />
         <div className={`composer-box${drag ? ' drag' : ''}`}
@@ -497,7 +499,8 @@ export async function postMessage(text: string, images: { url: string; path: str
   const side = target === 'side' ? s.side! : null
   // the first message of a side chat carries the selection it is about
   const first = side && !side.messages.length ? { side_chat: { selected_text: side.quote, from_message: side.from } } : {}
-  const context = { ...s.uiContext(), ...first, ...extra }
+  const context = withPdfFacts({ ...s.uiContext(), ...first, ...extra }, chat.messages, s.pdfContexts)
+  if (context.selected_part) useStore.setState({ pdfPick: null }) // a pick is for one message
   const at = new Date().toISOString()
   const user: ChatMsg = { role: 'user', text, at, images: images.map((i) => i.url), context }
   const chatId = side ? side.id ?? `c_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}` : s.chat.id
