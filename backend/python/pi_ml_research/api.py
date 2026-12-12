@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, File, Response, Header, HTTPException, Upl
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import api_keys, citations, highlights, library, prompting, trajectory, user_env
+from . import api_keys, citations, highlights, library, prompting, trajectory, user_env, pdf_ai
 from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
 from .jobs import jobs
 from .live import bus
@@ -919,6 +919,60 @@ def remove_highlight(slug: str, highlight_id: str) -> dict:
 def lookup_papers(ids: str) -> dict:
     """Titles of the papers a chat reply mentions by id (research papers and literature-corpus ids)."""
     return {"papers": citations.lookup_many([i for i in ids.split(",") if i][:100])}
+
+
+# ---- the interactive PDF (pdf_ai.py) -----------------------------------------------------------------------
+
+
+def _pdf_call(fn):
+    try:
+        return fn()
+    except (KeyError, ValueError) as e:
+        raise _pdf_error(e)
+    except RuntimeError as e:
+        raise HTTPException(502, str(e)[:300])
+
+
+@app.get("/api/r/{slug}/pdf/ai/info")
+def pdf_ai_info(slug: str, paper: str) -> dict:
+    ws_or_404(slug)
+    return _pdf_call(lambda: pdf_ai.info(paper))
+
+
+@app.post("/api/r/{slug}/pdf/ai/model")
+def pdf_ai_model(slug: str) -> dict:
+    """Fetch the layout model (once, 124 MB); returns when it is ready."""
+    ws_or_404(slug)
+    try:
+        pdf_ai.ensure_model()
+    except Exception as e:  # noqa: BLE001 - no network, disk full, bad checksum
+        raise HTTPException(502, f"could not get the layout model: {str(e)[:200]}")
+    return {"model_ready": True}
+
+
+@app.get("/api/r/{slug}/pdf/ai/page")
+def pdf_ai_page(slug: str, paper: str, page: int) -> dict:
+    ws_or_404(slug)
+    return _pdf_call(lambda: pdf_ai.analyse_page(paper, page))
+
+
+class Region(BaseModel):
+    paper: str
+    page: int
+    rect: list[float] = Field(min_length=4, max_length=4)
+
+
+@app.post("/api/r/{slug}/pdf/attach")
+def pdf_attach(slug: str, body: Region) -> dict:
+    """Crop a region of a page and save it as a chat attachment."""
+    ws_or_404(slug)
+    png = _pdf_call(lambda: pdf_ai.crop(body.paper, body.page, body.rect))
+    return {"path": save_attachment(slug, png, f"{body.page}-region.png")}
+
+
+@app.get("/api/r/{slug}/author")
+def author_papers(slug: str, name: str) -> dict:
+    return pdf_ai.author(ws_or_404(slug), name)
 
 
 # ---- literature retrieval (retrieval/, docs/retrieval.md) --------------------------------------------------

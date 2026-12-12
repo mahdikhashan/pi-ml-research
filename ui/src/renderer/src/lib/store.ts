@@ -102,6 +102,9 @@ interface State {
   /** What the PDF page shows: a paper, and the page or highlight to jump to. */
   pdf: { paper: string; page?: number; highlight?: string } | null
   highlightsRev: number
+  /** Images and a message start handed to the chat box from elsewhere (a figure picked in the PDF). */
+  pending: { images: { path: string; url: string }[]; draft: string } | null
+  attachToChat: (images: { path: string; url: string }[], draft: string) => void
   openPdf: (paper: string, page?: number, highlight?: string) => void
   select: (ids: string[]) => void
   focus: (id: string | null) => void
@@ -279,6 +282,8 @@ export const useStore = create<State>((set, get) => ({
   citationsRev: 0,
   pdf: null,
   highlightsRev: 0,
+  pending: null,
+  attachToChat: (images, draft) => set({ pending: { images, draft }, centerView: 'chat' }),
   openPdf: (paper, page, highlight) => {
     set((st) => ({ pdf: { paper, page, highlight }, highlightsRev: st.highlightsRev + 1, focused: null }))
     get().openPage('pdf')

@@ -345,3 +345,33 @@ body { background: var(--pmr-bg); }
 .ask-more:hover { color: var(--mantine-color-text); }
 /* Windows and Linux keep their own window title bar, so no room is left for traffic lights. */
 html.not-mac .topbar, html.not-mac .update-bar { padding-left: 12px; }
+/* The interactive PDF layer (components/PdfAi.tsx). Pages are white in both themes, so these colours are fixed. */
+.pdf-magic { position: absolute; right: 18px; bottom: 16px; display: flex; align-items: center; gap: 8px; z-index: 6; }
+.pdf-magic-status { background: var(--pmr-surface); border: 1px solid var(--pmr-border); border-radius: 999px; padding: 3px 10px; box-shadow: 0 2px 8px var(--pmr-shadow); max-width: 260px; }
+.pdf-magic-btn { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, #4c6ef5, #9c36b5); box-shadow: 0 4px 14px rgba(120, 60, 200, .45); }
+.pdf-magic-btn:hover { filter: brightness(1.08); }
+.pdf-magic-btn.busy { background-size: 200% 200%; animation: pmr-magic 1.4s linear infinite; }
+@keyframes pmr-magic { 0% { filter: hue-rotate(0deg); } 50% { filter: hue-rotate(45deg) brightness(1.15); } 100% { filter: hue-rotate(0deg); } }
+.pdf-page.reading::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 4;
+  background: linear-gradient(105deg, transparent 30%, rgba(124, 93, 250, .20) 45%, rgba(77, 171, 247, .28) 50%, rgba(124, 93, 250, .20) 55%, transparent 70%);
+  background-size: 260% 100%; animation: pmr-shimmer 1.3s linear infinite; }
+@keyframes pmr-shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
+@media (prefers-reduced-motion: reduce) { .pdf-page.reading::after, .pdf-magic-btn.busy { animation: none; } }
+.pdf-ai { position: absolute; border: 0; padding: 0; margin: 0; background: transparent; display: block; }
+.pdf-ai.code { background: rgba(250, 82, 82, .22); border-bottom: 2px solid #e03131; cursor: pointer; z-index: 3; }
+.pdf-ai.question { background: rgba(151, 117, 250, .24); border-radius: 2px; }
+.pdf-ai.contribution { background: rgba(64, 192, 87, .22); border-radius: 2px; }
+.pdf-ai.cite { cursor: pointer; border-bottom: 1.5px solid #1c7ed6; z-index: 3; }
+.pdf-ai.cite:hover { background: rgba(28, 126, 214, .18); }
+.pdf-ai.author { cursor: pointer; border-bottom: 1.5px dotted #7048e8; z-index: 3; }
+.pdf-ai.author:hover { background: rgba(112, 72, 232, .16); }
+.pdf-ai.region { border: 1.5px solid; border-radius: 4px; z-index: 2; }
+.pdf-ai.region.figure { border-color: #1c7ed6; } .pdf-ai.region.table { border-color: #0ca678; }
+.pdf-ai.region.formula { border-color: #ae3ec9; } .pdf-ai.region.algorithm { border-color: #e8590c; }
+.pdf-ai.region:hover { background: rgba(77, 171, 247, .08); }
+.pdf-ai-ask { position: absolute; bottom: 100%; right: -1.5px; display: none; align-items: center; gap: 4px; border: 0; border-radius: 6px 6px 0 0; padding: 2px 7px; font-size: 11px; color: #fff; background: #4c6ef5; cursor: pointer; white-space: nowrap; }
+.pdf-ai.region:hover .pdf-ai-ask, .pdf-ai.region:focus-within .pdf-ai-ask { display: inline-flex; }
+.graph-edge { stroke: var(--pmr-muted); stroke-width: 1.2; } .graph-edge.faint { opacity: .35; }
+.graph-node { cursor: pointer; } .graph-node text { font-size: 10px; fill: var(--mantine-color-text); }
+.graph-node.paper rect { fill: var(--pmr-hover); stroke: var(--pmr-accent); } .graph-node.co circle { fill: var(--pmr-muted); }
+.graph-self { fill: #7048e8; } .graph-self-label { font-size: 12px; font-weight: 600; fill: var(--mantine-color-text); }

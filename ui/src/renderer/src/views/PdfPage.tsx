@@ -4,6 +4,7 @@ import { ActionIcon, Group, Loader, ScrollArea, Stack, Text, Tooltip, UnstyledBu
 import { notifications } from '@mantine/notifications'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
+import { AuthorModal, MagicButton, PageLayer, PaperTags, usePdfAi } from '../components/PdfAi'
 import { api, apiBase, enc } from '../lib/api'
 import { useStore } from '../lib/store'
 
@@ -19,6 +20,8 @@ export function PdfPage() {
   const [error, setError] = useState('')
   const pageRefs = useRef<(HTMLDivElement | null)[]>([])
   const paper = target?.paper
+  const ai = usePdfAi(slug, paper)
+  const [author, setAuthor] = useState<string | null>(null)
   useEffect(() => { setDoc(null); setError('') }, [slug, paper])
   useEffect(() => {
     if (!slug || !paper) return
@@ -46,9 +49,10 @@ export function PdfPage() {
     (e) => notifications.show({ color: 'red', title: 'Could not remove the highlight', message: String((e as Error).message ?? e) })
   )
   return (
-    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', position: 'relative' }}>
       <Stack gap={4} px="sm" py="xs" style={{ flexShrink: 0, maxHeight: '30%', overflowY: 'auto' }}>
-        <Text size="sm" fw={600} lineClamp={1}>{title ?? paper}</Text>
+        <Text size="sm" fw={600} lineClamp={1}>{title ?? ai.info?.title ?? paper}</Text>
+        {ai.info && <PaperTags info={ai.info} onAuthor={setAuthor} />}
         {doc.highlights.map((h) => (
           <Group key={h.id} gap={4} wrap="nowrap" align="flex-start">
             <UnstyledButton style={{ flex: 1, minWidth: 0 }} onClick={() => jump(h)}>
@@ -62,16 +66,19 @@ export function PdfPage() {
       <ScrollArea style={{ flex: 1 }}>
         <Stack gap={8} p="xs">
           {doc.pages.map((p, i) => (
-            <div key={i} ref={(el) => { pageRefs.current[i] = el }} className="pdf-page" style={{ aspectRatio: `${p.width} / ${p.height}` }}>
+            <div key={i} ref={(el) => { pageRefs.current[i] = el }} className={`pdf-page${ai.running === i + 1 ? ' reading' : ''}`} style={{ aspectRatio: `${p.width} / ${p.height}` }}>
               <img loading="lazy" alt={`Page ${i + 1}`} src={`${apiBase()}/api/r/${slug}/pdf/page?paper=${enc(paper)}&n=${i + 1}`} />
               {doc.highlights.filter((h) => h.page === i + 1).map((h) => h.rects.map((r, j) => (
                 <div key={`${h.id}-${j}`} id={j === 0 ? h.id : undefined} className={`pdf-highlight${target?.highlight === h.id ? ' current' : ''}`} title={h.note ?? h.quote}
                   style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${(r[2] - r[0]) * 100}%`, height: `${(r[3] - r[1]) * 100}%` }} />
               )))}
+              {ai.shown && ai.pages[i + 1] && <PageLayer data={ai.pages[i + 1]} paper={paper} onAuthor={setAuthor} />}
             </div>
           ))}
         </Stack>
       </ScrollArea>
+      <MagicButton ai={ai} />
+      <AuthorModal name={author} onClose={() => setAuthor(null)} onAuthor={setAuthor} />
     </div>
   )
 }

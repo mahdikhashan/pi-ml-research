@@ -133,6 +133,14 @@ export function ChatFeed() {
     viewport.current?.scrollTo({ top: viewport.current.scrollHeight })
   }, [items.length, s.chat.messages, s.chat.busy])
 
+  // a figure, table or formula picked in the PDF arrives here: attached, with the start of a question
+  useEffect(() => {
+    const p = s.pending
+    if (!p) return
+    setImages((xs) => [...xs, ...p.images])
+    useStore.setState((st) => ({ pending: null, chat: { ...st.chat, draft: st.chat.draft ? `${st.chat.draft}\n${p.draft}` : p.draft } }))
+  }, [s.pending])
+
   const addImages = async (files: File[]) => {
     if (!s.slug) return
     for (const f of files.filter((f) => f.type.startsWith('image/'))) {
