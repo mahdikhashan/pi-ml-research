@@ -9,6 +9,8 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { api, apiBase } from '../../lib/api'
 import { useSettings } from '../../lib/settings'
+import { mentionIndex, PAPER_HREF, refsOfParts, remarkPaperMentions, type MentionIndex } from '../../lib/paperMentions'
+import { PaperChip } from '../../components/PaperChip'
 import { needsAnalyse, useStore } from '../../lib/store'
 import { branchColors, KIND_ICON, relTime, shortId } from '../../lib/trajectory'
 import type { ChatMsg, ChatPart, Job, Step } from '../../lib/types'
@@ -292,23 +294,34 @@ function imgSrc(u: string): string {
   return `${apiBase()}/api/r/${useStore.getState().slug}/attachments/${u.split('/').pop()}`
 }
 
-/** Markdown for a text part: the "as an opportunity" marker becomes a chip that opens the opportunity. */
-function markdownComponents(onOpen: () => void) {
+/** Markdown for a text part: the "as an opportunity" marker and paper mentions become inline buttons. */
+function markdownComponents(onOpen: () => void, mentions: MentionIndex) {
   return {
-    a: ({ node: _node, href, children, ...rest }: any) =>
-      href === OPPORTUNITY_HREF ? (
+    a: ({ node: _node, href, children, ...rest }: any) => {
+      const paper = href?.startsWith(PAPER_HREF) ? mentions.byId.get(decodeURIComponent(href.slice(PAPER_HREF.length))) : undefined
+      if (paper) return <PaperChip paper={paper} onRelated={(text) => void postMessage(text, [], {}, true)}>{children}</PaperChip>
+      return href === OPPORTUNITY_HREF ? (
         <Tooltip label="Open this opportunity in the Opportunities page" openDelay={300}>
           <button type="button" className="chat-inline-action" onClick={onOpen}>
             <Icon name="opportunity" size={11} />opportunity
           </button>
         </Tooltip>
       ) : <a href={href} {...rest}>{children}</a>
+    }
   }
 }
 
 function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; isLast?: boolean; nested?: FlowItem[]; colors?: Record<string, string> }) {
   const s = useStore()
   const [copied, setCopied] = useState(false)
+  const mentions = useMemo(
+    () => mentionIndex(s.papers, m.role === 'assistant' ? refsOfParts(m.parts?.length ? m.parts : (m.tools || []).map((t) => ({ kind: 'tool' as const, ...t }))) : []),
+    [s.papers, m.parts, m.tools, m.role]
+  )
+  // Kept stable across renders: new component functions would remount every button and close an open menu.
+  const partsRef = useRef<ChatPart[]>([])
+  const components = useMemo(() => markdownComponents(() => openOpportunity(partsRef.current), mentions), [mentions])
+  const plugins = useMemo(() => [remarkGfm, remarkPaperMentions(mentions)], [mentions])
   if (m.role === 'user') {
     return (
       <div className="chat-msg user">
@@ -324,6 +337,7 @@ function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; 
     ...(m.tools || []).map((t) => ({ kind: 'tool' as const, done: true, ...t })),
     ...(m.text ? [{ kind: 'text' as const, text: m.text, at: m.at }] : [])
   ]
+  partsRef.current = parts
   // The turn's parts and the trajectory steps/jobs that ran during it, in the order they happened.
   type Row = { at: number; seq: number; part?: ChatPart; item?: FlowItem }
   const rows: Row[] = parts.map((part, idx) => ({ at: Date.parse(part.at || '') || 0, seq: idx, part }))
@@ -351,7 +365,7 @@ function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; 
         if (part.kind === 'tool') return <ToolRow key={`p${i}`} t={part} />
         return (
           <div key={`p${i}`} className="chat-text">
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents(() => openOpportunity(parts))}>
+            <ReactMarkdown remarkPlugins={plugins} components={components}>
               {withOpportunityAction(part.text)}
             </ReactMarkdown>
           </div>

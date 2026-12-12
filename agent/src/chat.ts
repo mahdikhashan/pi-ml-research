@@ -116,6 +116,31 @@ export function resultText(result: any): string {
   return text.length > OUTPUT_LIMIT ? `${text.slice(0, OUTPUT_LIMIT)}\n… (${text.length - OUTPUT_LIMIT} more characters)` : text;
 }
 
+const PAPER_ID = /^(arxiv:|local:|doi:|p\d{4,}$|[0-9a-f]{8}-[0-9a-f]{4}-)/i;
+
+/** The papers a tool result lists, read before the text is cut: the chat turns their mentions into buttons. */
+export function resultPapers(result: any): { id: string; title: string; year?: number }[] {
+  const found = new Map<string, { id: string; title: string; year?: number }>();
+  const walk = (v: any, depth: number): void => {
+    if (!v || typeof v !== "object" || depth > 6 || found.size >= 100) return;
+    if (Array.isArray(v)) return v.forEach((x) => walk(x, depth + 1));
+    const id = v.paper_id ?? v.id;
+    if (typeof id === "string" && typeof v.title === "string" && v.title && (PAPER_ID.test(id) || v.abstract || v.venue)) {
+      found.set(id, { id, title: v.title, ...(typeof v.year === "number" ? { year: v.year } : {}) });
+    }
+    Object.values(v).forEach((x) => walk(x, depth + 1));
+  };
+  for (const c of Array.isArray(result?.content) ? result.content : []) {
+    if (c?.type !== "text") continue;
+    try {
+      walk(JSON.parse(c.text), 0);
+    } catch {
+      /* not JSON */
+    }
+  }
+  return [...found.values()];
+}
+
 function onAgentEvent(chat: Chat, event: AgentEvent): void {
   switch (event.type) {
     case "message_start":
@@ -139,7 +164,7 @@ function onAgentEvent(chat: Chat, event: AgentEvent): void {
       chat.emit({ kind: "tool", id: event.toolCallId, name: event.toolName, input: event.args });
       break;
     case "tool_execution_end":
-      chat.emit({ kind: "tool_result", id: event.toolCallId, name: event.toolName, is_error: event.isError, ms: (event as any).durationMs, output: resultText((event as any).result) });
+      chat.emit({ kind: "tool_result", id: event.toolCallId, name: event.toolName, is_error: event.isError, ms: (event as any).durationMs, output: resultText((event as any).result), papers: resultPapers((event as any).result) });
       break;
     default:
       break;
