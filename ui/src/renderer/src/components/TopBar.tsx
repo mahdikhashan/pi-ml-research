@@ -36,7 +36,7 @@ export function TopBar() {
         onChange={(v) => v && s.openResearch(v)} />
       <Menu position="bottom-start" offset={6} shadow="md" radius="md" width={240} withinPortal>
         <Menu.Target>
-          <Button variant="default" h={34} px={9} aria-label="New…" title="New…" styles={{ label: { gap: 4 } }}><Icon name="add" /><Icon name="chevronDown" size={12} color="var(--pmr-muted)" /></Button>
+          <Button variant="default" size="xs" px={9} aria-label="New…" title="New…" styles={{ label: { gap: 4 } }}><Icon name="add" /><Icon name="chevronDown" size={12} color="var(--pmr-muted)" /></Button>
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Item leftSection={<Icon name="research" size={16} />} onClick={() => setDlg('new')}>New research</Menu.Item>
