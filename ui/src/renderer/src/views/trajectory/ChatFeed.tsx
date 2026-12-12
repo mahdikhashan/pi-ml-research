@@ -12,6 +12,7 @@ import { useSettings } from '../../lib/settings'
 import { idsInText, mentionIndex, PAPER_HREF, refsOfParts, remarkPaperMentions, type MentionIndex } from '../../lib/paperMentions'
 import { usePaperLookup } from '../../lib/usePaperLookup'
 import { PaperChip } from '../../components/PaperChip'
+import { AskCard } from '../../components/AskCard'
 import { ChatError, explain, firstLine } from '../../components/ChatError'
 import { needsAnalyse, useStore } from '../../lib/store'
 import { branchColors, KIND_ICON, relTime, shortId } from '../../lib/trajectory'
@@ -387,6 +388,12 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
   // A failed last reply can be asked again (text only: a message with images is re-sent by hand).
   const thread = s[target]?.messages ?? []
   const asked = m.error && !s[target]?.busy && thread[thread.length - 1] === m ? [...thread].reverse().find((x) => x.role === 'user') : undefined
+  // asked only while this is the last reply: once the conversation moves on, the question is moot
+  const asks = !m.pending && !s[target]?.busy && thread[thread.length - 1] === m
+    ? parts.filter((p, i): p is Extract<ChatPart, { kind: 'tool' }> =>
+        p.kind === 'tool' && p.name === 'mcp_turn_on' && !!p.output?.startsWith('Not turned on')
+        && parts.findIndex((q) => q.kind === 'tool' && q.name === 'mcp_turn_on' && (q.input as { server?: string })?.server === (p.input as { server?: string })?.server) === i)
+    : []
   const retry = asked && !asked.images?.length ? () => void postMessage(asked.text, [], {}, true, target) : undefined
   // The turn's parts and the trajectory steps/jobs that ran during it, in the order they happened.
   type Row = { at: number; seq: number; part?: ChatPart; item?: FlowItem }
@@ -418,6 +425,7 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
         )
       })}
       {m.error && <ChatError message={m.error} onRetry={retry} />}
+      {asks.map((call, i) => <McpAsk key={call.id} call={call} first={i === 0} />)}
       {isLast && !!m.text && !m.pending ? (
         <Group gap={2} mt={4} wrap="nowrap">
           <Tooltip label={copied ? 'Copied' : 'Copy'}><ActionIcon size="xs" variant="subtle" color="gray" onClick={copy} aria-label="Copy"><Icon name={copied ? 'check' : 'copy'} size={13} /></ActionIcon></Tooltip>
@@ -519,27 +527,50 @@ function mcpLabel(t: Extract<ChatPart, { kind: 'tool' }>): string | null {
   return null
 }
 
-/** Under a server the agent suggested or used. Nothing switched off starts until one of these is pressed. */
-function KeepServerOn({ name, usedOnce }: { name: string; usedOnce: boolean }) {
+function useMcpServer(name: string) {
   const settings = useSettings((s) => s.settings)
   const loadSettings = useSettings((s) => s.loadSettings)
   const saveSettings = useSettings((s) => s.saveSettings)
-  const target = useContext(ChatTarget)
-  const busy = useStore((s) => s[target]?.busy ?? false)
   useEffect(() => { if (!settings) void loadSettings() }, [])
   const server = settings?.mcp_servers?.find((m) => m.name === name)
-  if (!server) return null
   const keepOn = () => saveSettings({ mcp_servers: settings!.mcp_servers!.map((m) => (m.name === name ? { ...m, enabled: true } : m)) })
+  return { server, keepOn }
+}
+
+/** Under a server the agent used for one reply: it is off again, unless kept on. */
+function KeepServerOn({ name }: { name: string }) {
+  const { server, keepOn } = useMcpServer(name)
+  if (!server) return null
   return (
     <Group gap="xs" ml={20} mb={4}>
-      <Text size="xs" c="dimmed">{server.enabled ? `${name} is now on for every message.` : usedOnce ? `${name} is off again after this reply.` : `${name} is off. It downloads the first time it starts.`}</Text>
-      {!server.enabled && !usedOnce && (
-        <Button size="compact-xs" variant="light" disabled={busy} onClick={() => void postMessage(`Use ${name} for this and continue.`, [], { approved_mcp: [name] }, true, target)}>
-          Turn on and continue
-        </Button>
-      )}
-      {!server.enabled && <Button size="compact-xs" variant="subtle" onClick={() => void keepOn()}>{usedOnce ? 'Keep it on' : 'Always on'}</Button>}
+      <Text size="xs" c="dimmed">{server.enabled ? `${name} is now on for every message.` : `${name} is off again after this reply.`}</Text>
+      {!server.enabled && <Button size="compact-xs" variant="subtle" onClick={() => void keepOn()}>Keep it on</Button>}
     </Group>
+  )
+}
+
+const DISMISSED = 'pmr.mcpDismissed'
+const dismissed = (): string[] => { try { return JSON.parse(localStorage.getItem(DISMISSED) || '[]') } catch { return [] } }
+
+/** The servers this reply asked for and did not get: one question each, until answered or dismissed. */
+function McpAsk({ call, first }: { call: Extract<ChatPart, { kind: 'tool' }>; first: boolean }) {
+  const name = String((call.input as { server?: string })?.server ?? '')
+  const { server, keepOn } = useMcpServer(name)
+  const target = useContext(ChatTarget)
+  const [gone, setGone] = useState(() => dismissed().includes(call.id))
+  if (!server || server.enabled || gone) return null
+  const offers = server.description || /It offers: (.*)$/s.exec(call.output ?? '')?.[1]
+  const no = () => { localStorage.setItem(DISMISSED, JSON.stringify([...dismissed().slice(-199), call.id])); setGone(true) }
+  return (
+    <AskCard
+      about={<>{name} is switched off.{offers && offers !== 'no description' ? ` It offers: ${offers.replace(/\.$/, '')}.` : ''} It is turned on for this reply only, and downloads the first time it starts.</>}
+      question={`Turn on ${name} and continue?`}
+      yes="Yes, turn it on"
+      onYes={() => void postMessage(`Use ${name} for this and continue.`, [], { approved_mcp: [name] }, true, target)}
+      onNo={no}
+      more={{ label: 'Always on', onClick: () => void keepOn() }}
+      shortcut={first}
+    />
   )
 }
 
@@ -560,7 +591,7 @@ function ToolRow({ t }: { t: Extract<ChatPart, { kind: 'tool' }> }) {
         <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
       </button>
       {t.done && t.is_error && !open && <div className="chat-tool-why">{explain(t.output || '').tone === 'stopped' ? 'Stopped before it finished.' : firstLine(t.output || 'No details given.')}</div>}
-      {t.name === 'mcp_turn_on' && t.done && !t.is_error && <KeepServerOn name={String((t.input as { server?: string })?.server ?? '')} usedOnce={!t.output?.startsWith('Not turned on')} />}
+      {t.name === 'mcp_turn_on' && t.done && !t.is_error && !t.output?.startsWith('Not turned on') && <KeepServerOn name={String((t.input as { server?: string })?.server ?? '')} />}
       {open && (
         <>
           {t.done && t.is_error && <div className="chat-tool-problem">{(t.output || 'No details given.').replace(/^error:\s*/i, '')}</div>}
