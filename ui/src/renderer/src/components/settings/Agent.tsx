@@ -12,7 +12,8 @@ const ROLES: { role: PipelineRole; label: string; description: string }[] = [
   { role: 'namer', label: 'Namer', description: 'Names research questions and categories' },
   { role: 'synthesizer', label: 'Synthesizer', description: 'Drafts the answer to each research question' },
   { role: 'verifier', label: 'Verifier', description: 'Checks the synthesizer’s claims (best as a different model)' },
-  { role: 'strategist', label: 'Strategist', description: 'Turns gaps and conflicts into ranked opportunities' }
+  { role: 'strategist', label: 'Strategist', description: 'Turns gaps and conflicts into ranked opportunities' },
+  { role: 'enricher', label: 'Enricher', description: 'Extracts facts from corpus abstracts for literature search (corpus enrich)' }
 ]
 const THINKING = ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 
@@ -164,7 +165,7 @@ function PipelineSection({ s }: { s: Settings }) {
 // ---- system prompts ---------------------------------------------------------------------------------
 
 interface Seg { path: string; agent: string; source: string; override: string | null; enabled: boolean }
-const GROUPS = ['extractor', 'auditor', 'namer', 'synthesizer', 'verifier', 'strategist', 'chat', 'shared', 'base']
+const GROUPS = ['extractor', 'auditor', 'namer', 'synthesizer', 'verifier', 'strategist', 'enricher', 'chat', 'shared', 'base']
 const title = (path: string) => {
   if (path === 'system.md') return 'System prompt'
   const name = path.split('/').pop()!.replace(/^\d+-/, '').replace(/\.md$/, '').replace(/[-_]+/g, ' ')

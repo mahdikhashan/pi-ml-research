@@ -755,6 +755,43 @@ async def attach(slug: str, file: UploadFile = File(...)) -> dict:
     return {"path": save_attachment(slug, data, file.filename or "image.png")}
 
 
+# ---- literature retrieval (retrieval/, docs/retrieval.md) --------------------------------------------------
+
+
+@app.get("/api/retrieval/status")
+def retrieval_status() -> dict:
+    from .retrieval.store import quick_status
+
+    return quick_status()
+
+
+@app.post("/api/retrieval/release")
+def retrieval_release() -> dict:
+    """Close the embedded Qdrant store so `pi-ml-research corpus index` can run while the app is open."""
+    from .retrieval.store import release
+
+    release()
+    return {"released": True}
+
+
+@app.post("/api/retrieval/{tool}")
+def retrieval_tool(tool: str, args: dict[str, Any] | None = None) -> dict:
+    """One endpoint for every retrieval tool (corpus_search_papers, corpus_search_by_method, ...): the body is the tool's arguments."""
+    from .retrieval import tools
+    from .retrieval.search import NotIndexed
+
+    try:
+        return tools.run(tool, args or {})
+    except NotIndexed as e:
+        raise HTTPException(409, str(e))
+    except KeyError as e:
+        raise HTTPException(404, str(e).strip("'\""))
+    except (ValueError, TypeError) as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:  # Qdrant local mode: another process (the indexer) holds the store
+        raise HTTPException(423, str(e)[:300])
+
+
 # ---- live --------------------------------------------------------------------------------------------------
 
 

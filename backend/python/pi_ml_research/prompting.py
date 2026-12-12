@@ -21,7 +21,7 @@ from .settings import load_settings
 
 FRAGMENT_RE = re.compile(r"^\d+-[\w.-]+\.md$")
 SEPARATOR = "\n\n---\n\n"
-AGENTS = ("extractor", "auditor", "namer", "synthesizer", "verifier", "strategist", "chat")
+AGENTS = ("extractor", "auditor", "namer", "synthesizer", "verifier", "strategist", "enricher", "chat")
 
 
 @dataclass

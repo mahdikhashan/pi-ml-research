@@ -55,6 +55,23 @@ const DIR = StringEnum(["up", "down", "both"]);
 const AXIS = StringEnum(["method", "dataset", "task"]);
 const KIND = StringEnum(["combine", "transfer", "fix_limitation", "new_benchmark", "formalize", "resolve_conflict"]);
 
+// Literature corpus tools: the whole indexed corpus, not this research. Same names and meaning as the
+// corpus_* tools in backend/python/pi_ml_research/mcp_server.py; one backend endpoint serves them all.
+async function lit(ctx: ResearchContext, name: string, body: Record<string, unknown>, signal?: AbortSignal): Promise<unknown> {
+  const clean = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined && v !== null && v !== ""));
+  const r = await fetch(`${ctx.api}/api/retrieval/corpus_${name}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(clean), signal });
+  const text = await r.text();
+  if (!r.ok) {
+    let detail = text;
+    try { detail = JSON.parse(text).detail ?? text; } catch { /* keep the raw text */ }
+    throw new Error(`corpus_${name}: ${String(detail).slice(0, 300)}`);
+  }
+  return JSON.parse(text);
+}
+
+const MODE = StringEnum(["research", "review"]);
+const LIT_COMMON = { k: opt(int({ minimum: 1, maximum: 50 })), mode: opt(MODE), year_from: opt(int({ minimum: 1990, maximum: 2100 })) };
+
 export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
   const t = (name: string, label: string, description: string, parameters: object, run: Run) => tool(name, label, description, parameters, run, getCtx);
   return [
@@ -156,5 +173,28 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
       obj({ text: opt(str()), category: opt(str()), paper_type: opt(str()) }), async (a, c, s) => ui(c, { action: "filter", ...a }, s)),
     t("ui_highlight_gap", "highlighted gap", "Open the gap matrix and highlight one cell (method node id, dataset node id).",
       obj({ method: str(), dataset: str() }), async (a, c, s) => ui(c, { action: "highlight_gap", row: a.method, col: a.dataset }, s)),
+    // ---- literature corpus ---------------------------------------------------------------------
+    t("corpus_search_papers", "search literature", "Search the literature corpus (conference papers, titles + abstracts) with a natural-language research question. Understands years ('recent', 'since 2022'), venues and the method/problem/dataset parts; or pass those parts. Hybrid multi-vector + keyword search, reranked. mode 'research' explores, 'review' is precise. Returns structured papers with scores and provenance; retrieval_reason says how a paper matched, not what it claims.",
+      obj({ query: str(), ...LIT_COMMON, year_to: opt(int({ minimum: 1990, maximum: 2100 })), venues: opt(arr(str())), method: opt(str()), problem: opt(str()), dataset: opt(str()), contribution: opt(str()) }),
+      async (a, c, s) => lit(c, "search_papers", a, s)),
+    t("corpus_search_by_method", "search literature by method", "Papers that introduce, apply, extend or evaluate a method or algorithm, under any of its names (aliases are normalised). Optionally narrowed to a problem.",
+      obj({ method: str(), problem: opt(str()), ...LIT_COMMON }), async (a, c, s) => lit(c, "search_by_method", a, s)),
+    t("corpus_search_by_problem", "search literature by problem", "Papers addressing a research problem, including ones that solve it with different methods.",
+      obj({ problem: str(), method: opt(str()), ...LIT_COMMON }), async (a, c, s) => lit(c, "search_by_problem", a, s)),
+    t("corpus_search_by_dataset", "search literature by dataset", "Papers evaluating on a dataset or benchmark; for several, join with 'and' (e.g. 'ImageNet and COCO').",
+      obj({ dataset: str(), problem: opt(str()), ...LIT_COMMON }), async (a, c, s) => lit(c, "search_by_dataset", a, s)),
+    t("corpus_search_by_architecture", "search literature by architecture", "Papers using a model architecture (e.g. 'vision transformer'), optionally for an application ('medical imaging').",
+      obj({ architecture: str(), application: opt(str()), ...LIT_COMMON }), async (a, c, s) => lit(c, "search_by_architecture", a, s)),
+    t("corpus_search_by_contribution", "search literature by contribution", "Papers whose claimed contribution matches, e.g. 'a new approach to improve sample efficiency'.",
+      obj({ contribution: str(), ...LIT_COMMON }), async (a, c, s) => lit(c, "search_by_contribution", a, s)),
+    t("corpus_find_similar_papers", "find related literature", "Related work for one paper by research problem, method, contribution and abstract similarity: an indexed paper_id, or a pasted title and/or abstract/content (a query only, never added to the corpus). Each hit lists shared and differing terms. cited_titles (what a manuscript already cites) are left out, so the rest are candidate missing references.",
+      obj({ paper_id: opt(str()), title: opt(str()), text: opt(str()), cited_titles: opt(arr(str())), ...LIT_COMMON }), async (a, c, s) => lit(c, "find_similar_papers", a, s)),
+    t("corpus_find_foundational_work", "find foundational literature", "The earliest strongly relevant papers on a topic in the corpus. There are no citation counts, so this is not a citation ranking.",
+      obj({ topic: str(), k: opt(int({ minimum: 1, maximum: 50 })) }), async (a, c, s) => lit(c, "find_foundational_work", { query: a.topic, k: a.k }, s)),
+    t("corpus_find_recent_work", "find recent literature", "Relevant papers from the last `years` years (default 2).",
+      obj({ topic: str(), years: opt(int({ minimum: 1, maximum: 15 })), k: opt(int({ minimum: 1, maximum: 50 })), mode: opt(MODE) }),
+      async (a, c, s) => lit(c, "find_recent_work", { query: a.topic, years: a.years, k: a.k, mode: a.mode }, s)),
+    t("corpus_compare_methods", "compare methods in the literature", "Evidence for comparing two or more methods: top papers each, year span, tasks and datasets seen, and papers that surface for several methods (head-to-head candidates). Built from retrieval, not from reading the papers.",
+      obj({ methods: arr(str(), { minItems: 2 }), context: opt(str()), k: opt(int({ minimum: 1, maximum: 20 })) }), async (a, c, s) => lit(c, "compare_methods", a, s)),
   ];
 }

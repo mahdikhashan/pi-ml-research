@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { api } from './api'
 
 export interface McpServer { name: string; command: string; args: string[]; env: Record<string, string>; enabled: boolean }
-export type PipelineRole = 'extractor' | 'auditor' | 'namer' | 'synthesizer' | 'verifier' | 'strategist'
+export type PipelineRole = 'extractor' | 'auditor' | 'namer' | 'synthesizer' | 'verifier' | 'strategist' | 'enricher'
 export interface Settings {
   /** A role's model: `{provider, id}`, or a bare id meaning provider claude-code (the older form). */
   models: Record<PipelineRole, string | ModelRef> & { chat: string }

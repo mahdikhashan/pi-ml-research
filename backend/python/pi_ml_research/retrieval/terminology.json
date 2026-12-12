@@ -1,0 +1,1521 @@
+{
+ "version": 1,
+ "terms": [
+  {
+   "canonical_term": "Contrastive Learning",
+   "category": "method",
+   "aliases": [
+    "Contrastive Representation Learning",
+    "contrastive loss",
+    "InfoNCE"
+   ],
+   "related_terms": [
+    "Self-Supervised Learning",
+    "SimCLR",
+    "MoCo"
+   ]
+  },
+  {
+   "canonical_term": "Self-Supervised Learning",
+   "category": "method",
+   "aliases": [
+    "SSL",
+    "self supervised learning",
+    "self-supervised pretraining"
+   ],
+   "related_terms": [
+    "Contrastive Learning",
+    "Masked Autoencoder"
+   ]
+  },
+  {
+   "canonical_term": "Masked Autoencoder",
+   "category": "method",
+   "aliases": [
+    "MAE",
+    "masked image modeling",
+    "masked autoencoding"
+   ],
+   "related_terms": [
+    "Self-Supervised Learning",
+    "Vision Transformer"
+   ]
+  },
+  {
+   "canonical_term": "Diffusion Models",
+   "category": "method",
+   "aliases": [
+    "denoising diffusion",
+    "DDPM",
+    "score-based generative model",
+    "denoising diffusion probabilistic model",
+    "score matching"
+   ],
+   "related_terms": [
+    "Flow Matching",
+    "Generative Adversarial Network"
+   ]
+  },
+  {
+   "canonical_term": "Flow Matching",
+   "category": "method",
+   "aliases": [
+    "rectified flow",
+    "continuous normalizing flow",
+    "conditional flow matching"
+   ],
+   "related_terms": [
+    "Diffusion Models"
+   ]
+  },
+  {
+   "canonical_term": "Generative Adversarial Network",
+   "category": "method",
+   "aliases": [
+    "GAN",
+    "GANs",
+    "adversarial generative model"
+   ],
+   "related_terms": [
+    "Diffusion Models",
+    "Variational Autoencoder"
+   ]
+  },
+  {
+   "canonical_term": "Variational Autoencoder",
+   "category": "method",
+   "aliases": [
+    "VAE",
+    "VAEs",
+    "variational auto-encoder"
+   ],
+   "related_terms": [
+    "Generative Adversarial Network"
+   ]
+  },
+  {
+   "canonical_term": "Reinforcement Learning",
+   "category": "method",
+   "aliases": [
+    "RL",
+    "deep reinforcement learning",
+    "deep RL"
+   ],
+   "related_terms": [
+    "Policy Gradient",
+    "Q-Learning"
+   ]
+  },
+  {
+   "canonical_term": "Offline Reinforcement Learning",
+   "category": "method",
+   "aliases": [
+    "offline RL",
+    "batch reinforcement learning",
+    "batch RL"
+   ],
+   "related_terms": [
+    "Reinforcement Learning",
+    "Imitation Learning"
+   ]
+  },
+  {
+   "canonical_term": "Policy Gradient",
+   "category": "method",
+   "aliases": [
+    "PPO",
+    "proximal policy optimization",
+    "TRPO",
+    "REINFORCE",
+    "actor-critic"
+   ],
+   "related_terms": [
+    "Reinforcement Learning"
+   ]
+  },
+  {
+   "canonical_term": "Q-Learning",
+   "category": "method",
+   "aliases": [
+    "DQN",
+    "deep Q-network",
+    "value-based reinforcement learning"
+   ],
+   "related_terms": [
+    "Reinforcement Learning"
+   ]
+  },
+  {
+   "canonical_term": "Model-Based Reinforcement Learning",
+   "category": "method",
+   "aliases": [
+    "MBRL",
+    "world model",
+    "world models"
+   ],
+   "related_terms": [
+    "Reinforcement Learning"
+   ]
+  },
+  {
+   "canonical_term": "Imitation Learning",
+   "category": "method",
+   "aliases": [
+    "behavior cloning",
+    "behavioural cloning",
+    "learning from demonstrations",
+    "inverse reinforcement learning"
+   ],
+   "related_terms": [
+    "Offline Reinforcement Learning"
+   ]
+  },
+  {
+   "canonical_term": "Reinforcement Learning from Human Feedback",
+   "category": "method",
+   "aliases": [
+    "RLHF",
+    "preference optimization",
+    "DPO",
+    "direct preference optimization",
+    "RLAIF"
+   ],
+   "related_terms": [
+    "Reinforcement Learning",
+    "Instruction Tuning"
+   ]
+  },
+  {
+   "canonical_term": "Knowledge Distillation",
+   "category": "method",
+   "aliases": [
+    "distillation",
+    "teacher-student",
+    "model distillation"
+   ],
+   "related_terms": [
+    "Model Compression"
+   ]
+  },
+  {
+   "canonical_term": "Model Compression",
+   "category": "method",
+   "aliases": [
+    "pruning",
+    "network pruning",
+    "quantization",
+    "low-bit quantization",
+    "weight sharing"
+   ],
+   "related_terms": [
+    "Knowledge Distillation",
+    "Efficient Inference"
+   ]
+  },
+  {
+   "canonical_term": "Parameter-Efficient Fine-Tuning",
+   "category": "method",
+   "aliases": [
+    "PEFT",
+    "LoRA",
+    "low-rank adaptation",
+    "adapter tuning",
+    "prefix tuning",
+    "prompt tuning"
+   ],
+   "related_terms": [
+    "Fine-Tuning",
+    "Instruction Tuning"
+   ]
+  },
+  {
+   "canonical_term": "Fine-Tuning",
+   "category": "method",
+   "aliases": [
+    "finetuning",
+    "fine tuning",
+    "transfer learning"
+   ],
+   "related_terms": [
+    "Parameter-Efficient Fine-Tuning",
+    "Pretraining"
+   ]
+  },
+  {
+   "canonical_term": "Instruction Tuning",
+   "category": "method",
+   "aliases": [
+    "instruction fine-tuning",
+    "supervised fine-tuning",
+    "SFT"
+   ],
+   "related_terms": [
+    "Reinforcement Learning from Human Feedback"
+   ]
+  },
+  {
+   "canonical_term": "In-Context Learning",
+   "category": "method",
+   "aliases": [
+    "few-shot prompting",
+    "few shot prompting",
+    "ICL",
+    "in context learning"
+   ],
+   "related_terms": [
+    "Chain-of-Thought Prompting",
+    "Prompt Engineering"
+   ]
+  },
+  {
+   "canonical_term": "Chain-of-Thought Prompting",
+   "category": "method",
+   "aliases": [
+    "chain of thought",
+    "CoT",
+    "step-by-step reasoning",
+    "CoT prompting"
+   ],
+   "related_terms": [
+    "In-Context Learning",
+    "Reasoning"
+   ]
+  },
+  {
+   "canonical_term": "Retrieval-Augmented Generation",
+   "category": "method",
+   "aliases": [
+    "RAG",
+    "retrieval augmented generation",
+    "retrieval-augmented language model"
+   ],
+   "related_terms": [
+    "Dense Retrieval",
+    "Large Language Models"
+   ]
+  },
+  {
+   "canonical_term": "Meta-Learning",
+   "category": "method",
+   "aliases": [
+    "learning to learn",
+    "MAML",
+    "model-agnostic meta-learning",
+    "few-shot learning"
+   ],
+   "related_terms": [
+    "Transfer Learning"
+   ]
+  },
+  {
+   "canonical_term": "Federated Learning",
+   "category": "method",
+   "aliases": [
+    "FedAvg",
+    "federated optimization",
+    "federated training"
+   ],
+   "related_terms": [
+    "Differential Privacy"
+   ]
+  },
+  {
+   "canonical_term": "Differential Privacy",
+   "category": "method",
+   "aliases": [
+    "DP-SGD",
+    "differentially private"
+   ],
+   "related_terms": [
+    "Federated Learning"
+   ]
+  },
+  {
+   "canonical_term": "Adversarial Training",
+   "category": "method",
+   "aliases": [
+    "adversarial robustness",
+    "robust training",
+    "adversarial examples",
+    "adversarial attack"
+   ],
+   "related_terms": [
+    "Robustness"
+   ]
+  },
+  {
+   "canonical_term": "Data Augmentation",
+   "category": "method",
+   "aliases": [
+    "mixup",
+    "cutmix",
+    "augmentation strategy"
+   ],
+   "related_terms": [
+    "Self-Supervised Learning"
+   ]
+  },
+  {
+   "canonical_term": "Curriculum Learning",
+   "category": "method",
+   "aliases": [
+    "curriculum",
+    "self-paced learning"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "Active Learning",
+   "category": "method",
+   "aliases": [
+    "uncertainty sampling",
+    "query by committee"
+   ],
+   "related_terms": [
+    "Semi-Supervised Learning"
+   ]
+  },
+  {
+   "canonical_term": "Semi-Supervised Learning",
+   "category": "method",
+   "aliases": [
+    "pseudo-labeling",
+    "pseudo labeling",
+    "consistency regularization",
+    "FixMatch"
+   ],
+   "related_terms": [
+    "Self-Supervised Learning",
+    "Active Learning"
+   ]
+  },
+  {
+   "canonical_term": "Domain Adaptation",
+   "category": "method",
+   "aliases": [
+    "unsupervised domain adaptation",
+    "domain generalization",
+    "distribution shift adaptation"
+   ],
+   "related_terms": [
+    "Transfer Learning"
+   ]
+  },
+  {
+   "canonical_term": "Continual Learning",
+   "category": "method",
+   "aliases": [
+    "lifelong learning",
+    "catastrophic forgetting",
+    "incremental learning"
+   ],
+   "related_terms": [
+    "Transfer Learning"
+   ]
+  },
+  {
+   "canonical_term": "Neural Architecture Search",
+   "category": "method",
+   "aliases": [
+    "NAS",
+    "differentiable architecture search",
+    "AutoML"
+   ],
+   "related_terms": [
+    "Hyperparameter Optimization"
+   ]
+  },
+  {
+   "canonical_term": "Hyperparameter Optimization",
+   "category": "method",
+   "aliases": [
+    "hyperparameter tuning",
+    "Bayesian optimization",
+    "hyper-parameter optimization"
+   ],
+   "related_terms": [
+    "Neural Architecture Search"
+   ]
+  },
+  {
+   "canonical_term": "Gradient Descent Optimization",
+   "category": "method",
+   "aliases": [
+    "SGD",
+    "stochastic gradient descent",
+    "Adam optimizer",
+    "AdamW",
+    "adaptive optimizer"
+   ],
+   "related_terms": [
+    "Learning Rate Schedule"
+   ]
+  },
+  {
+   "canonical_term": "Mixture of Experts",
+   "category": "method",
+   "aliases": [
+    "MoE",
+    "sparse mixture of experts",
+    "sparsely-gated experts"
+   ],
+   "related_terms": [
+    "Transformer"
+   ]
+  },
+  {
+   "canonical_term": "Speculative Decoding",
+   "category": "method",
+   "aliases": [
+    "speculative sampling",
+    "draft model decoding"
+   ],
+   "related_terms": [
+    "Efficient Inference"
+   ]
+  },
+  {
+   "canonical_term": "Efficient Inference",
+   "category": "method",
+   "aliases": [
+    "KV cache",
+    "KV-cache compression",
+    "inference acceleration",
+    "efficient serving"
+   ],
+   "related_terms": [
+    "Model Compression",
+    "Speculative Decoding"
+   ]
+  },
+  {
+   "canonical_term": "Causal Inference",
+   "category": "method",
+   "aliases": [
+    "causal discovery",
+    "treatment effect estimation",
+    "do-calculus",
+    "counterfactual reasoning"
+   ],
+   "related_terms": [
+    "Causal Representation Learning"
+   ]
+  },
+  {
+   "canonical_term": "Bayesian Inference",
+   "category": "method",
+   "aliases": [
+    "variational inference",
+    "MCMC",
+    "Markov chain Monte Carlo",
+    "Bayesian deep learning",
+    "Bayesian neural network"
+   ],
+   "related_terms": [
+    "Uncertainty Estimation"
+   ]
+  },
+  {
+   "canonical_term": "Uncertainty Estimation",
+   "category": "method",
+   "aliases": [
+    "uncertainty quantification",
+    "conformal prediction",
+    "calibration",
+    "deep ensembles",
+    "Monte Carlo dropout"
+   ],
+   "related_terms": [
+    "Bayesian Inference"
+   ]
+  },
+  {
+   "canonical_term": "Graph Representation Learning",
+   "category": "method",
+   "aliases": [
+    "node embedding",
+    "graph embedding",
+    "network embedding"
+   ],
+   "related_terms": [
+    "Graph Neural Network"
+   ]
+  },
+  {
+   "canonical_term": "Test-Time Adaptation",
+   "category": "method",
+   "aliases": [
+    "test-time training",
+    "TTA"
+   ],
+   "related_terms": [
+    "Domain Adaptation"
+   ]
+  },
+  {
+   "canonical_term": "Multi-Agent Systems",
+   "category": "method",
+   "aliases": [
+    "multi-agent reinforcement learning",
+    "MARL",
+    "LLM agents",
+    "agentic systems"
+   ],
+   "related_terms": [
+    "Reinforcement Learning",
+    "Large Language Models"
+   ]
+  },
+  {
+   "canonical_term": "Prompt Engineering",
+   "category": "method",
+   "aliases": [
+    "prompt optimization",
+    "prompt design",
+    "automatic prompt engineering"
+   ],
+   "related_terms": [
+    "In-Context Learning"
+   ]
+  },
+  {
+   "canonical_term": "Pretraining",
+   "category": "method",
+   "aliases": [
+    "pre-training",
+    "large-scale pretraining",
+    "foundation model pretraining"
+   ],
+   "related_terms": [
+    "Fine-Tuning",
+    "Self-Supervised Learning"
+   ]
+  },
+  {
+   "canonical_term": "Transformer",
+   "category": "architecture",
+   "aliases": [
+    "self-attention network",
+    "attention is all you need",
+    "transformer architecture",
+    "transformers"
+   ],
+   "related_terms": [
+    "Attention Mechanism",
+    "Vision Transformer",
+    "Large Language Models"
+   ]
+  },
+  {
+   "canonical_term": "Vision Transformer",
+   "category": "architecture",
+   "aliases": [
+    "ViT",
+    "ViTs",
+    "vision transformers",
+    "Swin Transformer",
+    "image transformer"
+   ],
+   "related_terms": [
+    "Transformer",
+    "Convolutional Neural Network"
+   ]
+  },
+  {
+   "canonical_term": "Convolutional Neural Network",
+   "category": "architecture",
+   "aliases": [
+    "CNN",
+    "CNNs",
+    "ConvNet",
+    "convolutional network",
+    "ResNet",
+    "residual network"
+   ],
+   "related_terms": [
+    "Vision Transformer"
+   ]
+  },
+  {
+   "canonical_term": "Recurrent Neural Network",
+   "category": "architecture",
+   "aliases": [
+    "RNN",
+    "LSTM",
+    "GRU",
+    "long short-term memory",
+    "gated recurrent unit"
+   ],
+   "related_terms": [
+    "State Space Model",
+    "Transformer"
+   ]
+  },
+  {
+   "canonical_term": "State Space Model",
+   "category": "architecture",
+   "aliases": [
+    "SSM",
+    "Mamba",
+    "S4",
+    "structured state space",
+    "selective state space"
+   ],
+   "related_terms": [
+    "Recurrent Neural Network",
+    "Transformer"
+   ]
+  },
+  {
+   "canonical_term": "Graph Neural Network",
+   "category": "architecture",
+   "aliases": [
+    "GNN",
+    "GNNs",
+    "graph convolutional network",
+    "GCN",
+    "message passing neural network",
+    "graph attention network",
+    "GAT"
+   ],
+   "related_terms": [
+    "Graph Representation Learning"
+   ]
+  },
+  {
+   "canonical_term": "Large Language Models",
+   "category": "architecture",
+   "aliases": [
+    "LLM",
+    "LLMs",
+    "large language model",
+    "GPT",
+    "foundation language model"
+   ],
+   "related_terms": [
+    "Transformer",
+    "Pretraining"
+   ]
+  },
+  {
+   "canonical_term": "Multimodal Models",
+   "category": "architecture",
+   "aliases": [
+    "vision-language model",
+    "VLM",
+    "VLMs",
+    "multimodal large language model",
+    "MLLM",
+    "CLIP"
+   ],
+   "related_terms": [
+    "Large Language Models",
+    "Contrastive Learning"
+   ]
+  },
+  {
+   "canonical_term": "Attention Mechanism",
+   "category": "architecture",
+   "aliases": [
+    "self-attention",
+    "cross-attention",
+    "multi-head attention",
+    "linear attention",
+    "sparse attention",
+    "flash attention"
+   ],
+   "related_terms": [
+    "Transformer"
+   ]
+  },
+  {
+   "canonical_term": "Neural ODE",
+   "category": "architecture",
+   "aliases": [
+    "neural ordinary differential equation",
+    "continuous-depth network"
+   ],
+   "related_terms": [
+    "Diffusion Models"
+   ]
+  },
+  {
+   "canonical_term": "Autoencoder",
+   "category": "architecture",
+   "aliases": [
+    "auto-encoder",
+    "sparse autoencoder",
+    "denoising autoencoder"
+   ],
+   "related_terms": [
+    "Variational Autoencoder"
+   ]
+  },
+  {
+   "canonical_term": "Normalizing Flow",
+   "category": "architecture",
+   "aliases": [
+    "flow-based model",
+    "invertible neural network"
+   ],
+   "related_terms": [
+    "Flow Matching"
+   ]
+  },
+  {
+   "canonical_term": "Neural Radiance Field",
+   "category": "architecture",
+   "aliases": [
+    "NeRF",
+    "3D Gaussian Splatting",
+    "Gaussian splatting",
+    "implicit neural representation"
+   ],
+   "related_terms": [
+    "3D Reconstruction"
+   ]
+  },
+  {
+   "canonical_term": "Energy-Based Model",
+   "category": "architecture",
+   "aliases": [
+    "EBM",
+    "energy based model"
+   ],
+   "related_terms": [
+    "Diffusion Models"
+   ]
+  },
+  {
+   "canonical_term": "Physics-Informed Neural Network",
+   "category": "architecture",
+   "aliases": [
+    "PINN",
+    "PINNs",
+    "neural operator",
+    "Fourier neural operator"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "Image Classification",
+   "category": "task",
+   "aliases": [
+    "image recognition",
+    "visual recognition",
+    "object classification"
+   ],
+   "related_terms": [
+    "ImageNet"
+   ]
+  },
+  {
+   "canonical_term": "Object Detection",
+   "category": "task",
+   "aliases": [
+    "object localization",
+    "detection transformer",
+    "DETR",
+    "YOLO"
+   ],
+   "related_terms": [
+    "COCO"
+   ]
+  },
+  {
+   "canonical_term": "Semantic Segmentation",
+   "category": "task",
+   "aliases": [
+    "image segmentation",
+    "instance segmentation",
+    "panoptic segmentation",
+    "segmentation"
+   ],
+   "related_terms": [
+    "Medical Image Segmentation"
+   ]
+  },
+  {
+   "canonical_term": "Medical Image Segmentation",
+   "category": "task",
+   "aliases": [
+    "medical image analysis segmentation",
+    "organ segmentation",
+    "lesion segmentation",
+    "tumor segmentation"
+   ],
+   "related_terms": [
+    "Semantic Segmentation",
+    "Medical Imaging"
+   ]
+  },
+  {
+   "canonical_term": "Medical Imaging",
+   "category": "task",
+   "aliases": [
+    "medical image",
+    "radiology",
+    "CT scan",
+    "MRI",
+    "clinical imaging"
+   ],
+   "related_terms": [
+    "Medical Image Segmentation"
+   ]
+  },
+  {
+   "canonical_term": "Machine Translation",
+   "category": "task",
+   "aliases": [
+    "neural machine translation",
+    "NMT",
+    "translation quality"
+   ],
+   "related_terms": [
+    "Low-Resource Language Modeling"
+   ]
+  },
+  {
+   "canonical_term": "Low-Resource Language Modeling",
+   "category": "task",
+   "aliases": [
+    "low-resource languages",
+    "low resource NLP",
+    "low-resource language"
+   ],
+   "related_terms": [
+    "Machine Translation",
+    "Generalization"
+   ]
+  },
+  {
+   "canonical_term": "Question Answering",
+   "category": "task",
+   "aliases": [
+    "QA",
+    "open-domain question answering",
+    "reading comprehension",
+    "multi-hop question answering"
+   ],
+   "related_terms": [
+    "Retrieval-Augmented Generation"
+   ]
+  },
+  {
+   "canonical_term": "Text Summarization",
+   "category": "task",
+   "aliases": [
+    "summarization",
+    "abstractive summarization"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "Dense Retrieval",
+   "category": "task",
+   "aliases": [
+    "neural retrieval",
+    "passage retrieval",
+    "semantic search",
+    "dense passage retrieval"
+   ],
+   "related_terms": [
+    "Retrieval-Augmented Generation"
+   ]
+  },
+  {
+   "canonical_term": "Reasoning",
+   "category": "task",
+   "aliases": [
+    "mathematical reasoning",
+    "logical reasoning",
+    "commonsense reasoning",
+    "multi-step reasoning"
+   ],
+   "related_terms": [
+    "Chain-of-Thought Prompting"
+   ]
+  },
+  {
+   "canonical_term": "Code Generation",
+   "category": "task",
+   "aliases": [
+    "program synthesis",
+    "code completion",
+    "code LLM"
+   ],
+   "related_terms": [
+    "Large Language Models"
+   ]
+  },
+  {
+   "canonical_term": "Speech Recognition",
+   "category": "task",
+   "aliases": [
+    "ASR",
+    "automatic speech recognition",
+    "speech-to-text"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "Text-to-Image Generation",
+   "category": "task",
+   "aliases": [
+    "image generation",
+    "text to image synthesis",
+    "conditional image generation"
+   ],
+   "related_terms": [
+    "Diffusion Models"
+   ]
+  },
+  {
+   "canonical_term": "Video Understanding",
+   "category": "task",
+   "aliases": [
+    "video recognition",
+    "action recognition",
+    "video classification",
+    "video question answering"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "3D Reconstruction",
+   "category": "task",
+   "aliases": [
+    "novel view synthesis",
+    "multi-view reconstruction",
+    "point cloud reconstruction"
+   ],
+   "related_terms": [
+    "Neural Radiance Field"
+   ]
+  },
+  {
+   "canonical_term": "Recommendation",
+   "category": "task",
+   "aliases": [
+    "recommender system",
+    "collaborative filtering",
+    "sequential recommendation"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "Time Series Forecasting",
+   "category": "task",
+   "aliases": [
+    "forecasting",
+    "time-series prediction",
+    "temporal forecasting",
+    "anomaly detection in time series"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "Sample Efficiency",
+   "category": "task",
+   "aliases": [
+    "sample-efficient",
+    "data efficiency",
+    "data-efficient learning",
+    "sample complexity"
+   ],
+   "related_terms": [
+    "Reinforcement Learning",
+    "Offline Reinforcement Learning"
+   ]
+  },
+  {
+   "canonical_term": "Generalization",
+   "category": "task",
+   "aliases": [
+    "out-of-distribution generalization",
+    "OOD generalization",
+    "generalisation",
+    "domain generalization"
+   ],
+   "related_terms": [
+    "Robustness",
+    "Domain Adaptation"
+   ]
+  },
+  {
+   "canonical_term": "Robustness",
+   "category": "task",
+   "aliases": [
+    "robustness to distribution shift",
+    "corruption robustness",
+    "certified robustness"
+   ],
+   "related_terms": [
+    "Adversarial Training"
+   ]
+  },
+  {
+   "canonical_term": "Fairness",
+   "category": "task",
+   "aliases": [
+    "algorithmic fairness",
+    "bias mitigation",
+    "fair machine learning"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "Interpretability",
+   "category": "task",
+   "aliases": [
+    "explainability",
+    "explainable AI",
+    "XAI",
+    "mechanistic interpretability",
+    "feature attribution"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "Hallucination",
+   "category": "task",
+   "aliases": [
+    "factuality",
+    "factual consistency",
+    "faithfulness in language models"
+   ],
+   "related_terms": [
+    "Large Language Models"
+   ]
+  },
+  {
+   "canonical_term": "Alignment",
+   "category": "task",
+   "aliases": [
+    "AI alignment",
+    "safety alignment",
+    "value alignment",
+    "jailbreak"
+   ],
+   "related_terms": [
+    "Reinforcement Learning from Human Feedback"
+   ]
+  },
+  {
+   "canonical_term": "Long-Context Modeling",
+   "category": "task",
+   "aliases": [
+    "long context",
+    "long-context language model",
+    "context length extension",
+    "length generalization"
+   ],
+   "related_terms": [
+    "Attention Mechanism"
+   ]
+  },
+  {
+   "canonical_term": "Molecular Property Prediction",
+   "category": "task",
+   "aliases": [
+    "drug discovery",
+    "protein structure prediction",
+    "molecule generation",
+    "molecular generation"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "Robot Manipulation",
+   "category": "task",
+   "aliases": [
+    "robotic manipulation",
+    "robot learning",
+    "embodied AI",
+    "embodied agent"
+   ],
+   "related_terms": [
+    "Imitation Learning",
+    "Reinforcement Learning"
+   ]
+  },
+  {
+   "canonical_term": "Autonomous Driving",
+   "category": "task",
+   "aliases": [
+    "self-driving",
+    "motion forecasting",
+    "trajectory prediction"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "ImageNet",
+   "category": "dataset",
+   "aliases": [
+    "ImageNet-1K",
+    "ILSVRC",
+    "ImageNet-21K",
+    "ImageNet-1k"
+   ],
+   "related_terms": [
+    "Image Classification"
+   ]
+  },
+  {
+   "canonical_term": "COCO",
+   "category": "dataset",
+   "aliases": [
+    "MS COCO",
+    "MS-COCO",
+    "Microsoft COCO",
+    "COCO dataset"
+   ],
+   "related_terms": [
+    "Object Detection"
+   ]
+  },
+  {
+   "canonical_term": "CIFAR",
+   "category": "dataset",
+   "aliases": [
+    "CIFAR-10",
+    "CIFAR-100",
+    "CIFAR10",
+    "CIFAR100"
+   ],
+   "related_terms": [
+    "Image Classification"
+   ]
+  },
+  {
+   "canonical_term": "MNIST",
+   "category": "dataset",
+   "aliases": [
+    "Fashion-MNIST"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "Cityscapes",
+   "category": "dataset",
+   "aliases": [
+    "Cityscapes dataset"
+   ],
+   "related_terms": [
+    "Semantic Segmentation"
+   ]
+  },
+  {
+   "canonical_term": "ADE20K",
+   "category": "dataset",
+   "aliases": [
+    "ADE20k"
+   ],
+   "related_terms": [
+    "Semantic Segmentation"
+   ]
+  },
+  {
+   "canonical_term": "LAION",
+   "category": "dataset",
+   "aliases": [
+    "LAION-5B",
+    "LAION-400M"
+   ],
+   "related_terms": [
+    "Text-to-Image Generation"
+   ]
+  },
+  {
+   "canonical_term": "GLUE",
+   "category": "dataset",
+   "aliases": [
+    "SuperGLUE",
+    "GLUE benchmark"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "SQuAD",
+   "category": "dataset",
+   "aliases": [
+    "SQuAD 2.0",
+    "Stanford Question Answering Dataset"
+   ],
+   "related_terms": [
+    "Question Answering"
+   ]
+  },
+  {
+   "canonical_term": "MMLU",
+   "category": "dataset",
+   "aliases": [
+    "MMLU-Pro",
+    "Massive Multitask Language Understanding"
+   ],
+   "related_terms": [
+    "Large Language Models"
+   ]
+  },
+  {
+   "canonical_term": "GSM8K",
+   "category": "dataset",
+   "aliases": [
+    "MATH dataset",
+    "grade school math"
+   ],
+   "related_terms": [
+    "Reasoning"
+   ]
+  },
+  {
+   "canonical_term": "HumanEval",
+   "category": "dataset",
+   "aliases": [
+    "MBPP",
+    "HumanEval+"
+   ],
+   "related_terms": [
+    "Code Generation"
+   ]
+  },
+  {
+   "canonical_term": "D4RL",
+   "category": "dataset",
+   "aliases": [
+    "D4RL benchmark"
+   ],
+   "related_terms": [
+    "Offline Reinforcement Learning"
+   ]
+  },
+  {
+   "canonical_term": "Atari",
+   "category": "dataset",
+   "aliases": [
+    "Atari 2600",
+    "Arcade Learning Environment",
+    "ALE"
+   ],
+   "related_terms": [
+    "Reinforcement Learning"
+   ]
+  },
+  {
+   "canonical_term": "MuJoCo",
+   "category": "dataset",
+   "aliases": [
+    "MuJoCo benchmark",
+    "DeepMind Control Suite",
+    "DMControl"
+   ],
+   "related_terms": [
+    "Reinforcement Learning"
+   ]
+  },
+  {
+   "canonical_term": "WMT",
+   "category": "dataset",
+   "aliases": [
+    "WMT14",
+    "WMT16",
+    "WMT19"
+   ],
+   "related_terms": [
+    "Machine Translation"
+   ]
+  },
+  {
+   "canonical_term": "Kinetics",
+   "category": "dataset",
+   "aliases": [
+    "Kinetics-400",
+    "Kinetics-600",
+    "Kinetics-700"
+   ],
+   "related_terms": [
+    "Video Understanding"
+   ]
+  },
+  {
+   "canonical_term": "nuScenes",
+   "category": "dataset",
+   "aliases": [
+    "Waymo Open Dataset",
+    "KITTI"
+   ],
+   "related_terms": [
+    "Autonomous Driving"
+   ]
+  },
+  {
+   "canonical_term": "OGB",
+   "category": "dataset",
+   "aliases": [
+    "Open Graph Benchmark",
+    "ogbn-arxiv",
+    "Cora",
+    "Citeseer"
+   ],
+   "related_terms": [
+    "Graph Neural Network"
+   ]
+  },
+  {
+   "canonical_term": "BraTS",
+   "category": "dataset",
+   "aliases": [
+    "Medical Segmentation Decathlon",
+    "ISIC",
+    "ACDC",
+    "Synapse multi-organ"
+   ],
+   "related_terms": [
+    "Medical Image Segmentation"
+   ]
+  },
+  {
+   "canonical_term": "MS MARCO",
+   "category": "dataset",
+   "aliases": [
+    "BEIR",
+    "Natural Questions",
+    "TREC"
+   ],
+   "related_terms": [
+    "Dense Retrieval"
+   ]
+  },
+  {
+   "canonical_term": "Common Crawl",
+   "category": "dataset",
+   "aliases": [
+    "The Pile",
+    "C4",
+    "FineWeb",
+    "RedPajama"
+   ],
+   "related_terms": [
+    "Pretraining"
+   ]
+  },
+  {
+   "canonical_term": "Accuracy",
+   "category": "metric",
+   "aliases": [
+    "top-1 accuracy",
+    "top-5 accuracy",
+    "classification accuracy"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "F1 Score",
+   "category": "metric",
+   "aliases": [
+    "F1",
+    "F-measure",
+    "macro-F1",
+    "micro-F1"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "BLEU",
+   "category": "metric",
+   "aliases": [
+    "BLEU score",
+    "sacreBLEU"
+   ],
+   "related_terms": [
+    "Machine Translation"
+   ]
+  },
+  {
+   "canonical_term": "ROUGE",
+   "category": "metric",
+   "aliases": [
+    "ROUGE-L",
+    "ROUGE-1"
+   ],
+   "related_terms": [
+    "Text Summarization"
+   ]
+  },
+  {
+   "canonical_term": "Perplexity",
+   "category": "metric",
+   "aliases": [
+    "PPL",
+    "validation perplexity"
+   ],
+   "related_terms": []
+  },
+  {
+   "canonical_term": "Dice Score",
+   "category": "metric",
+   "aliases": [
+    "Dice coefficient",
+    "DSC",
+    "Dice similarity",
+    "IoU",
+    "Jaccard index",
+    "mIoU",
+    "mean intersection over union"
+   ],
+   "related_terms": [
+    "Semantic Segmentation"
+   ]
+  },
+  {
+   "canonical_term": "mAP",
+   "category": "metric",
+   "aliases": [
+    "mean average precision",
+    "average precision",
+    "AP50"
+   ],
+   "related_terms": [
+    "Object Detection"
+   ]
+  },
+  {
+   "canonical_term": "FID",
+   "category": "metric",
+   "aliases": [
+    "Fréchet Inception Distance",
+    "Frechet Inception Distance",
+    "Inception Score"
+   ],
+   "related_terms": [
+    "Text-to-Image Generation"
+   ]
+  },
+  {
+   "canonical_term": "Recall@K",
+   "category": "metric",
+   "aliases": [
+    "Recall@10",
+    "nDCG",
+    "MRR",
+    "mean reciprocal rank"
+   ],
+   "related_terms": [
+    "Dense Retrieval"
+   ]
+  },
+  {
+   "canonical_term": "Expected Calibration Error",
+   "category": "metric",
+   "aliases": [
+    "ECE",
+    "Brier score",
+    "negative log-likelihood"
+   ],
+   "related_terms": [
+    "Uncertainty Estimation"
+   ]
+  }
+ ]
+}

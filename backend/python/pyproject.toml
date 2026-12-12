@@ -22,6 +22,8 @@ dependencies = [
   "grpcio>=1.66",
   "protobuf>=5.28",
   "sentry-sdk[fastapi]>=2.40",
+  "qdrant-client>=1.20.1",
+  "polars>=2.2.0",
 ]
 
 [project.scripts]

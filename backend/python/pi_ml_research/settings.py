@@ -68,6 +68,7 @@ class ModelSettings(BaseModel):
     synthesizer: RoleModel = "sonnet"
     verifier: RoleModel = "haiku"  # a different model than the synthesizer: a second judge
     strategist: RoleModel = "sonnet"
+    enricher: RoleModel = "haiku"  # literature corpus enrichment (retrieval/enrich.py): cheap, run per paper
     chat: str = "sonnet"  # the chat's provider is `chat_provider`
 
     def ref(self, role: str) -> ModelRef:

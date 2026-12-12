@@ -278,6 +278,10 @@ See [pipeline.md](pipeline.md).
 
 Every model call goes through pi, so a new model service is a **pi provider**, and it then works for the chat and for every pipeline role (Settings → Agent). pi-ai ships many providers. One it does not ship is added in `agent/src/runtime.ts` (`models.setProvider`) and registered with the subagent host in `agent/src/pipeline.ts` (`pi.registerProvider`). For tests, the pipelines still accept any `LLMBackend` (`pi_ml_research/llm/base.py`) through `ingest(..., backend=...)` / `analyze(..., backend=...)`. A provider pi-ai does not ship is added in `agent/src/index.ts` with pi-ai's `createProvider()` (see `agent/src/claude-code/provider.ts` for a full example: a provider whose stream function drives a CLI instead of an HTTP API).
 
+## Literature retrieval
+
+`pi_ml_research/retrieval/` is a global search engine over a large paper corpus (title, abstract, metadata), separate from any research: Parquet corpus, optional enrichment (rules or the `enricher` role), an embedded Qdrant collection with five named vectors plus BM25, hybrid search with reranking, and `corpus_*` tools served by `/api/retrieval/*`, the MCP server and the chat agent. See `docs/retrieval.md`.
+
 ## Updates
 
 The installed macOS app updates itself; users do not re-download the dmg. Code: `ui/src/main/updater.ts` (main process), the **General** panel in Settings, the update bar and the release-notes modal (`ui/src/renderer/src/components/Settings.tsx`, `UpdateBar.tsx`, `Updates.tsx`).
