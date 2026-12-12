@@ -7,14 +7,14 @@ import type { Basis, Branch, Step, Trajectory } from './types'
 export const KIND_ICON: Record<string, IconName> = {
   research_created: 'research', corpus_loaded: 'corpus', paper_added: 'add', node_removed: 'remove', node_restored: 'restore',
   entity_linked: 'link', analysis_completed: 'analysis', opportunity_saved: 'opportunity', question_asked: 'question',
-  method_added: 'method', branch_created: 'branch', merge: 'merge', fork: 'fork', note: 'note'
+  method_added: 'method', dataset_added: 'dataset', eval_added: 'eval', branch_created: 'branch', merge: 'merge', fork: 'fork', note: 'note'
 }
 export const KIND_LABEL: Record<string, string> = {
   research_created: 'Research created', corpus_loaded: 'Corpus loaded', paper_added: 'Paper added', node_removed: 'Removed',
   node_restored: 'Restored', entity_linked: 'Entity linked', analysis_completed: 'Analysis', opportunity_saved: 'Opportunity',
-  question_asked: 'Question', method_added: 'Method', branch_created: 'Branch', merge: 'Merge', fork: 'Fork', note: 'Note'
+  question_asked: 'Question', method_added: 'Method', dataset_added: 'Dataset', eval_added: 'Eval', branch_created: 'Branch', merge: 'Merge', fork: 'Fork', note: 'Note'
 }
-export const BRANCH_ICON: Record<string, IconName> = { main: 'branch', question: 'question', method: 'method', branch: 'branch' }
+export const BRANCH_ICON: Record<string, IconName> = { main: 'branch', question: 'question', method: 'method', dataset: 'dataset', eval: 'eval', branch: 'branch' }
 
 const PALETTE = ['#4c6ef5', '#12b886', '#f08c00', '#e64980', '#15aabf', '#7950f2', '#82c91e', '#fd7e14', '#228be6', '#be4bdb']
 

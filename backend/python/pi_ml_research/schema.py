@@ -348,7 +348,7 @@ class Step(BaseModel):
     branch: str = "main"
     kind: str = Field(description="The event type: research_created, paper_added, node_removed, node_restored, "
                       "entity_linked, analysis_completed, opportunity_saved, corpus_loaded, question_asked, "
-                      "method_added, branch_created, merge, fork, note.")
+                      "method_added, dataset_added, eval_added, branch_created, merge, fork, note.")
     title: str = ""
     author: str = "you"
     at: str = ""
@@ -361,7 +361,7 @@ class Step(BaseModel):
 
 class Branch(BaseModel):
     name: str
-    kind: Literal["main", "question", "method", "branch"] = "branch"
+    kind: Literal["main", "question", "method", "dataset", "eval", "branch"] = "branch"
     title: str = ""
     head: str | None = None
     base: str | None = None

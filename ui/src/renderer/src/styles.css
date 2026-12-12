@@ -253,6 +253,8 @@ body { background: var(--pmr-bg); }
 .side-row { display: flex; align-items: center; gap: 6px; padding: 3px 10px 3px 8px; margin: 0 6px; border-radius: 5px; font-size: 13px; cursor: pointer; min-width: 0; user-select: none; }
 .side-row:hover { background: var(--pmr-hover); }
 .side-row.selected { background: var(--pmr-selected); }
+.side-row.side-tool { cursor: default; padding-left: 26px; }
+.side-others { border-top: 1px solid var(--pmr-border); margin-top: 6px; }
 .side-row.merged .side-name { color: var(--pmr-muted); }
 .side-check { width: 12px; flex-shrink: 0; display: inline-flex; align-items: center; color: var(--mantine-color-text); }
 .side-icon { width: 14px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }

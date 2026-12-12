@@ -36,6 +36,8 @@ export function TrajContextMenu() {
       {step && <button onClick={() => { close(); s.openDialog({ kind: 'branch', from: step.id }) }}>New branch from here…</button>}
       {step && <button onClick={() => { close(); s.openDialog({ kind: 'question', from: step.id }) }}>Ask a question from here…</button>}
       {step && <button onClick={() => { close(); s.openDialog({ kind: 'method', from: step.id }) }}>Add a method from here…</button>}
+      {step && <button onClick={() => { close(); s.openDialog({ kind: 'dataset', from: step.id }) }}>Add a dataset from here…</button>}
+      {step && <button onClick={() => { close(); s.openDialog({ kind: 'eval', from: step.id }) }}>Add an eval from here…</button>}
       {step && <button onClick={() => { close(); s.openDialog({ kind: 'fork', from: step.id }) }}>Fork research from here…</button>}
     </div>
   )

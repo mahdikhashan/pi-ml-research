@@ -1,4 +1,4 @@
-// Toolbar dialogs of the Trajectory view: New branch, Ask question, Add method, Fork, Merge, Checkout.
+// Toolbar dialogs of the Trajectory view: New branch, Ask question, Add method, Add dataset, Add eval, Fork, Merge, Checkout.
 // Each one is a single request to the trajectory API under /api/r/{slug} (branches, questions, methods, fork, merge, checkout).
 import { Button, Group, Modal, MultiSelect, SegmentedControl, Select, Stack, Switch, Text, TextInput, Textarea } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
@@ -33,6 +33,8 @@ export function TrajectoryDialogs({ dlg, onClose }: { dlg: DialogState | null; o
       <NewBranch opened={dlg?.kind === 'branch'} from={dlg?.from} onClose={onClose} />
       <AskQuestion opened={dlg?.kind === 'question'} from={dlg?.from} onClose={onClose} />
       <AddMethod opened={dlg?.kind === 'method'} from={dlg?.from} onClose={onClose} />
+      <AddDataset opened={dlg?.kind === 'dataset'} from={dlg?.from} onClose={onClose} />
+      <AddEval opened={dlg?.kind === 'eval'} from={dlg?.from} onClose={onClose} />
       <Fork opened={dlg?.kind === 'fork'} from={dlg?.from} onClose={onClose} />
       <Merge opened={dlg?.kind === 'merge'} source={dlg?.branch} onClose={onClose} />
       <Checkout opened={dlg?.kind === 'checkout'} branch={dlg?.branch} onClose={onClose} />
@@ -146,6 +148,86 @@ function AddMethod({ opened, from, onClose }: { opened: boolean; from?: string; 
         </div>
         <Text size="xs" c="dimmed">Creates and checks out an m/ branch with a method step; the method joins the graph with links to what it builds on.</Text>
         <Group justify="flex-end"><Button onClick={submit} loading={busy} disabled={!name.trim() || !description.trim()}>Add method</Button></Group>
+      </Stack>
+    </Modal>
+  )
+}
+
+/** Picker options from the graph: nodes of the given kinds, grouped by kind. */
+function useNodeOptions(kinds: Record<string, string>) {
+  const nodes = useStore((s) => s.nodes)
+  return useMemo(() => {
+    const groups: Record<string, { value: string; label: string }[]> = Object.fromEntries(Object.values(kinds).map((g) => [g, []]))
+    for (const n of Object.values(nodes)) if (kinds[n.kind]) groups[kinds[n.kind]].push({ value: n.id, label: truncate(n.label, 90) })
+    return Object.entries(groups).filter(([, items]) => items.length).map(([group, items]) => ({ group, items: items.sort((a, b) => a.label.localeCompare(b.label)) }))
+  }, [nodes])
+}
+
+function AddDataset({ opened, from, onClose }: { opened: boolean; from?: string; onClose: () => void }) {
+  const slug = useStore((s) => s.slug)
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [usedBy, setUsedBy] = useState<string[]>([])
+  const { busy, run } = useRun()
+  useEffect(() => { if (opened) { setName(''); setDescription(''); setUsedBy([]) } }, [opened])
+  const options = useNodeOptions({ method: 'Methods', paper: 'Papers' })
+  const submit = () => run('Could not add the dataset', async () => {
+    const r = await api.post<{ branch: Branch; step: Step; node_id: string }>(`/api/r/${slug}/datasets`, {
+      name: name.trim(), description: description.trim(), used_by: usedBy, ...(from ? { from } : {})
+    })
+    await after(r.step)
+    notifications.show({ title: `Branch ${r.branch?.name ?? ''} checked out`, message: `Dataset ${name.trim()} added.` })
+    startChat()
+    onClose()
+  })
+  return (
+    <Modal opened={opened} onClose={onClose} title="Add a dataset" size="lg">
+      <Stack>
+        <StepLabel id={from} />
+        <TextInput label="Name" placeholder="e.g. Household tool-use tasks" value={name} onChange={(e) => setName(e.currentTarget.value)} data-autofocus />
+        <Textarea label="Description" description="What it contains, size, where it comes from" autosize minRows={2} value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
+        <MultiSelect label="Used by" description="Methods or papers that are evaluated on it" placeholder={usedBy.length ? '' : 'Search methods and papers'} data={options}
+          value={usedBy} onChange={setUsedBy} searchable clearable limit={60} nothingFoundMessage="Nothing matches" comboboxProps={{ withinPortal: true }} />
+        <Text size="xs" c="dimmed">Creates and checks out a d/ branch with a dataset step; the dataset joins the graph and the gap matrix.</Text>
+        <Group justify="flex-end"><Button onClick={submit} loading={busy} disabled={!name.trim() || !description.trim()}>Add dataset</Button></Group>
+      </Stack>
+    </Modal>
+  )
+}
+
+function AddEval({ opened, from, onClose }: { opened: boolean; from?: string; onClose: () => void }) {
+  const slug = useStore((s) => s.slug)
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [metric, setMetric] = useState('')
+  const [datasets, setDatasets] = useState<string[]>([])
+  const [evaluates, setEvaluates] = useState<string[]>([])
+  const { busy, run } = useRun()
+  useEffect(() => { if (opened) { setName(''); setDescription(''); setMetric(''); setDatasets([]); setEvaluates([]) } }, [opened])
+  const datasetOptions = useNodeOptions({ dataset: 'Datasets' })
+  const targetOptions = useNodeOptions({ method: 'Methods', paper: 'Papers' })
+  const submit = () => run('Could not add the eval', async () => {
+    const r = await api.post<{ branch: Branch; step: Step; node_id: string }>(`/api/r/${slug}/evals`, {
+      name: name.trim(), description: description.trim(), ...(metric.trim() ? { metric: metric.trim() } : {}), datasets, evaluates, ...(from ? { from } : {})
+    })
+    await after(r.step)
+    notifications.show({ title: `Branch ${r.branch?.name ?? ''} checked out`, message: `Eval ${name.trim()} added.` })
+    startChat()
+    onClose()
+  })
+  return (
+    <Modal opened={opened} onClose={onClose} title="Add an eval" size="lg">
+      <Stack>
+        <StepLabel id={from} />
+        <TextInput label="Name" placeholder="e.g. Tool-call accuracy" value={name} onChange={(e) => setName(e.currentTarget.value)} data-autofocus />
+        <Textarea label="Description" description="How the evaluation is run" autosize minRows={2} value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
+        <TextInput label="Metric" description="Optional" placeholder="e.g. exact match, pass@1" value={metric} onChange={(e) => setMetric(e.currentTarget.value)} />
+        <MultiSelect label="Runs on" description="Datasets in this research" placeholder={datasets.length ? '' : 'Search datasets'} data={datasetOptions}
+          value={datasets} onChange={setDatasets} searchable clearable limit={60} nothingFoundMessage="No dataset yet. Add one first." comboboxProps={{ withinPortal: true }} />
+        <MultiSelect label="Evaluates" description="Methods or papers it scores" placeholder={evaluates.length ? '' : 'Search methods and papers'} data={targetOptions}
+          value={evaluates} onChange={setEvaluates} searchable clearable limit={60} nothingFoundMessage="Nothing matches" comboboxProps={{ withinPortal: true }} />
+        <Text size="xs" c="dimmed">Creates and checks out an e/ branch with an eval step; the eval joins the graph as a task linked to its datasets and the methods it scores.</Text>
+        <Group justify="flex-end"><Button onClick={submit} loading={busy} disabled={!name.trim() || !description.trim()}>Add eval</Button></Group>
       </Stack>
     </Modal>
   )

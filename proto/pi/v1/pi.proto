@@ -103,6 +103,7 @@ message PromptRequest {
   string cwd = 9;
   repeated McpServer mcp_servers = 10;
   string claude_path = 11;
+  repeated string disabled_tools = 12;  // tool names (research or MCP) the researcher turned off
 }
 
 message ChatRef {
@@ -155,6 +156,11 @@ message McpStatusRequest {
 message McpStatusResponse {
   map<string, string> status = 1;  // name -> connected | failed
   map<string, int32> tools = 2;    // name -> tool count
+  map<string, ToolNames> tool_names = 3;  // server name -> the names of its tools, as the chat sees them
+}
+
+message ToolNames {
+  repeated string names = 1;
 }
 
 // ---- credentials and sign-in ---------------------------------------------------------------------

@@ -110,6 +110,8 @@ class Settings(BaseModel):
     user_name: str = "you"
     # MCP servers for the chat agent. None (older files) is filled from neurips_mcp/neurips_mcp_command.
     mcp_servers: list[McpServer] | None = None
+    # Tools the chat agent must not have (research tool names, or <server>_<tool> for MCP tools).
+    disabled_tools: list[str] = Field(default_factory=list)
     # Deprecated: read once into mcp_servers; kept so older files and readers keep working.
     neurips_mcp: bool = True
     neurips_mcp_command: list[str] = Field(default_factory=lambda: list(NEURIPS_MCP_COMMAND))

@@ -40,6 +40,7 @@ export interface PromptInput {
   cwd: string;
   mcp_servers: McpServerSpec[];
   claude_path?: string;
+  disabled_tools?: string[];
 }
 
 interface ChatState {
@@ -210,7 +211,8 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
 
     const external = await mcpTools(cmd.mcp_servers, log);
     emit({ kind: "init", mcp: { "pi-ml-research": "connected", ...external.status }, provider: cmd.model.provider, model: cmd.model.id, packages: activePackages().map((p) => p.id) });
-    const tools = [...researchTools(() => chat!.ctx), ...external.tools];
+    const off = new Set(cmd.disabled_tools ?? []);
+    const tools = [...researchTools(() => chat!.ctx), ...external.tools].filter((t) => !off.has(t.name));
 
     // A new system prompt or tool set (prompt override, MCP servers) needs a new session; the history carries over.
     const key = JSON.stringify([cmd.system_prompt, tools.map((t) => t.name)]);

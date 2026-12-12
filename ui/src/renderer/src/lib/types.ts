@@ -34,14 +34,14 @@ export interface Opportunity { id: string; title: string; kind: string; rational
 
 // Research trajectory (Lineage → Trajectory): shapes of the /api/r/{slug} trajectory endpoints.
 export type StepKind = 'research_created' | 'paper_added' | 'node_removed' | 'node_restored' | 'entity_linked' | 'analysis_completed'
-  | 'opportunity_saved' | 'corpus_loaded' | 'question_asked' | 'method_added' | 'branch_created' | 'merge' | 'fork' | 'note'
+  | 'opportunity_saved' | 'corpus_loaded' | 'question_asked' | 'method_added' | 'dataset_added' | 'eval_added' | 'branch_created' | 'merge' | 'fork' | 'note'
 export interface StepRefs { papers: string[]; methods: string[]; questions: string[]; opportunities: string[] }
 export interface Stats { likes: number; comments: number }
 export interface Step {
   id: string; parents: string[]; branch: string; kind: StepKind | string; title: string; author: string; at: string
   payload: Record<string, any>; refs: StepRefs; stats: Stats; status?: 'verified' | 'disputed' | null
 }
-export type BranchKind = 'main' | 'question' | 'method' | 'branch'
+export type BranchKind = 'main' | 'question' | 'method' | 'dataset' | 'eval' | 'branch'
 export interface Branch {
   name: string; kind: BranchKind | string; title?: string | null; head: string; base: string | null; created_at: string
   ahead: number; behind: number; merged_into: string | null; stats: Stats
@@ -58,6 +58,7 @@ export interface Annotation { id: string; target: { type: AnnotationTargetType; 
 export interface StepDiff {
   papers_added: { id: string; title: string }[]; papers_removed: { id: string; title: string }[]
   methods_added: { id: string; label: string }[]; methods_removed: { id: string; label: string }[]
+  datasets_added?: { id: string; label: string }[]; evals_added?: { id: string; label: string }[]
   questions_added: { id: string; label: string }[]; opportunities_added: { id: string; title: string }[]
 }
 export interface StepDetail { step: Step; diff: StepDiff; links: StepLink[]; annotations: Annotation[] }

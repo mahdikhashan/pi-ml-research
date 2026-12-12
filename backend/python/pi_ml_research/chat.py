@@ -90,6 +90,7 @@ class ChatRunner:
         # MCP server status as last reported by the service (a chat's `init` event or a check).
         self.mcp_status: dict[str, str] = {}
         self.mcp_checked_at: str | None = None
+        self.mcp_tool_names: dict[str, list[str]] = {}  # server -> tool names, from the last check
         self.calls: dict[str, object] = {}  # chat id -> the running Prompt stream
 
     def providers(self) -> list[dict]:
@@ -104,7 +105,9 @@ class ChatRunner:
     def check_mcp(self) -> dict:
         r = on_error(lambda: service.call("McpStatus", pi_pb2.McpStatusRequest(servers=_mcp_servers()), timeout=180))
         self._set_mcp_status(dict(r.status))
-        return {"status": self.mcp_status, "tools": dict(r.tools), "checked_at": self.mcp_checked_at}
+        self.mcp_tool_names = {k: list(v.names) for k, v in r.tool_names.items()}
+        return {"status": self.mcp_status, "tools": dict(r.tools), "tool_names": self.mcp_tool_names,
+                "checked_at": self.mcp_checked_at}
 
     def _set_mcp_status(self, status: dict) -> None:
         self.mcp_status = {k: v for k, v in status.items() if k != "pi-ml-research"}
@@ -196,6 +199,7 @@ class ChatRunner:
                 chat_id=chat_id, research=slug, api=self.api_url, system_prompt=compose("chat"), model=_chat_model(),
                 text=_context_text(ui_context) + text + "".join(f"\n(Attached image: {Path(i).name})" for i in images),
                 images=imgs, state_path=str(state), cwd=str(ws.dir), mcp_servers=_mcp_servers(), claude_path=claude_path,
+                disabled_tools=list(load_settings().disabled_tools),
             )
             stream = service.stream("Prompt", req)
             self.calls[chat_id] = stream

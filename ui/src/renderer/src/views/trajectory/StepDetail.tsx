@@ -42,7 +42,7 @@ function useLabel(d: Detail | null) {
     const extra = new Map<string, string>()
     if (d) {
       for (const x of [...d.diff.papers_added, ...d.diff.papers_removed, ...d.diff.opportunities_added]) extra.set(x.id, x.title)
-      for (const x of [...d.diff.methods_added, ...d.diff.methods_removed, ...d.diff.questions_added]) extra.set(x.id, x.label)
+      for (const x of [...d.diff.methods_added, ...d.diff.methods_removed, ...(d.diff.datasets_added ?? []), ...(d.diff.evals_added ?? []), ...d.diff.questions_added]) extra.set(x.id, x.label)
     }
     return (id: string) => papers[id]?.title || nodes[id]?.label || questions.find((q) => q.id === id)?.label || extra.get(id) || id
   }, [d, papers, nodes, questions])
@@ -122,11 +122,13 @@ function StepTab({ d, stepId, color }: { d: Detail | null; stepId: string; color
 }
 
 function Changes({ d }: { d: Detail }) {
-  const rows: { sign: '+' | '−'; type: 'papers' | 'methods' | 'questions' | 'opportunities'; id: string; text: string }[] = [
+  const rows: { sign: '+' | '−'; type: 'papers' | 'methods' | 'datasets' | 'evals' | 'questions' | 'opportunities'; id: string; text: string }[] = [
     ...d.diff.papers_added.map((x) => ({ sign: '+' as const, type: 'papers' as const, id: x.id, text: x.title })),
     ...d.diff.papers_removed.map((x) => ({ sign: '−' as const, type: 'papers' as const, id: x.id, text: x.title })),
     ...d.diff.methods_added.map((x) => ({ sign: '+' as const, type: 'methods' as const, id: x.id, text: x.label })),
     ...d.diff.methods_removed.map((x) => ({ sign: '−' as const, type: 'methods' as const, id: x.id, text: x.label })),
+    ...(d.diff.datasets_added ?? []).map((x) => ({ sign: '+' as const, type: 'datasets' as const, id: x.id, text: x.label })),
+    ...(d.diff.evals_added ?? []).map((x) => ({ sign: '+' as const, type: 'evals' as const, id: x.id, text: x.label })),
     ...d.diff.questions_added.map((x) => ({ sign: '+' as const, type: 'questions' as const, id: x.id, text: x.label })),
     ...d.diff.opportunities_added.map((x) => ({ sign: '+' as const, type: 'opportunities' as const, id: x.id, text: x.title }))
   ]
@@ -138,7 +140,7 @@ function Changes({ d }: { d: Detail }) {
         <Group key={i} gap={8} wrap="nowrap" className="change-row">
           <span className={r.sign === '+' ? 'chg-add' : 'chg-del'}>{r.sign}</span>
           <Badge size="xs" variant="light" color="gray" w={86}>{r.type.replace(/s$/, '')}</Badge>
-          <Anchor size="sm" onClick={() => openRef(r.type === 'methods' ? 'node' : r.type, r.id)} lineClamp={1}>{r.text}</Anchor>
+          <Anchor size="sm" onClick={() => openRef(r.type === 'methods' || r.type === 'datasets' || r.type === 'evals' ? 'node' : r.type, r.id)} lineClamp={1}>{r.text}</Anchor>
         </Group>
       ))}
     </Stack>

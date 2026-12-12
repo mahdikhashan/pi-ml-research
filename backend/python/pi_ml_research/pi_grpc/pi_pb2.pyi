@@ -106,7 +106,7 @@ class Image(_message.Message):
     def __init__(self, mime_type: _Optional[str] = ..., data: _Optional[bytes] = ...) -> None: ...
 
 class PromptRequest(_message.Message):
-    __slots__ = ("chat_id", "research", "api", "system_prompt", "model", "text", "images", "state_path", "cwd", "mcp_servers", "claude_path")
+    __slots__ = ("chat_id", "research", "api", "system_prompt", "model", "text", "images", "state_path", "cwd", "mcp_servers", "claude_path", "disabled_tools")
     CHAT_ID_FIELD_NUMBER: _ClassVar[int]
     RESEARCH_FIELD_NUMBER: _ClassVar[int]
     API_FIELD_NUMBER: _ClassVar[int]
@@ -118,6 +118,7 @@ class PromptRequest(_message.Message):
     CWD_FIELD_NUMBER: _ClassVar[int]
     MCP_SERVERS_FIELD_NUMBER: _ClassVar[int]
     CLAUDE_PATH_FIELD_NUMBER: _ClassVar[int]
+    DISABLED_TOOLS_FIELD_NUMBER: _ClassVar[int]
     chat_id: str
     research: str
     api: str
@@ -129,7 +130,8 @@ class PromptRequest(_message.Message):
     cwd: str
     mcp_servers: _containers.RepeatedCompositeFieldContainer[McpServer]
     claude_path: str
-    def __init__(self, chat_id: _Optional[str] = ..., research: _Optional[str] = ..., api: _Optional[str] = ..., system_prompt: _Optional[str] = ..., model: _Optional[_Union[Model, _Mapping]] = ..., text: _Optional[str] = ..., images: _Optional[_Iterable[_Union[Image, _Mapping]]] = ..., state_path: _Optional[str] = ..., cwd: _Optional[str] = ..., mcp_servers: _Optional[_Iterable[_Union[McpServer, _Mapping]]] = ..., claude_path: _Optional[str] = ...) -> None: ...
+    disabled_tools: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, chat_id: _Optional[str] = ..., research: _Optional[str] = ..., api: _Optional[str] = ..., system_prompt: _Optional[str] = ..., model: _Optional[_Union[Model, _Mapping]] = ..., text: _Optional[str] = ..., images: _Optional[_Iterable[_Union[Image, _Mapping]]] = ..., state_path: _Optional[str] = ..., cwd: _Optional[str] = ..., mcp_servers: _Optional[_Iterable[_Union[McpServer, _Mapping]]] = ..., claude_path: _Optional[str] = ..., disabled_tools: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class ChatRef(_message.Message):
     __slots__ = ("chat_id",)
@@ -211,7 +213,7 @@ class McpStatusRequest(_message.Message):
     def __init__(self, servers: _Optional[_Iterable[_Union[McpServer, _Mapping]]] = ...) -> None: ...
 
 class McpStatusResponse(_message.Message):
-    __slots__ = ("status", "tools")
+    __slots__ = ("status", "tools", "tool_names")
     class StatusEntry(_message.Message):
         __slots__ = ("key", "value")
         KEY_FIELD_NUMBER: _ClassVar[int]
@@ -226,11 +228,26 @@ class McpStatusResponse(_message.Message):
         key: str
         value: int
         def __init__(self, key: _Optional[str] = ..., value: _Optional[int] = ...) -> None: ...
+    class ToolNamesEntry(_message.Message):
+        __slots__ = ("key", "value")
+        KEY_FIELD_NUMBER: _ClassVar[int]
+        VALUE_FIELD_NUMBER: _ClassVar[int]
+        key: str
+        value: ToolNames
+        def __init__(self, key: _Optional[str] = ..., value: _Optional[_Union[ToolNames, _Mapping]] = ...) -> None: ...
     STATUS_FIELD_NUMBER: _ClassVar[int]
     TOOLS_FIELD_NUMBER: _ClassVar[int]
+    TOOL_NAMES_FIELD_NUMBER: _ClassVar[int]
     status: _containers.ScalarMap[str, str]
     tools: _containers.ScalarMap[str, int]
-    def __init__(self, status: _Optional[_Mapping[str, str]] = ..., tools: _Optional[_Mapping[str, int]] = ...) -> None: ...
+    tool_names: _containers.MessageMap[str, ToolNames]
+    def __init__(self, status: _Optional[_Mapping[str, str]] = ..., tools: _Optional[_Mapping[str, int]] = ..., tool_names: _Optional[_Mapping[str, ToolNames]] = ...) -> None: ...
+
+class ToolNames(_message.Message):
+    __slots__ = ("names",)
+    NAMES_FIELD_NUMBER: _ClassVar[int]
+    names: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, names: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class Credentials(_message.Message):
     __slots__ = ("api_keys", "sign_ins")

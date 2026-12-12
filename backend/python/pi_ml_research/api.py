@@ -212,7 +212,8 @@ def agent_refresh_models() -> dict:
 
 @app.get("/api/agent/mcp-status")
 def agent_mcp_status() -> dict:
-    return {"status": runner.mcp_status, "checked_at": runner.mcp_checked_at}
+    return {"status": runner.mcp_status, "tools": {k: len(v) for k, v in runner.mcp_tool_names.items()},
+            "tool_names": runner.mcp_tool_names, "checked_at": runner.mcp_checked_at}
 
 
 @app.post("/api/agent/mcp-check")
@@ -591,6 +592,43 @@ def add_method(slug: str, body: AddMethod) -> dict:
         raise HTTPException(400, "name is empty")
     return _traj(lambda: trajectory.add_method(ws, body.name.strip(), body.description, body.builds_on,
                                                body.formalization, body.basis, body.from_))
+
+
+class AddDataset(BaseModel):
+    name: str
+    description: str = ""
+    used_by: list[str] = []
+    from_: str | None = Field(None, alias="from")
+
+    model_config = {"populate_by_name": True}
+
+
+@app.post("/api/r/{slug}/datasets")
+def add_dataset(slug: str, body: AddDataset) -> dict:
+    ws = ws_or_404(slug)
+    if not body.name.strip():
+        raise HTTPException(400, "name is empty")
+    return _traj(lambda: trajectory.add_dataset(ws, body.name.strip(), body.description, body.used_by, body.from_))
+
+
+class AddEval(BaseModel):
+    name: str
+    description: str = ""
+    metric: str | None = None
+    datasets: list[str] = []
+    evaluates: list[str] = []
+    from_: str | None = Field(None, alias="from")
+
+    model_config = {"populate_by_name": True}
+
+
+@app.post("/api/r/{slug}/evals")
+def add_eval(slug: str, body: AddEval) -> dict:
+    ws = ws_or_404(slug)
+    if not body.name.strip():
+        raise HTTPException(400, "name is empty")
+    return _traj(lambda: trajectory.add_eval(ws, body.name.strip(), body.description, body.metric, body.datasets,
+                                             body.evaluates, body.from_))
 
 
 class Merge(BaseModel):
