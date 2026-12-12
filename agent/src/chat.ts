@@ -43,7 +43,8 @@ export interface PromptInput {
   claude_path?: string;
   disabled_tools?: string[];
   on_demand_mcp_servers?: McpServerSpec[];
-  mcp_on_demand?: boolean;
+  mcp_auto_on?: boolean;
+  approved_mcp_servers?: string[];
 }
 
 interface ChatState {
@@ -219,7 +220,7 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
     emit({ kind: "init", mcp: { "pi-ml-research": "connected", ...external.status }, provider: cmd.model.provider, model: cmd.model.id, packages: activePackages().map((p) => p.id) });
     const off = new Set(cmd.disabled_tools ?? []);
     const sleeping = cmd.on_demand_mcp_servers ?? [];
-    chat.onDemand.configure(sleeping, !!cmd.mcp_on_demand, off);
+    chat.onDemand.configure(sleeping, !!cmd.mcp_auto_on, new Set(cmd.approved_mcp_servers ?? []), off);
     const gateway = sleeping.length ? onDemandTools(sleeping, () => chat!.onDemand) : [];
     const tools = [...researchTools(() => chat!.ctx), ...external.tools, ...gateway].filter((t) => !off.has(t.name));
 

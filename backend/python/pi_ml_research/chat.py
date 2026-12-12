@@ -225,7 +225,8 @@ class ChatRunner:
                 chat_id=chat_id, research=slug, api=self.api_url, system_prompt=compose("chat"), model=_chat_model(),
                 text=_context_text(ui_context) + text + "".join(f"\n(Attached image: {Path(i).name})" for i in images),
                 images=imgs, state_path=str(state), cwd=str(ws.dir), mcp_servers=_mcp_servers(), claude_path=claude_path,
-                on_demand_mcp_servers=_on_demand_mcp(), mcp_on_demand=load_settings().mcp_on_demand,
+                on_demand_mcp_servers=_on_demand_mcp(), mcp_auto_on=load_settings().mcp_auto_on,
+                approved_mcp_servers=[str(n) for n in (ui_context or {}).get("approved_mcp") or []],
                 disabled_tools=list(load_settings().disabled_tools),
             )
             stream = service.stream("Prompt", req)

@@ -24,8 +24,8 @@ export interface Settings {
   mcp_servers: McpServer[] | null
   /** Chat tools turned off: research tool names, or <server>_<tool> for MCP tools. */
   disabled_tools?: string[]
-  /** May the agent turn a switched-off MCP server on for one reply? Missing on older backends: yes. */
-  mcp_on_demand?: boolean
+  /** May the agent start a switched-off MCP server without asking? Missing: no. */
+  mcp_auto_on?: boolean
   neurips_mcp: boolean
   neurips_mcp_command: string[]
   /** Author of steps, comments and likes in the research trajectory. Missing on older backends. */
