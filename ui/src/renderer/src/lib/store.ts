@@ -107,6 +107,8 @@ interface State {
   closePdf: (paper: string) => void
   /** What the chat is told about each open paper (GET …/pdf/context). */
   pdfContexts: Record<string, PdfContext>
+  /** A place in an open paper to scroll to and blink (a reference clicked in the chat). */
+  pdfFlash: { paper: string; page: number; rects: number[][]; n: number } | null
   /** A part of the open paper the researcher picked (selected text, a figure, a table): it goes with the next message. */
   pdfPick: { paper: string; page: number; kind: string; label: string; text: string } | null
   highlightsRev: number
@@ -216,7 +218,7 @@ export const useStore = create<State>((set, get) => ({
     localStorage.setItem('pmr.slug', slug)
     // A reload of the same research (records {reload: true}, e.g. after a checkout) keeps the selected step.
     const sameResearch = get().slug === slug && get().trajectory?.research === slug
-    set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null, side: null, pdfPick: null, pdfContexts: {},
+    set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null, side: null, pdfPick: null, pdfFlash: null, pdfContexts: {},
       pdfs: JSON.parse(localStorage.getItem(`pmr.pdfs.${slug}`) || '[]'), pdf: (() => { const open: string[] = JSON.parse(localStorage.getItem(`pmr.pdfs.${slug}`) || '[]'); return open.length ? { paper: open[open.length - 1] } : null })(),
       focusedQuestion: null, chat: { ...get().chat, id: null, messages: [], busy: false }, preview: null, selectedStep: sameResearch ? get().selectedStep : null })
     if (get().trajectory?.research !== slug) set({ trajectory: null, trajectoryError: null })
@@ -293,6 +295,7 @@ export const useStore = create<State>((set, get) => ({
   pdfs: [],
   pdfContexts: {},
   pdfPick: null,
+  pdfFlash: null,
   closePdf: (paper) => {
     const { slug, pdfs, pdf, pdfPick } = get()
     const left = pdfs.filter((p) => p !== paper)

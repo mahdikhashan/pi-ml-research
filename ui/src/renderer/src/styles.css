@@ -393,3 +393,8 @@ html.not-mac .topbar, html.not-mac .update-bar { padding-left: 12px; }
 .pdf-text span { position: absolute; display: block; white-space: pre; overflow: hidden; color: transparent; line-height: 1; cursor: text; user-select: text; }
 .pdf-text span::selection { background: rgba(77, 171, 247, .35); }
 .pdf-ai.question, .pdf-ai.contribution, .pdf-highlight { pointer-events: none; }
+/* A reference to the paper in a reply, and the place it points to blinking in the PDF. */
+.chat-pdf-ref { border: 0; padding: 0; background: none; font: inherit; color: var(--pmr-accent); text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.chat-pdf-ref:hover { text-decoration-style: solid; }
+.pdf-flash { position: absolute; z-index: 4; pointer-events: none; border: 2px solid #f08c00; border-radius: 4px; background: rgba(255, 212, 59, .32); animation: pmr-flash .7s ease-in-out 4 both; }
+@keyframes pmr-flash { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }

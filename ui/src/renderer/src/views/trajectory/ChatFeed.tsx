@@ -12,6 +12,7 @@ import remarkMath from 'remark-math'
 import { api, apiBase } from '../../lib/api'
 import { prepareMath } from '../../lib/math'
 import { contextLabel, withPdfFacts } from '../../lib/pdfContext'
+import { paperOfReply, PDF_HREF, remarkPdfRefs, showInPdf } from '../../lib/pdfRefs'
 import { useSettings } from '../../lib/settings'
 import { idsInText, mentionIndex, PAPER_HREF, refsOfParts, remarkPaperMentions, type MentionIndex } from '../../lib/paperMentions'
 import { usePaperLookup } from '../../lib/usePaperLookup'
@@ -341,11 +342,15 @@ function imgSrc(u: string): string {
 }
 
 /** Markdown for a text part: the "as an opportunity" marker and paper mentions become inline buttons. */
-function markdownComponents(onOpen: () => void, mentions: MentionIndex, target: 'chat' | 'side') {
+function markdownComponents(onOpen: () => void, mentions: MentionIndex, target: 'chat' | 'side', pdf?: string) {
   return {
     a: ({ node: _node, href, children, ...rest }: any) => {
       const paper = href?.startsWith(PAPER_HREF) ? mentions.byId.get(decodeURIComponent(href.slice(PAPER_HREF.length))) : undefined
       if (paper) return <PaperChip paper={paper} onRelated={(text) => void postMessage(text, [], {}, true, target)}>{children}</PaperChip>
+      if (pdf && href?.startsWith(PDF_HREF)) {
+        const [kind, ref] = href.slice(PDF_HREF.length).split(':')
+        return <button type="button" className="chat-pdf-ref" title="Show in the PDF" onClick={() => void showInPdf(pdf, kind, decodeURIComponent(ref))}>{children}</button>
+      }
       return href === OPPORTUNITY_HREF ? (
         <Tooltip label="Open this opportunity in the Opportunities page" openDelay={300}>
           <button type="button" className="chat-inline-action" onClick={onOpen}>
@@ -370,8 +375,9 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
   // Kept stable across renders: new component functions would remount every button and close an open menu.
   const partsRef = useRef<ChatPart[]>([])
   const target = useContext(ChatTarget)
-  const components = useMemo(() => markdownComponents(() => openOpportunity(partsRef.current), mentions, target), [mentions, target])
-  const plugins = useMemo(() => [remarkGfm, remarkMath, remarkPaperMentions(mentions)], [mentions])
+  const pdf = m.role === 'assistant' ? paperOfReply(m, s[target]?.messages ?? []) : undefined
+  const components = useMemo(() => markdownComponents(() => openOpportunity(partsRef.current), mentions, target, pdf), [mentions, target, pdf])
+  const plugins = useMemo(() => [remarkGfm, remarkMath, remarkPaperMentions(mentions), ...(pdf ? [remarkPdfRefs] : [])], [mentions, pdf])
   const copy = async () => {
     await navigator.clipboard.writeText(m.text)
     setCopied(true)

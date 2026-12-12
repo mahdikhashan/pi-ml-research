@@ -208,6 +208,8 @@ The loop is [pi](https://github.com/earendil-works/pi)'s `Agent` (`pi-agent-core
 
 **Open PDFs and chat context.** Several PDFs stay open as tabs in the PDF page (remembered per research), each keeping its place. The page on screen is the chat's default subject (`ui context.active_pdf`); the first message about a paper carries its facts (`GET …/pdf/context`: record, venue, sections, captions, code, contributions, questions, references). A selection takes over: text selected on a page (an invisible word layer from `GET …/pdf/words`), a figure/table/formula picked with “Ask about this” (`selected_part`), or a paper or node selected elsewhere. The composer shows which.
 
+**References in replies.** "Figure 1", "Table 2", "Eq. 13", "§2.1", "page 3" and quoted passages in a reply are links (`lib/pdfRefs.ts`, matched in the UI, so any model and older replies work). The paper is the one the turn's tools read, else the one open when it was asked. A click asks `GET …/pdf/locate` (caption, equation number, heading or exact words; widened to the whole figure, table or formula by the layout model when installed), scrolls there and blinks.
+
 **Maths in replies.** `$…$`, `$$…$$`, `\(…\)` and `\[…\]` are rendered with KaTeX (`lib/math.ts`, `remark-math`, `rehype-katex`); prices such as `$5` and code are left as written.
 
 **Errors in the chat.** A failed or stopped reply shows a card (`components/ChatError.tsx`): what happened in plain words, what to do, **Try again** (re-sends the last message), a settings shortcut for sign-in or model problems, and the raw message under Details. A stopped reply is not styled as an error. A failed tool call shows its first line without being opened.

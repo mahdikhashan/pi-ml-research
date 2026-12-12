@@ -982,6 +982,12 @@ def pdf_words(slug: str, paper: str, page: int) -> dict:
     return {"words": _pdf_call(lambda: pdf_ai.words(paper, page))}
 
 
+@app.get("/api/r/{slug}/pdf/locate")
+def pdf_locate(slug: str, paper: str, kind: str, ref: str) -> dict:
+    ws_or_404(slug)
+    return _pdf_call(lambda: pdf_ai.locate(paper, kind, ref))
+
+
 @app.get("/api/r/{slug}/author")
 def author_papers(slug: str, name: str) -> dict:
     return pdf_ai.author(ws_or_404(slug), name)

@@ -523,3 +523,86 @@ def words(paper_id: str, number: int) -> list[list]:
             raise ValueError(f"page {number} of {doc.page_count}")
         page = doc[number - 1]
         return [[*_frac(w[:4], page), w[4]] for w in page.get_text("words")]
+
+
+# ---- finding what a reply refers to ------------------------------------------------------------------------
+
+_KIND_WORDS = {"figure": r"(?:Figure|FIGURE|Fig\.)", "table": r"(?:Table|TABLE)", "algorithm": r"(?:Algorithm|ALGORITHM)"}
+
+
+def _union(rects: list) -> list[float]:
+    return [min(r[0] for r in rects), min(r[1] for r in rects), max(r[2] for r in rects), max(r[3] for r in rects)]
+
+
+def _caption_at(page, kind: str, ref: str):
+    number = re.escape(ref)
+    end = r"(?![\w.]?\d)" if kind == "algorithm" else r"\s*(?:\([a-z]\)\s*)?[.:|]"
+    for block in page.get_text("blocks"):
+        if re.match(rf"\s*{_KIND_WORDS[kind]}\s*{number}{end}", block[4]):
+            return _frac(block[:4], page)
+    return None
+
+
+def _equation_at(page, ref: str):
+    """Where "(ref)" stands as an equation number (alone at the right of its line, not a mention in a sentence)."""
+    words = page.get_text("words")
+    width = page.rect.width
+    for w in words:
+        if w[4] != f"({ref})" or w[0] < width * 0.3:
+            continue
+        band = [o for o in words if o is not w and min(o[3], w[3]) - max(o[1], w[1]) > (w[3] - w[1]) * 0.4]
+        if any(-2 < w[0] - o[2] < 10 for o in band) or any(-2 < o[0] - w[2] < 30 for o in band):
+            continue
+        two_columns = sum(b[0] > width * 0.5 and b[2] - b[0] < width * 0.45 and len(b[4]) > 100
+                          for b in page.get_text("blocks")) > 0
+        left = (width * 0.52 if w[0] > width * 0.5 else width * 0.08) if two_columns else width * 0.15
+        return _frac((left, w[1] - 14, w[2] + 2, w[3] + 14), page)
+    return None
+
+
+def locate(paper_id: str, kind: str, ref: str) -> dict:
+    """{page, rects} of a figure, table, algorithm, equation, section or page by its number, or of a quoted
+    passage. Rects are fractions of the page; a page reference has none."""
+    ref = ref.strip()
+    if kind == "quote":
+        number, rects = highlights.find_quote(paper_id, ref)
+        return {"page": number, "rects": rects}
+    path = highlights.pdf_path(paper_id)
+    found = None
+    with highlights._lock, pymupdf.open(path) as doc:
+        if kind == "page":
+            if ref.isdigit() and 1 <= int(ref) <= doc.page_count:
+                return {"page": int(ref), "rects": []}
+        else:
+            last = _references_from(doc)
+            for number, page in enumerate(doc, 1):
+                if kind in _KIND_WORDS:
+                    rect = _caption_at(page, kind, ref)
+                elif kind == "equation":
+                    rect = _equation_at(page, ref)
+                elif kind == "section" and number <= last:
+                    rect = next((_frac(b[:4], page) for b in page.get_text("blocks")
+                                 if len(b[4]) < 100 and re.match(rf"{re.escape(ref)}\.?\s+[A-Z]", " ".join(b[4].split()))), None)
+                else:
+                    rect = None
+                if rect:
+                    found = number, rect
+                    break
+    if not found:
+        raise ValueError(f"{kind} {ref} was not found in this PDF")
+    number, rect = found
+    # widen to the figure, table or equation itself, as the layout model sees it (when the model is there)
+    if kind in ("figure", "table", "algorithm", "equation") and model_ready():
+        regions = analyse_page(paper_id, number)["regions"]
+        if kind == "equation":
+            near = [r["rect"] for r in regions if r["kind"] == "formula"
+                    and min(r["rect"][3], rect[3]) > max(r["rect"][1], rect[1])
+                    and min(r["rect"][2], rect[2]) > max(r["rect"][0], rect[0])]
+            if near:  # the number's line, grown to the whole formula
+                rect = _union([*near, [rect[2] - 0.04, rect[1] + 0.01, rect[2], rect[3] - 0.01]])
+        else:
+            pattern = rf"\s*{_KIND_WORDS[kind]}\s*{re.escape(ref)}(?!\d)"
+            near = [r["rect"] for r in regions if r["kind"] == kind and re.match(pattern, r["caption"] or "")]
+            if near:
+                rect = _union([rect, *near])
+    return {"page": number, "rects": [rect]}

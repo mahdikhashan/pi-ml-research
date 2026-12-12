@@ -53,12 +53,24 @@ function PdfView({ paper, shown }: { paper: string; shown: boolean }) {
   const slug = useStore((s) => s.slug)
   const target = useStore((s) => (s.pdf?.paper === paper ? s.pdf : null))
   const rev = useStore((s) => s.highlightsRev)
-  const title = useStore((s) => s.papers[paper]?.title)
+  const title = useStore((s) => s.papers[paper]?.title ?? s.pdfContexts[paper]?.title)
   const [doc, setDoc] = useState<Doc | null>(null)
   const [error, setError] = useState('')
   const pageRefs = useRef<(HTMLDivElement | null)[]>([])
   const ai = usePdfAi(slug, paper)
   const [author, setAuthor] = useState<string | null>(null)
+  const flash = useStore((s) => (s.pdfFlash?.paper === paper ? s.pdfFlash : null))
+  const flashRef = useRef<HTMLDivElement>(null)
+  // scroll to what was referenced once it is drawn; it blinks, then goes
+  useEffect(() => {
+    if (!doc || !flash) return
+    const go = setTimeout(() => {
+      if (flash.rects.length) flashRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+      else pageRefs.current[flash.page - 1]?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    }, 150)
+    const done = setTimeout(() => useStore.setState({ pdfFlash: null }), 3200)
+    return () => { clearTimeout(go); clearTimeout(done) }
+  }, [doc, flash])
   useEffect(() => { setDoc(null); setError('') }, [slug, paper])
   useEffect(() => {
     if (!slug || !paper) return
@@ -85,7 +97,7 @@ function PdfView({ paper, shown }: { paper: string; shown: boolean }) {
     const text = window.getSelection()?.toString().replace(/\s+/g, ' ').trim() ?? ''
     if (text.length >= 3) useStore.setState({ pdfPick: { paper, page, kind: 'text', label: `“${text.length > 40 ? `${text.slice(0, 40)}…` : text}”`, text: text.slice(0, 3000) }, focused: null, selection: [] })
   }
-  const jump = (h: Highlight) => useStore.setState({ pdf: { paper, page: h.page, highlight: h.id } })
+  const jump = (h: Highlight) => useStore.setState({ pdf: { paper, page: h.page, highlight: h.id }, pdfFlash: { paper, page: h.page, rects: h.rects, n: Date.now() } })
   const remove = (h: Highlight) => api.del(`/api/r/${slug}/highlights/${h.id}`).then(
     () => useStore.setState((s) => ({ highlightsRev: s.highlightsRev + 1 })),
     (e) => notifications.show({ color: 'red', title: 'Could not remove the highlight', message: String((e as Error).message ?? e) })
@@ -115,6 +127,9 @@ function PdfView({ paper, shown }: { paper: string; shown: boolean }) {
                 <div key={`${h.id}-${j}`} id={j === 0 ? h.id : undefined} className={`pdf-highlight${target?.highlight === h.id ? ' current' : ''}`} title={h.note ?? h.quote}
                   style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${(r[2] - r[0]) * 100}%`, height: `${(r[3] - r[1]) * 100}%` }} />
               )))}
+              {flash?.page === i + 1 && (flash.rects.length ? flash.rects : [[0, 0, 1, 1]]).map((r, j) => (
+                <div key={`${flash.n}-${j}`} ref={j === 0 ? flashRef : undefined} className="pdf-flash" style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${(r[2] - r[0]) * 100}%`, height: `${(r[3] - r[1]) * 100}%` }} />
+              ))}
               {ai.shown && ai.pages[i + 1] && <PageLayer data={ai.pages[i + 1]} paper={paper} onAuthor={setAuthor} />}
             </div>
           ))}
