@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+import sys
 from pathlib import Path
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -19,12 +20,21 @@ def env(name: str, default: str | None = None) -> str | None:
     return os.environ.get(f"PMR_{name}") or os.environ.get(f"MRH_{name}") or default
 
 
+def _support_dir() -> Path:
+    """Where applications keep their data on this system."""
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support"
+    if sys.platform == "win32":
+        return Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+
+
 def data_dir() -> Path:
     override = env("DATA_DIR")
     if override:
         base = Path(override)
     else:
-        support = Path.home() / "Library" / "Application Support"
+        support = _support_dir()
         base = support / APP_DIR_NAME
         legacy = support / LEGACY_DIR_NAME
         if not base.exists() and legacy.is_dir():

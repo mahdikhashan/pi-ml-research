@@ -6,7 +6,8 @@ import { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, net, saf
 import { spawn, type ChildProcess } from 'node:child_process'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { join, resolve } from 'node:path'
+import { join, resolve, delimiter } from 'node:path'
+import { homedir } from 'node:os'
 import { createSecrets, registerSecretsIpc } from './secrets'
 import { createUpdater, registerUpdaterIpc, type UpdateState } from './updater'
 
@@ -51,11 +52,11 @@ function backendCommand(port: number): { cmd: string; args: string[]; cwd?: stri
     return { cmd, args: [...args, 'serve', '--port', String(port)] }
   }
   if (app.isPackaged) {
-    const bin = join(process.resourcesPath, 'backend', 'pi-ml-research-backend')
+    const bin = join(process.resourcesPath, 'backend', `pi-ml-research-backend${process.platform === 'win32' ? '.exe' : ''}`)
     return { cmd: bin, args: ['serve', '--port', String(port)] }
   }
   const py = resolve(__dirname, '../../../backend/python')
-  const venvBin = join(py, '.venv', 'bin', 'pi-ml-research')
+  const venvBin = process.platform === 'win32' ? join(py, '.venv', 'Scripts', 'pi-ml-research.exe') : join(py, '.venv', 'bin', 'pi-ml-research')
   if (existsSync(venvBin)) return { cmd: venvBin, args: ['serve', '--port', String(port)], cwd: py }
   return { cmd: 'uv', args: ['run', '--project', py, 'pi-ml-research', 'serve', '--port', String(port)], cwd: py }
 }
@@ -65,7 +66,7 @@ async function startBackend(): Promise<string> {
   if (preset) return preset
   const port = await freePort()
   const { cmd, args, cwd } = backendCommand(port)
-  const PATH = [process.env.PATH, `${process.env.HOME}/.local/bin`, '/opt/homebrew/bin', '/usr/local/bin'].filter(Boolean).join(':')
+  const PATH = [process.env.PATH, `${homedir()}/.local/bin`, ...(process.platform === 'win32' ? [] : ['/opt/homebrew/bin', '/usr/local/bin'])].filter(Boolean).join(delimiter)
   return new Promise((res, rej) => {
     // The chat agent (pi sidecar) runs on Node: packaged, that is Electron's own binary in Node mode.
     const agentEnv: Record<string, string> = app.isPackaged
@@ -103,7 +104,8 @@ function createWindow(): void {
     minWidth: 640,
     minHeight: 480,
     title: 'pi-ml-research',
-    titleBarStyle: 'hiddenInset',
+    // macOS draws its traffic lights into our top bar; elsewhere the system's own title bar is kept
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const } : {}),
     backgroundColor: windowBackground(),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, contextIsolation: true }
   })

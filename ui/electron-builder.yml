@@ -18,6 +18,22 @@ extraResources:
   - from: ../agent/app
     to: agent
     filter: ["**/*", "!node_modules/**"]
+linux:
+  icon: build/icon.png
+  target:
+    - target: AppImage
+      arch: [x64]
+  category: Science
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}
+win:
+  icon: build/icon.png
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: ${productName}-${version}-windows-${arch}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
 # Releases are uploaded by .github/workflows/release.yml, not by electron-builder; the app does not
 # use electron-updater. Asset names are part of the release contract (docs/releasing.md).
 publish: null
