@@ -332,3 +332,14 @@ body { background: var(--pmr-bg); }
 .chat-tool-why { margin: 0 0 4px 24px; font-size: 12.5px; color: var(--pmr-muted); overflow-wrap: anywhere; }
 .chat-tool-problem { margin: 4px 0 4px 20px; padding: 8px 10px; border-radius: 8px; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere;
   border: 1px solid color-mix(in srgb, var(--mantine-color-red-6) 30%, transparent); background: color-mix(in srgb, var(--mantine-color-red-6) 6%, var(--pmr-surface)); }
+/* A question that waits on the researcher (components/AskCard.tsx). */
+.ask-card { position: relative; margin: 10px 0 6px; padding: 14px 16px; border: 1px solid var(--pmr-border); border-radius: 14px; background: var(--pmr-surface); }
+.ask-close { position: absolute; top: 8px; right: 8px; }
+.ask-actions { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.ask-yes, .ask-no, .ask-more { display: inline-flex; align-items: center; gap: 10px; border-radius: 8px; padding: 5px 12px; font-size: 13px; }
+.ask-yes { background: var(--mantine-color-text); color: var(--pmr-surface); font-weight: 500; }
+.ask-yes:disabled { opacity: .5; cursor: default; }
+.ask-keys { font-size: 11px; opacity: .65; }
+.ask-no { background: var(--pmr-hover); }
+.ask-more { margin-left: auto; color: var(--pmr-muted); padding: 5px 6px; }
+.ask-more:hover { color: var(--mantine-color-text); }
