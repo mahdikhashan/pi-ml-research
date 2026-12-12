@@ -310,3 +310,8 @@ body { background: var(--pmr-bg); }
 .chg-add, .chg-del { width: 14px; text-align: center; font-weight: 700; font-family: ui-monospace, Menlo, monospace; }
 .chg-add { color: var(--mantine-color-teal-6); }
 .chg-del { color: var(--mantine-color-red-6); }
+/* Side chats (SideChatPage.tsx) and the button that opens one from selected text. */
+.side-pick { position: fixed; z-index: 300; transform: translate(-50%, calc(-100% - 6px)); box-shadow: 0 4px 14px var(--pmr-shadow); }
+.side-quote { border-left: 2px solid var(--pmr-accent); padding-left: 8px; white-space: pre-wrap; }
+.sidechat-row { display: block; width: 100%; padding: 8px 10px; border: 1px solid var(--pmr-border); border-radius: 10px; }
+.sidechat-row:hover { background: var(--pmr-hover); }

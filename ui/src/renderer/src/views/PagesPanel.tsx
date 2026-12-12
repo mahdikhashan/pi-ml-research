@@ -6,6 +6,7 @@ import { ActionIcon, Badge, CloseButton, Menu, Text, Tooltip } from '@mantine/co
 import { useState } from 'react'
 import { GapMatrix } from '../components/GapMatrix'
 import { CitationsPage } from './CitationsPage'
+import { SideChatPage } from './SideChatPage'
 import { Icon, type IconName } from '../components/Icon'
 import { useStore, type PageId } from '../lib/store'
 import { CategoriesPage, OpportunitiesPage, PapersPage, QuestionsPage } from './Explorer'
@@ -21,6 +22,7 @@ const PAGES: { id: PageId; label: string; icon: IconName; desc: string }[] = [
   { id: 'graph', label: 'Graph', icon: 'graph', desc: 'The paper / method / dataset DAG' },
   { id: 'gaps', label: 'Gaps', icon: 'gaps', desc: 'The method × dataset coverage matrix' },
   { id: 'citations', label: 'Citations', icon: 'cite', desc: 'What you will cite, as BibTeX, APA or Markdown' },
+  { id: 'sidechat', label: 'Side chat', icon: 'comment', desc: 'Ask about selected text, apart from the main chat' },
   { id: 'jobs', label: 'Jobs', icon: 'analysis', desc: 'Ingest and analysis runs and their output' },
 ]
 
@@ -110,6 +112,7 @@ export function PagesPanel() {
         {active === 'graph' && <GraphPage />}
         {active === 'gaps' && <div className="gaps-page"><GapMatrix paperIds={null} /></div>}
         {active === 'citations' && <CitationsPage />}
+        {active === 'sidechat' && <SideChatPage />}
         {active === 'jobs' && <JobsPage />}
       </div>
     </div>

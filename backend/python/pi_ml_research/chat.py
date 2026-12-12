@@ -39,7 +39,8 @@ def list_chats(slug: str) -> list[dict]:
     out = []
     for f in d.glob("c_*.json"):
         h = json.loads(f.read_text())
-        out.append({"id": h["id"], "title": h.get("title") or "Chat", "updated": h.get("updated"), "n": len(h.get("messages", []))})
+        out.append({"id": h["id"], "title": h.get("title") or "Chat", "updated": h.get("updated"), "n": len(h.get("messages", [])),
+                    "side": h.get("side")})
     return sorted(out, key=lambda c: c.get("updated") or "", reverse=True)
 
 
@@ -156,6 +157,9 @@ class ChatRunner:
         ws = get_workspace(slug)
         h["messages"].append({"role": "user", "text": text, "images": images, "context": ui_context, "at": now()})
         h["title"] = h.get("title") or text[:60]
+        about = (ui_context or {}).get("side_chat")
+        if about and not h.get("side"):  # a side chat: listed apart, never reopened as the main conversation
+            h["side"] = {"quote": str(about.get("selected_text") or "")[:600]}
         _save_chat(slug, h)
         assistant = {"role": "assistant", "text": "", "tools": [], "parts": [], "at": now()}
 
