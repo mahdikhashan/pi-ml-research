@@ -6,8 +6,11 @@
 import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, Select, Stack, Text, Textarea, Tooltip } from '@mantine/core'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
+import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
 import { api, apiBase } from '../../lib/api'
+import { prepareMath } from '../../lib/math'
 import { useSettings } from '../../lib/settings'
 import { idsInText, mentionIndex, PAPER_HREF, refsOfParts, remarkPaperMentions, type MentionIndex } from '../../lib/paperMentions'
 import { usePaperLookup } from '../../lib/usePaperLookup'
@@ -74,6 +77,8 @@ function openOpportunity(parts: ChatPart[]) {
 }
 
 const HOLD_MS = 1500
+// a formula KaTeX cannot parse stays readable as its source, in red, instead of breaking the reply
+const REHYPE: [typeof rehypeKatex, { throwOnError: boolean; strict: boolean }][] = [[rehypeKatex, { throwOnError: false, strict: false }]]
 
 export function ChatFeed() {
   const s = useStore()
@@ -364,7 +369,7 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
   const partsRef = useRef<ChatPart[]>([])
   const target = useContext(ChatTarget)
   const components = useMemo(() => markdownComponents(() => openOpportunity(partsRef.current), mentions, target), [mentions, target])
-  const plugins = useMemo(() => [remarkGfm, remarkPaperMentions(mentions)], [mentions])
+  const plugins = useMemo(() => [remarkGfm, remarkMath, remarkPaperMentions(mentions)], [mentions])
   const copy = async () => {
     await navigator.clipboard.writeText(m.text)
     setCopied(true)
@@ -429,8 +434,8 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
         if (part.kind === 'steer') return <div key={`p${i}`} className="chat-user-row"><div className="chat-msg user">{part.text}</div></div>
         return (
           <div key={`p${i}`} className="chat-text">
-            <ReactMarkdown remarkPlugins={plugins} components={components}>
-              {withOpportunityAction(part.text)}
+            <ReactMarkdown remarkPlugins={plugins} rehypePlugins={REHYPE} components={components}>
+              {withOpportunityAction(prepareMath(part.text))}
             </ReactMarkdown>
           </div>
         )

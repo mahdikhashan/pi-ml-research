@@ -377,3 +377,6 @@ html.not-mac .topbar, html.not-mac .update-bar { padding-left: 12px; }
 .graph-node { cursor: pointer; } .graph-node text { font-size: 10px; fill: var(--mantine-color-text); }
 .graph-node.paper rect { fill: var(--pmr-hover); stroke: var(--pmr-accent); } .graph-node.co circle { fill: var(--pmr-muted); }
 .graph-self { fill: #7048e8; } .graph-self-label { font-size: 12px; font-weight: 600; fill: var(--mantine-color-text); }
+/* Maths in chat replies (KaTeX): a wide formula scrolls inside the message instead of stretching it. */
+.chat-msg .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; margin: 8px 0; }
+.chat-msg .katex { font-size: 1.05em; }
