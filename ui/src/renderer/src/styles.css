@@ -343,3 +343,5 @@ body { background: var(--pmr-bg); }
 .ask-no { background: var(--pmr-hover); }
 .ask-more { margin-left: auto; color: var(--pmr-muted); padding: 5px 6px; }
 .ask-more:hover { color: var(--mantine-color-text); }
+/* Windows and Linux keep their own window title bar, so no room is left for traffic lights. */
+html.not-mac .topbar, html.not-mac .update-bar { padding-left: 12px; }

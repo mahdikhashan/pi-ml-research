@@ -28,8 +28,8 @@ EXTRA_PATHS = [
 
 def cli_env() -> dict[str, str]:
     env = dict(os.environ)
-    parts = env.get("PATH", "").split(":")
-    env["PATH"] = ":".join(parts + [p for p in EXTRA_PATHS if p not in parts])
+    parts = env.get("PATH", "").split(os.pathsep)
+    env["PATH"] = os.pathsep.join(parts + [p for p in EXTRA_PATHS if p not in parts])
     return env
 
 

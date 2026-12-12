@@ -51,6 +51,7 @@ export const PACKAGES: PiPackage[] = [
       // process the app runs sees this: a wrapper script sets XDG_DATA_HOME for it.
       const real = process.env.OPENCODE_PI_BIN?.trim() || findOnPath("opencode");
       if (!real) return; // opencode-pi reports the missing CLI itself
+      if (process.platform === "win32") return; // the wrapper below is a shell script: Windows uses the CLI's own data folder
       const data = join(home, "opencode", "data");
       mkdirSync(join(data, "opencode"), { recursive: true });
       const userAuth = join(process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"), "opencode", "auth.json");
