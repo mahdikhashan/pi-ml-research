@@ -13,14 +13,24 @@ interface SecretsFile {
   keys: Record<string, string>
   /** provider id -> base64 of safeStorage.encryptString(pi OAuth credential JSON): subscription sign-ins */
   signIns?: Record<string, string>
+  /** variable name -> base64 of safeStorage.encryptString(value): Settings → Environment */
+  env?: Record<string, string>
 }
 
 const PROVIDER_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/
+// the same rules as the backend's user_env.py: no variable that changes what code runs or that the app relies on
+const ENV_RE = /^[A-Z][A-Z0-9_]{0,63}$/
+const ENV_BLOCKED = /^(PATH|HOME|SHELL|USER|NODE_OPTIONS|NODE_PATH|PYTHONPATH|PYTHONHOME|PYTHONSTARTUP)$|^(DYLD_|LD_|PMR_|MRH_|ELECTRON_)/
+const ENV_SECRET = /KEY|SECRET|TOKEN|PASSWORD|CREDENTIAL/
 
 export interface Secrets {
   /** Shared with the backend through its environment; required on PUT /api/secrets. */
   token: string
   list(): string[]
+  /** User variables; secret-looking values are reported as null. */
+  envList(): { name: string; value: string | null }[]
+  envSet(name: string, value: string): void
+  envDelete(name: string): void
   set(provider: string, key: string): void
   delete(provider: string): void
   /** Send every key and sign-in to the backend (apiBase '' = the last one); resolves false if it could not. */
@@ -51,7 +61,7 @@ export function createSecrets(userData: string, safeStorage: SafeStorage, log: (
     writeFileSync(tmp, JSON.stringify(f, null, 1), { mode: 0o600 })
     renameSync(tmp, file)
   }
-  const decryptAll = (which: 'keys' | 'signIns' = 'keys'): Record<string, string> => {
+  const decryptAll = (which: 'keys' | 'signIns' | 'env' = 'keys'): Record<string, string> => {
     const out: Record<string, string> = {}
     if (!safeStorage.isEncryptionAvailable()) return out
     for (const [provider, blob] of Object.entries(read()[which] ?? {})) {
@@ -67,6 +77,22 @@ export function createSecrets(userData: string, safeStorage: SafeStorage, log: (
   const s: Secrets = {
     token,
     list: () => Object.keys(read().keys).sort(),
+    envList() {
+      const values = decryptAll('env')
+      return Object.keys(read().env ?? {}).sort().map((name) => ({ name, value: ENV_SECRET.test(name) ? null : values[name] ?? null }))
+    },
+    envSet(name, value) {
+      if (!ENV_RE.test(name) || ENV_BLOCKED.test(name)) throw new Error(`${name || 'That name'} cannot be set here. Use capital letters, digits and _.`)
+      if (!safeStorage.isEncryptionAvailable()) throw new Error('Secure storage (Keychain) is not available, so the value was not saved.')
+      const f = read()
+      f.env = { ...f.env, [name]: safeStorage.encryptString(value).toString('base64') }
+      write(f)
+    },
+    envDelete(name) {
+      const f = read()
+      if (f.env) delete f.env[name]
+      write(f)
+    },
     set(provider, key) {
       if (!PROVIDER_RE.test(provider)) throw new Error('Invalid provider id.')
       const k = key.trim()
@@ -90,7 +116,7 @@ export function createSecrets(userData: string, safeStorage: SafeStorage, log: (
           const r = await fetch(`${apiBase}/api/secrets`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json', 'X-PMR-Secrets-Token': token },
-            body: JSON.stringify({ api_keys: decryptAll('keys'), sign_ins: decryptAll('signIns') })
+            body: JSON.stringify({ api_keys: decryptAll('keys'), sign_ins: decryptAll('signIns'), env: decryptAll('env') })
           })
           if (!r.ok) log(`secrets: backend answered ${r.status}`)
           return r.ok
@@ -126,6 +152,17 @@ export function createSecrets(userData: string, safeStorage: SafeStorage, log: (
 }
 
 export function registerSecretsIpc(ipc: IpcMain, s: Secrets): void {
+  ipc.handle('env:list', () => s.envList())
+  ipc.handle('env:set', async (_e, name: string, value: string) => {
+    s.envSet(String(name), String(value))
+    await s.push('')
+    return s.envList()
+  })
+  ipc.handle('env:delete', async (_e, name: string) => {
+    s.envDelete(String(name))
+    await s.push('')
+    return s.envList()
+  })
   ipc.handle('secrets:list', () => s.list())
   ipc.handle('secrets:set', async (_e, provider: string, key: string) => {
     s.set(String(provider), String(key))

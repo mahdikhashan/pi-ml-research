@@ -8,6 +8,7 @@ import { useSettings } from '../lib/settings'
 import { openExternal, restartToUpdate, updateStatusText, updatesBridge, useUpdates } from '../lib/updates'
 import { AgentPanel } from './settings/Agent'
 import { AppearancePanel } from './settings/Appearance'
+import { EnvironmentPanel } from './settings/Environment'
 import { McpPanel } from './settings/Mcp'
 import { ProvidersPanel } from './settings/Providers'
 import { ToolsPanel } from './settings/Tools'
@@ -15,7 +16,7 @@ import { PackagesPanel } from './settings/Packages'
 import { PageTitle } from './settings/common'
 import { Icon, type IconName } from './Icon'
 
-export type SettingsSection = 'providers' | 'agent' | 'general' | 'mcp' | 'tools' | 'packages' | 'appearance'
+export type SettingsSection = 'providers' | 'agent' | 'general' | 'mcp' | 'tools' | 'packages' | 'environment' | 'appearance'
 
 const NAV: { id: SettingsSection; label: string; icon: IconName }[] = [
   { id: 'providers', label: 'Providers', icon: 'providers' },
@@ -24,6 +25,7 @@ const NAV: { id: SettingsSection; label: string; icon: IconName }[] = [
   { id: 'mcp', label: 'MCP servers', icon: 'mcp' },
   { id: 'tools', label: 'Tools', icon: 'tools' },
   { id: 'packages', label: 'Packages', icon: 'packages' },
+  { id: 'environment', label: 'Environment', icon: 'sliders' },
   { id: 'appearance', label: 'Appearance', icon: 'appearance' }
 ]
 
@@ -53,6 +55,7 @@ export function SettingsDialog({ opened, onClose, initial = 'providers' }: { ope
             {section === 'mcp' && <McpPanel />}
             {section === 'tools' && <ToolsPanel />}
             {section === 'packages' && <PackagesPanel />}
+            {section === 'environment' && <EnvironmentPanel />}
             {section === 'appearance' && <AppearancePanel />}
           </div>
         </ScrollArea>

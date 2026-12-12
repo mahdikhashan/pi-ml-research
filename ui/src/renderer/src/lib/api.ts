@@ -30,6 +30,12 @@ export interface Bridge {
   openDataFolder?: () => Promise<string>
   /** Provider API keys, kept encrypted by the main process. Keys are write-only from here. */
   secrets?: SecretsBridge
+  /** Environment variables kept by the desktop app. */
+  env?: {
+    list: () => Promise<{ name: string; value: string | null }[]>
+    set: (name: string, value: string) => Promise<{ name: string; value: string | null }[]>
+    delete: (name: string) => Promise<{ name: string; value: string | null }[]>
+  }
   /** Diagnostics (Sentry): read and change the switches; changes apply at the next start. */
   telemetry?: TelemetryBridge
 }
