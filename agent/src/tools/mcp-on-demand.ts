@@ -31,8 +31,8 @@ export class OnDemandMcp {
 
   /** What the model is told instead of starting a server. The chat UI offers the button on this result. */
   notTurnedOn(name: string): string {
-    this.spec(name); // only a server in the researcher's list can be suggested
-    return `Not turned on: ${name} is switched off and needs the researcher's approval. In your reply, suggest it and say what it would add, so they can press the button under this step. Answer as far as you can with the tools you have; do not call it again in this reply.`;
+    const spec = this.spec(name); // only a server in the researcher's list can be suggested
+    return `Not turned on: ${name} is switched off and needs the researcher's approval. In your reply, suggest it and say what it would add; they are asked below your reply whether to turn it on. Answer as far as you can with the tools you have; do not call it again in this reply. It offers: ${spec.description || "no description"}`;
   }
 
   private spec(name: string): McpServerSpec {
