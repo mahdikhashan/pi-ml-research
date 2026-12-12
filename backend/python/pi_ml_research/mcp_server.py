@@ -284,6 +284,35 @@ def build_citations(format: Literal["bibtex", "apa", "markdown"] = "bibtex", key
     return _get("/citations/export", format=format, keys=",".join(keys) if keys else None)["text"]
 
 
+# ---- PDFs and highlights ----------------------------------------------------------------------------------
+
+
+@mcp.tool()
+def read_pdf(paper_id: str, page: int = 1) -> dict:
+    """The text of one page of a paper's PDF (and the page count). Read it before highlighting, to quote exactly."""
+    return _get("/pdf/text", paper=paper_id, page=page)
+
+
+@mcp.tool()
+def highlight_text(paper_id: str, quote: str, note: str | None = None, page: int | None = None) -> dict:
+    """Highlight a passage in a paper's PDF and show it to the researcher. `quote` must be copied word for word from the PDF."""
+    row = _send("POST", "/highlights", {"paper_id": paper_id, "quote": quote, "note": note, "page": page})["highlight"]
+    _ui({"action": "open_pdf", "id": paper_id, "page": row["page"], "highlight": row["id"]})
+    return row
+
+
+@mcp.tool()
+def list_highlights(paper_id: str | None = None) -> list[dict]:
+    """Highlighted passages in this research (optionally of one paper)."""
+    return _get("/highlights", paper=paper_id)["highlights"]
+
+
+@mcp.tool()
+def remove_highlight(highlight_id: str) -> dict:
+    """Remove a highlight by id."""
+    return _send("DELETE", f"/highlights/{highlight_id}")
+
+
 # ---- literature corpus (retrieval/, docs/retrieval.md) -----------------------------------------------------
 # The whole indexed corpus (not this research): ~100K+ conference papers searched by question, method, problem,
 # dataset, architecture, contribution, or by a paper. Same names as agent/src/tools/research.ts.

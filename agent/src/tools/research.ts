@@ -38,7 +38,7 @@ function tool(name: string, label: string, description: string, parameters: obje
     label,
     description,
     parameters,
-    executionMode: name.startsWith("ui_") || ["add_papers", "remove_node", "restore_node", "save_opportunity", "cancel_job", "add_citation", "remove_citation"].includes(name) ? "sequential" : "parallel",
+    executionMode: name.startsWith("ui_") || ["add_papers", "remove_node", "restore_node", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight"].includes(name) ? "sequential" : "parallel",
     async execute(_id, params, signal): Promise<AgentToolResult<any>> {
       const result = await run(params ?? {}, getCtx(), signal);
       let text = typeof result === "string" ? result : JSON.stringify(result);
@@ -184,6 +184,20 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
     t("build_citations", "build citations", "Build the bibliography (all of it, or the given keys) as BibTeX, APA or a Markdown list. Give the researcher the returned text in a code block.",
       obj({ format: opt(StringEnum(["bibtex", "apa", "markdown"])), keys: opt(arr(str())) }),
       async (a, c, s) => ((await get(c, "/citations/export", { format: a.format ?? "bibtex", keys: a.keys?.join(",") }, s)) as any).text),
+    // ---- PDFs and highlights ---------------------------------------------------------------------
+    t("read_pdf", "read PDF page", "The text of one page of a paper's PDF, with the page count. Read it before highlighting, so you can quote exactly.",
+      obj({ paper_id: str(), page: opt(int({ minimum: 1 })) }), async (a, c, s) => get(c, "/pdf/text", { paper: a.paper_id, page: a.page ?? 1 }, s)),
+    t("highlight_text", "highlighted", "Highlight a passage in a paper's PDF and show it to the researcher in the PDF viewer. `quote` must be copied word for word from the PDF (use read_pdf). Add a short note saying why it matters.",
+      obj({ paper_id: str(), quote: str(), note: opt(str()), page: opt(int({ minimum: 1 })) }),
+      async (a, c, s) => {
+        const row = ((await call(c, "POST", "/highlights", { body: a, signal: s })) as any).highlight;
+        await ui(c, { action: "open_pdf", id: a.paper_id, page: row.page, highlight: row.id }, s);
+        return row;
+      }),
+    t("list_highlights", "list highlights", "Highlighted passages in this research, optionally of one paper.",
+      obj({ paper_id: opt(str()) }), async (a, c, s) => ((await get(c, "/highlights", { paper: a.paper_id }, s)) as any).highlights),
+    t("remove_highlight", "remove highlight", "Remove a highlight by id.",
+      obj({ highlight_id: str() }), async (a, c, s) => call(c, "DELETE", `/highlights/${enc(a.highlight_id)}`, { signal: s })),
     // ---- literature corpus ---------------------------------------------------------------------
     t("corpus_search_papers", "search literature", "Search the literature corpus (conference papers, titles + abstracts) with a natural-language research question. Understands years ('recent', 'since 2022'), venues and the method/problem/dataset parts; or pass those parts. Hybrid multi-vector + keyword search, reranked. mode 'research' explores, 'review' is precise. Returns structured papers with scores and provenance; retrieval_reason says how a paper matched, not what it claims.",
       obj({ query: str(), ...LIT_COMMON, year_to: opt(int({ minimum: 1990, maximum: 2100 })), venues: opt(arr(str())), method: opt(str()), problem: opt(str()), dataset: opt(str()), contribution: opt(str()) }),

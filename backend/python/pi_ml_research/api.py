@@ -9,11 +9,11 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, Response, Header, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import api_keys, citations, library, prompting, trajectory
+from . import api_keys, citations, highlights, library, prompting, trajectory
 from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
 from .jobs import jobs
 from .live import bus
@@ -809,6 +809,73 @@ def export_citations(slug: str, format: str = "bibtex", keys: str | None = None)
     except KeyError as e:
         raise HTTPException(404, str(e).strip("'\""))
     return {"format": format, "text": text}
+
+
+# ---- PDFs and highlights -----------------------------------------------------------------------------------
+
+
+class HighlightIn(BaseModel):
+    paper_id: str
+    quote: str
+    note: str | None = None
+    page: int | None = None
+
+
+def _pdf_error(e: Exception) -> HTTPException:
+    return HTTPException(404 if isinstance(e, KeyError) else 400, str(e).strip("'\""))
+
+
+@app.get("/api/r/{slug}/pdf")
+def pdf_info(slug: str, paper: str) -> dict:
+    ws = ws_or_404(slug)
+    try:
+        return {"pages": highlights.pages(paper), "highlights": highlights.load(ws, paper)}
+    except (KeyError, ValueError) as e:
+        raise _pdf_error(e)
+
+
+@app.get("/api/r/{slug}/pdf/page")
+def pdf_page(slug: str, paper: str, n: int, scale: float = 2.0) -> Response:
+    ws_or_404(slug)
+    try:
+        return Response(highlights.page_png(paper, n, scale), media_type="image/png", headers={"Cache-Control": "max-age=3600"})
+    except (KeyError, ValueError) as e:
+        raise _pdf_error(e)
+
+
+@app.get("/api/r/{slug}/pdf/text")
+def pdf_text(slug: str, paper: str, page: int = 1) -> dict:
+    ws_or_404(slug)
+    try:
+        return highlights.page_text(paper, page)
+    except (KeyError, ValueError) as e:
+        raise _pdf_error(e)
+
+
+@app.get("/api/r/{slug}/highlights")
+def list_highlights(slug: str, paper: str | None = None) -> dict:
+    return {"highlights": highlights.load(ws_or_404(slug), paper)}
+
+
+@app.post("/api/r/{slug}/highlights")
+def add_highlight(slug: str, body: HighlightIn) -> dict:
+    ws = ws_or_404(slug)
+    try:
+        row = highlights.add(ws, body.paper_id, body.quote, body.note, body.page, trajectory.author_var.get())
+    except (KeyError, ValueError) as e:
+        raise _pdf_error(e)
+    bus.publish({"type": "highlights", "research": slug})
+    return {"highlight": row}
+
+
+@app.delete("/api/r/{slug}/highlights/{highlight_id}")
+def remove_highlight(slug: str, highlight_id: str) -> dict:
+    try:
+        row = highlights.remove(ws_or_404(slug), highlight_id)
+    except KeyError as e:
+        raise _pdf_error(e)
+    bus.publish({"type": "highlights", "research": slug})
+    return {"removed": row}
 
 
 # ---- literature retrieval (retrieval/, docs/retrieval.md) --------------------------------------------------
