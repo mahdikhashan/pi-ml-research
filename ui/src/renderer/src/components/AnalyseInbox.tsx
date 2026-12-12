@@ -10,13 +10,15 @@ export function AnalyseInbox() {
   const research = s.researches.find((r) => r.slug === s.slug)
   const running = Object.values(s.jobs).find((j) => j.research === s.slug && j.kind === 'analyze' && (j.status === 'running' || j.status === 'queued'))
   const pending = !!s.slug && needsAnalyse(s) && !running
+  // Tasks waiting for the researcher: today the analysis of the open research.
+  const count = pending ? 1 : 0
   const start = () => s.slug && api.post(`/api/r/${s.slug}/analyze`)
   return (
     <Menu position="bottom-end" offset={6} shadow="md" radius="md" width={320} withinPortal>
       <Menu.Target>
         <Tooltip label="Inbox">
-          <Indicator disabled={!pending} size={7} offset={4} color="indigo">
-            <ActionIcon variant="subtle" aria-label="Inbox"><Icon name="inbox" /></ActionIcon>
+          <Indicator disabled={count === 0} label={count} size={16} offset={4} color="indigo" styles={{ indicator: { fontSize: 10, fontWeight: 600, padding: '0 4px' } }}>
+            <ActionIcon variant="subtle" aria-label={count ? `Inbox, ${count} waiting` : 'Inbox'}><Icon name="inbox" /></ActionIcon>
           </Indicator>
         </Tooltip>
       </Menu.Target>
