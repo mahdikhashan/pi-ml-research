@@ -102,7 +102,9 @@ export function PageLayer({ data, paper, onAuthor }: { data: PageAi; paper: stri
     const what = r.caption || `the ${r.kind} on page ${data.page}`
     const { path } = await api.post<{ path: string }>(`/api/r/${slug}/pdf/attach`, { paper, page: data.page, rect: r.rect })
     const url = `${apiBase()}/api/r/${slug}/attachments/${path.split(/[\\/]/).pop()}`
-    const text = `About ${what.length > 140 ? `${what.slice(0, 137)}…` : what} (${paper}, page ${data.page}${r.text && r.kind === 'formula' ? `, reads: ${r.text.slice(0, 200)}` : ''}): `
+    // a PDF's maths text often has glyphs it cannot spell: only pass it on when it is readable
+    const reads = r.kind === 'formula' && r.text && !r.text.includes('\uFFFD') ? `, reads: ${r.text.slice(0, 200)}` : ''
+    const text = `About ${what.length > 140 ? `${what.slice(0, 137)}…` : what} (${paper}, page ${data.page}${reads}): `
     useStore.getState().attachToChat([{ path, url }], text)
   }
   return (
