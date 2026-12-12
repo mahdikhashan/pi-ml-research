@@ -255,6 +255,90 @@ def ui_highlight_gap(method: str, dataset: str) -> dict:
     return _ui({"action": "highlight_gap", "row": method, "col": dataset})
 
 
+# ---- literature corpus (retrieval/, docs/retrieval.md) -----------------------------------------------------
+# The whole indexed corpus (not this research): ~100K+ conference papers searched by question, method, problem,
+# dataset, architecture, contribution, or by a paper. Same names as agent/src/tools/research.ts.
+
+Mode = Literal["research", "review"]
+
+
+def _lit(tool: str, **args) -> Any:
+    r = httpx.post(f"{API}/api/retrieval/corpus_{tool}", json={k: v for k, v in args.items() if v is not None}, headers=HEADERS, timeout=180)
+    if r.status_code >= 400:
+        raise RuntimeError(f"{tool}: {r.json().get('detail', r.text)[:300]}")
+    return r.json()
+
+
+@mcp.tool()
+def corpus_search_papers(query: str, k: int = 10, mode: Mode = "research", year_from: int | None = None, year_to: int | None = None,
+                         venues: list[str] | None = None, method: str | None = None, problem: str | None = None,
+                         dataset: str | None = None, contribution: str | None = None) -> dict:
+    """Search the literature corpus with a natural-language research question. Understands years ("recent", "since 2022"), venues
+    and the method / problem / dataset parts of the question; or pass those parts yourself. Hybrid (multi-vector + keywords), reranked.
+    mode "research" explores (diverse, weakly related terms added); "review" is precise. Returns structured papers with scores and provenance."""
+    return _lit("search_papers", query=query, k=k, mode=mode, year_from=year_from, year_to=year_to, venues=venues, method=method,
+                problem=problem, dataset=dataset, contribution=contribution)
+
+
+@mcp.tool()
+def corpus_search_by_method(method: str, problem: str | None = None, k: int = 10, mode: Mode = "research", year_from: int | None = None) -> dict:
+    """Papers that introduce, apply, extend or evaluate a method or algorithm, whatever they call it (aliases are normalised)."""
+    return _lit("search_by_method", method=method, problem=problem, k=k, mode=mode, year_from=year_from)
+
+
+@mcp.tool()
+def corpus_search_by_problem(problem: str, method: str | None = None, k: int = 10, mode: Mode = "research", year_from: int | None = None) -> dict:
+    """Papers addressing a research problem, even when they solve it with different methods."""
+    return _lit("search_by_problem", problem=problem, method=method, k=k, mode=mode, year_from=year_from)
+
+
+@mcp.tool()
+def corpus_search_by_dataset(dataset: str, problem: str | None = None, k: int = 10, mode: Mode = "research") -> dict:
+    """Papers evaluating on a dataset or benchmark (several: join with "and", e.g. "ImageNet and COCO")."""
+    return _lit("search_by_dataset", dataset=dataset, problem=problem, k=k, mode=mode)
+
+
+@mcp.tool()
+def corpus_search_by_architecture(architecture: str, application: str | None = None, k: int = 10, mode: Mode = "research") -> dict:
+    """Papers using a model architecture (e.g. "vision transformer"), optionally for an application ("medical imaging")."""
+    return _lit("search_by_architecture", architecture=architecture, application=application, k=k, mode=mode)
+
+
+@mcp.tool()
+def corpus_search_by_contribution(contribution: str, k: int = 10, mode: Mode = "research") -> dict:
+    """Papers whose claimed contribution matches ("proposes a new approach to improve sample efficiency")."""
+    return _lit("search_by_contribution", contribution=contribution, k=k, mode=mode)
+
+
+@mcp.tool()
+def corpus_find_similar_papers(paper_id: str | None = None, title: str | None = None, text: str | None = None, k: int = 10,
+                               mode: Mode = "review", cited_titles: list[str] | None = None) -> dict:
+    """Related work for one paper, by research problem, method, contribution and abstract similarity. Give `paper_id`
+    (a paper of this research such as arxiv:2407.01219, whose references are then left out, or a corpus id), or paste a title and/or abstract/content in `title`/`text` (used as a query only, never added to the corpus). Each hit lists the
+    terms it shares with the query paper and those only one side has. `cited_titles` (what a manuscript already cites) are left out,
+    so the rest are candidate missing references."""
+    return _lit("find_similar_papers", paper_id=paper_id, title=title, text=text, k=k, mode=mode, cited_titles=cited_titles)
+
+
+@mcp.tool()
+def corpus_find_foundational_work(topic: str, k: int = 10) -> dict:
+    """The earliest strongly relevant papers on a topic in the corpus (no citation counts exist, so this is not a citation ranking)."""
+    return _lit("find_foundational_work", query=topic, k=k)
+
+
+@mcp.tool()
+def corpus_find_recent_work(topic: str, years: int = 2, k: int = 10, mode: Mode = "research") -> dict:
+    """Relevant papers from the last `years` years."""
+    return _lit("find_recent_work", query=topic, years=years, k=k, mode=mode)
+
+
+@mcp.tool()
+def corpus_compare_methods(methods: list[str], context: str | None = None, k: int = 5) -> dict:
+    """Evidence for comparing two or more methods: top papers each, year span, tasks and datasets seen, and papers that surface for
+    several methods (head-to-head candidates). Built from retrieval, not from reading the papers."""
+    return _lit("compare_methods", methods=methods, context=context, k=k)
+
+
 def main() -> None:
     mcp.run()
 

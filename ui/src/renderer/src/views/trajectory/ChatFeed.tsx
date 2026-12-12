@@ -28,6 +28,7 @@ const TOOL_LABEL: Record<string, string> = {
 function toolLabel(name: string): string {
   // pi tool names: research tools as-is, external MCP tools prefixed by server (neurips_…)
   const short = name.replace(/^mcp__[^_]+(?:-[^_]+)*__/, '')
+  if (short.startsWith('corpus_')) return 'Literature: ' + short.slice(7).replace(/_/g, ' ')
   if (short.startsWith('neurips_')) return 'NeurIPS: ' + short.slice(8).replace(/_/g, ' ')
   return TOOL_LABEL[short] || short.replace(/_/g, ' ')
 }

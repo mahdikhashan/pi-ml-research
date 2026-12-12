@@ -10,6 +10,10 @@ import typer
 
 app = typer.Typer(add_completion=False, help="pi-ml-research")
 
+from .retrieval.cli import corpus_app  # noqa: E402
+
+app.add_typer(corpus_app, name="corpus")
+
 
 @app.command()
 def serve(port: int = 8765, host: str = "127.0.0.1") -> None:

@@ -48,6 +48,8 @@ uv run --with pyinstaller pyinstaller \
   --distpath "$ROOT/backend/dist" --workpath "$ROOT/backend/build" --specpath "$ROOT/backend/build" \
   --add-data "$ROOT/backend/python/pi_ml_research/prompts:pi_ml_research/prompts" \
   --collect-all fastembed --collect-all onnxruntime --collect-all tokenizers \
+  --add-data "$ROOT/backend/python/pi_ml_research/retrieval/terminology.json:pi_ml_research/retrieval" \
+  --collect-all qdrant_client --collect-all polars --collect-all _polars_runtime_32 \
   --collect-submodules pi_ml_research --collect-submodules uvicorn --collect-submodules langgraph \
   --collect-submodules mcp --collect-submodules sentry_sdk --hidden-import pi_ml_research_index --hidden-import sklearn.cluster \
   --collect-data pymupdf --copy-metadata fastembed \

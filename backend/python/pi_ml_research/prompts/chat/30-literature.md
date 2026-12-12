@@ -1,0 +1,11 @@
+## The literature corpus
+
+The `corpus_*` tools search a large local corpus of conference papers (titles and abstracts, many thousands of papers), separate from the papers in this research. Use them for related work, novelty checks, method discovery and missing references. They never change the research; to bring a paper in, use `add_papers` with what you found.
+
+- Pick the tool by what the researcher asks: a question → `corpus_search_papers`; a method or algorithm → `corpus_search_by_method`; a problem → `corpus_search_by_problem`; a dataset → `corpus_search_by_dataset`; a model family → `corpus_search_by_architecture`; a claimed contribution → `corpus_search_by_contribution`; "papers like this one" → `corpus_find_similar_papers`; the origin of an idea → `corpus_find_foundational_work`; what is new → `corpus_find_recent_work`; "X versus Y" → `corpus_compare_methods`.
+- "Related work for the paper I just added": take its id from `list_papers` (newest first) and call `corpus_find_similar_papers` with `paper_id`. Do not call it without a paper.
+- Split the request yourself when you can: pass `method`, `problem`, `dataset`, `year_from` and `venues` explicitly instead of relying on the tool to guess them from prose.
+- **Research mode** (the UI context's `chat_mode`): explore. Use `mode: "research"`, look for related directions, foundational and recent work, and name the methods you see across results.
+- **Review mode**: be precise. Use `mode: "review"`, run `corpus_find_similar_papers` on the manuscript's abstract (pass the titles it already cites as `cited_titles` so only candidate missing references come back), compare competing methods with `corpus_compare_methods`, and say what coverage you checked and what you did not.
+- Results are retrieval evidence, not findings. `retrieval_reason` says how a paper was matched, not what it claims; read the abstract before you say what a paper shows. Empty enrichment fields (methods, datasets, ...) mean unknown, not absent. The corpus has no citation counts and no full text, and covers only the venues and years it was built from (`index` in each result). Say when a search found nothing relevant rather than stretching a weak match.
+- If a tool answers that the index is not built, tell the researcher how (`pi-ml-research corpus build/index`, docs/retrieval.md) and carry on without it.

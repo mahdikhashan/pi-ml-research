@@ -1,7 +1,7 @@
 // Pipeline model calls as pi-subagents children.
 //
 // A headless pi-coding-agent session (the "host") loads the pi-subagents extension. Each pipeline role
-// (extractor, auditor, namer, synthesizer, verifier, strategist) is a runtime agent registered with
+// (extractor, auditor, namer, synthesizer, verifier, strategist, enricher) is a runtime agent registered with
 // pi-subagents from the system prompt the backend sends, so a prompt override applies on the next call.
 // `complete()` runs one foreground child through pi-subagents' structured delegation API: the child gets
 // the task, its role's model and tools, and must answer with JSON valid against the request's schema.
@@ -34,7 +34,7 @@ const API_KEY = Symbol.for("pi-ml-research.api.v1");
 
 /** Research tools each role may call (provided by child-tools.mjs). Roles not listed get no tools. */
 const ROLE_TOOLS: Record<string, string[]> = { auditor: ["search_entities", "get_node"] };
-const ROLES = new Set(["extractor", "auditor", "namer", "synthesizer", "verifier", "strategist"]);
+const ROLES = new Set(["extractor", "auditor", "namer", "synthesizer", "verifier", "strategist", "enricher"]);
 
 export interface HostOptions {
   home: string;            // service state: pi agent dir, subagent artifacts (in the app's data folder)
