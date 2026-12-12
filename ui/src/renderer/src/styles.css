@@ -255,7 +255,8 @@ body { background: var(--pmr-bg); }
 .side-row.selected { background: var(--pmr-selected); }
 .side-row.side-tool { cursor: default; padding-left: 26px; }
 .side-footer { flex-shrink: 0; border-top: 1px solid var(--pmr-border); padding: 6px; }
-.side-foot-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 13px; color: var(--mantine-color-text); cursor: pointer; text-align: left; }
+.side-foot-btn { display: flex; align-items: center; line-height: 1; gap: 10px; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; background: none; font: inherit; font-size: 13px; color: var(--mantine-color-text); cursor: pointer; text-align: left; }
+.side-foot-btn > span { display: flex; align-items: center; }
 .side-foot-btn:hover { background: var(--pmr-hover); }
 .side-others { border-top: 1px solid var(--pmr-border); margin-top: 6px; }
 .side-row.merged .side-name { color: var(--pmr-muted); }

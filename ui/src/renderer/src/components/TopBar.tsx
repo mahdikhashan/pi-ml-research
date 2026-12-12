@@ -1,7 +1,6 @@
-import { ActionIcon, Button, Group, Indicator, Menu, Select, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Button, Menu, Select, Tooltip } from '@mantine/core'
 import { useEffect, useState } from 'react'
-import { api } from '../lib/api'
-import { needsAnalyse, useStore } from '../lib/store'
+import { useStore } from '../lib/store'
 import { restartToUpdate, useUpdates } from '../lib/updates'
 import { AddPapersDialog, NewResearchDialog } from './Dialogs'
 import { SettingsDialog } from './Settings'
@@ -24,10 +23,6 @@ export function TopBar() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   const initialSection = (s.settingsSection as 'providers' | 'agent') ?? (updateReady ? 'general' : 'providers')
-  const running = Object.values(s.jobs).filter((j) => j.status === 'running' || j.status === 'queued')
-  const needs = needsAnalyse(s)
-  const analysing = running.some((j) => j.kind.includes('analy'))
-  const canAnalyse = !!s.slug && needs && !analysing
   // The trajectory actions start from the selected step, else from the tip (as in the chat's message actions).
   const from = s.selectedStep ?? s.trajectory?.tip
   const canBranch = !!s.slug && !!from
@@ -36,10 +31,6 @@ export function TopBar() {
       <Tooltip label={s.railPinned ? 'Close trajectory nav' : 'Trajectory nav'}>
         <ActionIcon variant={s.railPinned ? 'light' : 'subtle'} onClick={() => s.set({ railPinned: !s.railPinned })} aria-label="Toggle trajectory nav"><Icon name="panelLeft" /></ActionIcon>
       </Tooltip>
-      <Group gap={6} wrap="nowrap" className="brand">
-        <img src="./icon-256.png" alt="" width={22} height={22} style={{ display: 'block', borderRadius: 5 }} />
-        <Text size="sm" fw={600} visibleFrom="md">pi-ml-research</Text>
-      </Group>
       <Select size="xs" w={220} placeholder="Research" value={s.slug} searchable allowDeselect={false}
         data={s.researches.map((r) => ({ value: r.slug, label: `${r.name} (${r.n_papers ?? 0})` }))}
         onChange={(v) => v && s.openResearch(v)} />
@@ -63,12 +54,6 @@ export function TopBar() {
       <div style={{ flex: 1 }} />
       <Tooltip label={s.pagesPinned ? 'Close pages panel' : 'Pages panel'}>
         <ActionIcon variant={s.pagesPinned ? 'light' : 'subtle'} onClick={() => s.set({ pagesPinned: !s.pagesPinned })} aria-label="Toggle pages panel"><Icon name="panelRight" /></ActionIcon>
-      </Tooltip>
-      <Tooltip label={analysing ? 'Analysis running…' : needs ? 'Analyse — new papers or changes since the last analysis' : 'Analysis is up to date'}>
-        <Indicator disabled={!canAnalyse} size={7} offset={4} color="indigo">
-          <ActionIcon size="lg" variant={canAnalyse ? 'filled' : 'subtle'} disabled={!canAnalyse}
-            onClick={() => s.slug && api.post(`/api/r/${s.slug}/analyze`)} aria-label="Analyse"><Icon name="analysis" /></ActionIcon>
-        </Indicator>
       </Tooltip>
       {updateAvailable && update?.latest && (
         <Tooltip label={updateReady ? `Update available: v${update.latest.replace(/^v/, '')}. Click to restart and install` : `Update available: v${update.latest.replace(/^v/, '')}. Downloading… ${update.progress ?? 0}%`}>

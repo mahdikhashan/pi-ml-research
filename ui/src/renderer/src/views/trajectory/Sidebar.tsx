@@ -88,7 +88,7 @@ function SettingsFooter() {
   return (
     <div className="side-footer">
       <button className="side-foot-btn" onClick={() => useStore.getState().set({ settingsOpen: true })} aria-label="Settings" title={updateReady ? 'Settings — an update is ready' : 'Settings'}>
-        <Indicator disabled={!updateReady} size={7} offset={2} color="indigo"><Icon name="settings" size={16} /></Indicator>
+        <Indicator disabled={!updateReady} size={7} offset={2} color="indigo" style={{ display: 'flex' }}><Icon name="settings" size={16} /></Indicator>
         <span style={{ flex: 1 }}>Settings</span>
         <span className="side-ab">⌘,</span>
       </button>

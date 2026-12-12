@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { api, apiBase } from '../../lib/api'
-import { useStore } from '../../lib/store'
+import { needsAnalyse, useStore } from '../../lib/store'
 import { branchColors, KIND_ICON, relTime, shortId } from '../../lib/trajectory'
 import type { ChatMsg, ChatPart, Job, Step } from '../../lib/types'
 import { Icon } from '../../components/Icon'
@@ -73,6 +73,8 @@ export function ChatFeed() {
   const fileRef = useRef<HTMLInputElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const draft = s.chat.draft
+  // The Analyse button at the end of the feed: new papers or changes since the last analysis, and none running.
+  const canAnalyse = !!s.slug && needsAnalyse(s) && !Object.values(s.jobs).some((j) => (j.status === 'running' || j.status === 'queued') && j.kind.includes('analy'))
   const setDraft = (d: string) => useStore.setState((st) => ({ chat: { ...st.chat, draft: d } }))
 
   // Merge the conversation and the timeline by timestamp. Messages carry their own time; older
@@ -168,6 +170,14 @@ export function ChatFeed() {
                 <JobCard key={`j${it.job.id}`} job={it.job} compact />
               )
             })}
+            {canAnalyse && (
+              <Group justify="center" py="xs">
+                <Tooltip label="New papers or changes since the last analysis" openDelay={300}>
+                  <Button size="xs" variant="light" leftSection={<Icon name="analysis" size={14} />}
+                    onClick={() => s.slug && api.post(`/api/r/${s.slug}/analyze`)}>Analyse</Button>
+                </Tooltip>
+              </Group>
+            )}
           </div>
         </div>
       </ScrollArea>
