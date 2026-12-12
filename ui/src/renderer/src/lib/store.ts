@@ -542,8 +542,8 @@ function applyChatEvent(ev: any): void {
       break
     }
     case 'tool_result':
-      last.tools = last.tools!.map((t) => (t.id === ev.id ? { ...t, done: true, is_error: ev.is_error, ms: ev.ms, output: ev.output } : t))
-      last.parts = last.parts!.map((p) => (p.kind === 'tool' && p.id === ev.id ? { ...p, done: true, is_error: ev.is_error, ms: ev.ms, output: ev.output } : p))
+      last.tools = last.tools!.map((t) => (t.id === ev.id ? { ...t, done: true, is_error: ev.is_error, ms: ev.ms, output: ev.output, papers: ev.papers } : t))
+      last.parts = last.parts!.map((p) => (p.kind === 'tool' && p.id === ev.id ? { ...p, done: true, is_error: ev.is_error, ms: ev.ms, output: ev.output, papers: ev.papers } : p))
       break
     case 'done':
       last.pending = false

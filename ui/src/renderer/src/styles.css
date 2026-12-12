@@ -76,6 +76,8 @@ body { background: var(--pmr-bg); }
   font: inherit; font-size: .92em; line-height: 1.55; vertical-align: baseline; cursor: pointer;
 }
 .chat-inline-action:hover { background: color-mix(in srgb, var(--pmr-accent) 17%, transparent); }
+.chat-inline-action.outside { border-style: dashed; background: transparent; }
+.chat-inline-action.outside:hover { background: color-mix(in srgb, var(--pmr-accent) 9%, transparent); }
 .chat-inline-action:focus-visible { outline: 2px solid var(--pmr-accent); outline-offset: 1px; }
 /* The opportunity card the chat's inline chip jumped to: a short accent flash. */
 .opp-highlight {
