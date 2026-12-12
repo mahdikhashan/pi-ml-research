@@ -8,6 +8,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { api, apiBase } from '../../lib/api'
+import { useFollowBottom } from '../../lib/followBottom'
 import { useSettings } from '../../lib/settings'
 import { idsInText, mentionIndex, PAPER_HREF, refsOfParts, remarkPaperMentions, type MentionIndex } from '../../lib/paperMentions'
 import { usePaperLookup } from '../../lib/usePaperLookup'
@@ -81,7 +82,8 @@ export function ChatFeed() {
   const [drag, setDrag] = useState(false)
   const [addPapers, setAddPapers] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
-  const viewport = useRef<HTMLDivElement>(null)
+  const bottom = useFollowBottom(s.chat.id, s.chat.messages.filter((m) => m.role === 'user').length, [s.chat.messages, s.chat.busy, s.trajectory, s.jobs])
+  const viewport = bottom.ref
   const draft = s.chat.draft
   // The Analyse button at the end of the feed: new papers or changes since the last analysis, and none running.
   const canAnalyse = !!s.slug && needsAnalyse(s) && !Object.values(s.jobs).some((j) => (j.status === 'running' || j.status === 'queued') && j.kind.includes('analy'))
@@ -128,10 +130,6 @@ export function ChatFeed() {
     out.sort((a, b) => sec(a.at) - sec(b.at) || a.order - b.order)
     return { feed: out, nested }
   }, [s.chat.messages, s.trajectory, s.jobs, s.slug])
-
-  useEffect(() => {
-    viewport.current?.scrollTo({ top: viewport.current.scrollHeight })
-  }, [items.length, s.chat.messages, s.chat.busy])
 
   const addImages = async (files: File[]) => {
     if (!s.slug) return
@@ -193,7 +191,7 @@ export function ChatFeed() {
       )}
       {/* A plain scroll container: Mantine's ScrollArea measures itself in layout effects, which can loop
           ("Maximum update depth exceeded") while the feed grows from streamed chat events. */}
-      <div className="feed-scroll" ref={viewport} onMouseUp={() => setTimeout(pickSelection, 0)} onScroll={() => setPick(null)} onMouseDown={() => setPick(null)}>
+      <div className="feed-scroll" ref={viewport} onMouseUp={() => setTimeout(pickSelection, 0)} onScroll={(e) => { bottom.onScroll(e); setPick(null) }} onWheel={bottom.onWheel} onMouseDown={() => setPick(null)}>
         <div className="feed-col">
           <div className="feed-items">
             {s.chat.messages.length === 0 && (
