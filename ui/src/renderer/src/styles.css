@@ -193,7 +193,7 @@ body { background: var(--pmr-bg); }
 /* Center chat feed: chat messages, steps and jobs in one PR-style timeline, centered with a gap. */
 .feed { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; min-width: 0; background: var(--pmr-bg); }
 /* Mantine ScrollArea's content div defaults to display: table (max-content width); force block so .feed-col centers. */
-.feed .mantine-ScrollArea-content { display: block !important; width: 100% !important; min-width: 0 !important; }
+.feed-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .feed-col { width: 100%; max-width: 780px; margin: 0 auto; padding: 0 clamp(14px, 5%, 56px); box-sizing: border-box; overflow-wrap: break-word; }
 .feed-items { display: flex; flex-direction: column; gap: 18px; padding: 18px 0 32px; }
 .feed-step, .feed-job { display: flex; align-items: center; gap: 8px; padding: 3px 8px; font-size: 12.5px; color: var(--pmr-muted); border-radius: 6px; }

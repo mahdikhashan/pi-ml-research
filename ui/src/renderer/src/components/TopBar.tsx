@@ -4,6 +4,7 @@ import { useStore } from '../lib/store'
 import { restartToUpdate, useUpdates } from '../lib/updates'
 import { AddPapersDialog, NewResearchDialog } from './Dialogs'
 import { SettingsDialog } from './Settings'
+import { AnalyseInbox } from './AnalyseInbox'
 import { Icon } from './Icon'
 
 export function TopBar() {
@@ -52,6 +53,7 @@ export function TopBar() {
         </Menu.Dropdown>
       </Menu>
       <div style={{ flex: 1 }} />
+      <AnalyseInbox />
       <Tooltip label={s.pagesPinned ? 'Close pages panel' : 'Pages panel'}>
         <ActionIcon variant={s.pagesPinned ? 'light' : 'subtle'} onClick={() => s.set({ pagesPinned: !s.pagesPinned })} aria-label="Toggle pages panel"><Icon name="panelRight" /></ActionIcon>
       </Tooltip>

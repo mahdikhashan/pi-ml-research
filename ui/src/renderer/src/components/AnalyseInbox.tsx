@@ -1,0 +1,42 @@
+// The inbox in the top bar: things waiting for the researcher to start. Today that is the analysis of the open
+// research (it never starts by itself): a row with a trigger button, or its progress while it runs.
+import { ActionIcon, Indicator, Loader, Menu, Text, Tooltip } from '@mantine/core'
+import { api } from '../lib/api'
+import { needsAnalyse, useStore } from '../lib/store'
+import { Icon } from './Icon'
+
+export function AnalyseInbox() {
+  const s = useStore()
+  const research = s.researches.find((r) => r.slug === s.slug)
+  const running = Object.values(s.jobs).find((j) => j.research === s.slug && j.kind === 'analyze' && (j.status === 'running' || j.status === 'queued'))
+  const pending = !!s.slug && needsAnalyse(s) && !running
+  const start = () => s.slug && api.post(`/api/r/${s.slug}/analyze`)
+  return (
+    <Menu position="bottom-end" offset={6} shadow="md" radius="md" width={320} withinPortal>
+      <Menu.Target>
+        <Tooltip label="Inbox">
+          <Indicator disabled={!pending} size={7} offset={4} color="indigo">
+            <ActionIcon variant="subtle" aria-label="Inbox"><Icon name="inbox" /></ActionIcon>
+          </Indicator>
+        </Tooltip>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Label>Inbox</Menu.Label>
+        {running ? (
+          <Menu.Item closeMenuOnClick={false} leftSection={<Loader size={14} />} onClick={() => s.openPage('jobs')}>
+            <Text size="sm">Analysing {research?.name ?? 'the research'}…</Text>
+            <Text size="xs" c="dimmed">{running.step || running.status} · open the Jobs page</Text>
+          </Menu.Item>
+        ) : pending ? (
+          <Menu.Item leftSection={<Icon name="analysis" size={16} />} onClick={start}
+            rightSection={<ActionIcon component="span" size="sm" variant="light" aria-label="Start the analysis"><Icon name="play" size={12} /></ActionIcon>}>
+            <Text size="sm">Analyse {research?.name ?? 'the research'}</Text>
+            <Text size="xs" c="dimmed">New papers or changes since the last analysis</Text>
+          </Menu.Item>
+        ) : (
+          <Menu.Item disabled><Text size="sm" c="dimmed">Nothing waiting. Analysis is up to date.</Text></Menu.Item>
+        )}
+      </Menu.Dropdown>
+    </Menu>
+  )
+}

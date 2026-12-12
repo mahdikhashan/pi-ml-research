@@ -3,7 +3,7 @@
 // time (new steps/jobs land after the messages they follow). A step row expands inline with
 // Step / Changes / Snapshot. The composer sits at the bottom: "+" adds papers or images, a
 // review/research mode switch and the chat model picker, and the send button lives inside the box.
-import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, ScrollArea, Select, Text, Textarea, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, Select, Text, Textarea, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -150,7 +150,9 @@ export function ChatFeed() {
 
   return (
     <div className="feed">
-      <ScrollArea style={{ flex: 1, minHeight: 0 }} viewportRef={viewport}>
+      {/* A plain scroll container: Mantine's ScrollArea measures itself in layout effects, which can loop
+          ("Maximum update depth exceeded") while the feed grows from streamed chat events. */}
+      <div className="feed-scroll" ref={viewport}>
         <div className="feed-col">
           <div className="feed-items">
             {s.chat.messages.length === 0 && (
@@ -179,7 +181,7 @@ export function ChatFeed() {
             )}
           </div>
         </div>
-      </ScrollArea>
+      </div>
       <div className="feed-col" style={{ paddingTop: 0, paddingBottom: 12, flexShrink: 0 }}>
         <Group gap={6} mb={4} wrap="nowrap">
           <Tooltip label="Sent with your message so the chat knows what you're looking at">
