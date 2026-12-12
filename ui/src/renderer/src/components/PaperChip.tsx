@@ -9,16 +9,34 @@ import { useStore } from '../lib/store'
 import { cite } from '../views/CitationsPage'
 import { Icon } from './Icon'
 
+/** Every mention has a PDF button beside it: the viewer for a paper of this research, else the PDF (or a search for it) on arXiv. */
+function PdfButton({ paper }: { paper: Mentionable }) {
+  const arxiv = paper.id.startsWith('arxiv:') ? paper.id.slice(6) : null
+  const label = paper.inResearch ? 'Open the PDF' : arxiv ? 'Open the PDF on arXiv' : 'Find the PDF on arXiv'
+  return (
+    <Tooltip label={label} openDelay={300}>
+      {paper.inResearch ? (
+        <button type="button" className="chat-inline-pdf" aria-label={label} onClick={() => useStore.getState().openPdf(paper.inResearch!)}><Icon name="corpus" size={11} />PDF</button>
+      ) : (
+        <a className="chat-inline-pdf" aria-label={label} target="_blank" rel="noreferrer"
+          href={arxiv ? `https://arxiv.org/pdf/${arxiv}` : `https://arxiv.org/search/?searchtype=title&query=${encodeURIComponent(paper.title || paper.id)}`}>
+          <Icon name={arxiv ? 'corpus' : 'search'} size={11} />PDF
+        </a>
+      )}
+    </Tooltip>
+  )
+}
+
 export function PaperChip({ paper, children, onRelated }: { paper: Mentionable; children: ReactNode; onRelated: (text: string) => void }) {
   const slug = useStore((s) => s.slug)
   const busy = useStore((s) => s.chat.busy)
   if (paper.inResearch) {
     return (
-      <Tooltip label={`In this research — open ${paper.title || paper.inResearch}`} openDelay={300} multiline maw={360}>
+      <><Tooltip label={`In this research — open ${paper.title || paper.inResearch}`} openDelay={300} multiline maw={360}>
         <button type="button" className="chat-inline-action" onClick={() => useStore.getState().set({ focused: paper.inResearch! })}>
           <Icon name="papers" size={11} />{children}
         </button>
-      </Tooltip>
+      </Tooltip><PdfButton paper={paper} /></>
     )
   }
   const arxiv = paper.id.startsWith('arxiv:') ? paper.id.slice(6) : null
@@ -34,7 +52,7 @@ export function PaperChip({ paper, children, onRelated }: { paper: Mentionable; 
     }
   }
   return (
-    <Menu position="bottom-start" shadow="md" width={320}>
+    <><Menu position="bottom-start" shadow="md" width={320}>
       <Menu.Target>
         <button type="button" className="chat-inline-action outside" aria-label={`Paper not in this research: ${name}`}>
           <Icon name="add" size={11} />{children}
@@ -50,6 +68,6 @@ export function PaperChip({ paper, children, onRelated }: { paper: Mentionable; 
         <Menu.Item leftSection={<Icon name="search" size={14} />} disabled={busy} onClick={() => onRelated(`Find papers related to “${name}”${arxiv ? ` (${paper.id})` : ''}.`)}>Find related papers</Menu.Item>
         {arxiv && <Menu.Item leftSection={<Icon name="external" size={14} />} component="a" href={`https://arxiv.org/abs/${arxiv}`} target="_blank">Open on arXiv</Menu.Item>}
       </Menu.Dropdown>
-    </Menu>
+    </Menu><PdfButton paper={paper} /></>
   )
 }

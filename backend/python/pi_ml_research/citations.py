@@ -96,6 +96,30 @@ def lookup(paper_id: str) -> dict | None:
     return out
 
 
+def lookup_many(ids: list[str]) -> dict[str, dict]:
+    """title, year and arXiv id of each known paper (library first, then one pass over the literature corpus)."""
+    out: dict[str, dict] = {}
+    rest: list[str] = []
+    for pid in dict.fromkeys(ids):
+        p = library.get_paper(pid)
+        if p:
+            out[pid] = {"id": pid, "title": p.title, "year": p.year}
+        else:
+            rest.append(pid)
+    if rest:
+        try:
+            import polars as pl
+
+            from .retrieval.config import processed_path
+
+            if processed_path().exists():
+                for r in pl.scan_parquet(processed_path()).filter(pl.col("paper_id").is_in(rest)).select("paper_id", "title", "year").collect().to_dicts():
+                    out[r["paper_id"]] = {"id": r["paper_id"], "title": r["title"], "year": r["year"]}
+        except Exception:  # noqa: BLE001 - an unreadable corpus only means those ids stay unknown
+            pass
+    return out
+
+
 def add(ws: Workspace, data: dict, added_by: str = "you") -> tuple[dict, bool]:
     """Add a work; returns (entry, added). The same work (arXiv id, DOI or title) is not listed twice."""
     given = {k: v for k, v in data.items() if k in FIELDS and v not in (None, "", [])}
