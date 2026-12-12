@@ -264,7 +264,7 @@ class Retriever:
         if paper_id:
             recs = self.store.client.retrieve(COLLECTION, ids=[point_id(paper_id)], with_vectors=True, with_payload=True)
             if not recs:
-                raise KeyError(f"paper {paper_id} is not in the index")
+                raise KeyError(f"paper {paper_id} is not in your library or the index; pass its title and abstract as title/text")
             r = recs[0]
             vectors = {f: v for f, v in (r.vector or {}).items() if f in DENSE_FIELDS}
             title, abstract = r.payload["title"], r.payload["abstract"]

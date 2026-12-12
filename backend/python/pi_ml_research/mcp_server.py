@@ -313,8 +313,8 @@ def corpus_search_by_contribution(contribution: str, k: int = 10, mode: Mode = "
 @mcp.tool()
 def corpus_find_similar_papers(paper_id: str | None = None, title: str | None = None, text: str | None = None, k: int = 10,
                                mode: Mode = "review", cited_titles: list[str] | None = None) -> dict:
-    """Related work for one paper, by research problem, method, contribution and abstract similarity. Give an indexed `paper_id`,
-    or paste a title and/or abstract/content in `title`/`text` (used as a query only, never added to the corpus). Each hit lists the
+    """Related work for one paper, by research problem, method, contribution and abstract similarity. Give `paper_id`
+    (a paper of this research such as arxiv:2407.01219, whose references are then left out, or a corpus id), or paste a title and/or abstract/content in `title`/`text` (used as a query only, never added to the corpus). Each hit lists the
     terms it shares with the query paper and those only one side has. `cited_titles` (what a manuscript already cites) are left out,
     so the rest are candidate missing references."""
     return _lit("find_similar_papers", paper_id=paper_id, title=title, text=text, k=k, mode=mode, cited_titles=cited_titles)

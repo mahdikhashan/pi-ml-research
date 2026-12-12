@@ -104,9 +104,30 @@ def search_by_contribution(a: dict) -> dict:
     return _single("contribution", {**a, "query": a["contribution"]}, "query")
 
 
+def _from_library(a: dict) -> tuple[dict, str | None]:
+    """`paper_id` is often a paper of the researcher's own (arxiv:…, local:…), not a corpus id. Take its title and abstract
+    from the app's paper library, and treat its reference list as already cited."""
+    pid = a.get("paper_id")
+    if not pid or a.get("title") or a.get("text") or a.get("abstract"):
+        return a, None
+    from .. import library
+
+    p = library.get_paper(pid)
+    if p is None:
+        return a, None
+    refs = [r.title for r in p.references]
+    note = f"{pid} read from your library; left out itself and the {len(refs)} papers it cites"
+    return {**a, "paper_id": None, "title": p.title, "text": p.abstract or p.summary or p.problem_statement or "",
+            "cited_titles": [*(a.get("cited_titles") or []), p.title, *refs]}, note
+
+
 def find_similar_papers(a: dict) -> dict:
-    """Related work for one paper: an indexed paper (paper_id) or a pasted title/abstract/content (never added to the index).
+    """Related work for one paper: a research or corpus paper (paper_id), or a pasted title/abstract/content (never added to the index).
     `cited_titles` lists what the manuscript already cites; those papers are left out (missing-citation discovery)."""
+    if not any(a.get(k) for k in ("paper_id", "title", "text", "abstract")):
+        raise ValueError('no paper given: call again with {"paper_id": "<id of the paper, e.g. from list_papers: arxiv:2407.01219>"}, '
+                         'or with "title" and "text" (its abstract)')
+    a, resolved = _from_library(a)
     o, _ = _opts(a)
     o.rerank = a.get("rerank", False)  # a whole abstract as the cross-encoder query ranked worse (docs/retrieval.md, Evaluate)
     cited = {title_key(t) for t in a.get("cited_titles") or []}
@@ -122,7 +143,7 @@ def find_similar_papers(a: dict) -> dict:
     if cited:
         before = len(resp.hits)
         resp.hits = [h for h in resp.hits if title_key(h.title) not in cited][: int(a.get("k") or 10)]
-        resp.notes.append(f"left out {before - len(resp.hits)} papers the manuscript already cites")
+        resp.notes.append(resolved or f"left out {before - len(resp.hits)} papers the manuscript already cites")
     return _out(resp, a)
 
 
