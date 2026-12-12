@@ -3,7 +3,8 @@
 // question (q/), method (m/), dataset (d/) and eval (e/) branches. Under Others: the chat's MCP servers
 // and tools, each with a switch. Click selects the branch head; double-click checks out; right-click
 // opens the branch menu.
-import { Indicator, ScrollArea, Switch, Text, TextInput } from '@mantine/core'
+import { api, enc } from '../../lib/api'
+import { ActionIcon, Indicator, ScrollArea, Switch, Text, TextInput } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
 import { AnnotationCounts } from '../../components/Annotations'
@@ -105,7 +106,8 @@ export function Sidebar() {
   const colors = branchColors(t)
   const f = filter.trim().toLowerCase()
   const match = (b: Branch) => !f || b.name.toLowerCase().includes(f) || (b.title || '').toLowerCase().includes(f)
-  const branches = t.branches.filter(match)
+  const branches = t.branches.filter((b) => !b.archived && match(b))
+  const archived = t.branches.filter((b) => b.archived && match(b))
   const questions = branches.filter((b) => b.kind === 'question')
   const methods = branches.filter((b) => b.kind === 'method')
   const datasets = branches.filter((b) => b.kind === 'dataset')
@@ -167,6 +169,15 @@ export function Sidebar() {
         </Section>}
         {evals.length > 0 && <Section title="Evals" count={evals.length}>
           {evals.map((b) => <Row key={b.name} b={b} label={b.title || b.name} />)}
+        </Section>}
+        {archived.length > 0 && <Section title="Archived" count={archived.length}>
+          {archived.map((b) => (
+            <div key={b.name} className="side-row merged" title={`${b.name} is archived`}>
+              <span className="side-check" /><span className="side-icon"><Icon name={BRANCH_ICON[b.kind] ?? 'branch'} size={13} /></span>
+              <span className="side-name">{b.name}</span>
+              <ActionIcon size="xs" variant="subtle" color="gray" aria-label={`Restore ${b.name}`} title="Restore" onClick={() => void api.patch(`/api/r/${t.research}/branches/${enc(b.name)}`, { archived: false }).then(() => useStore.getState().refreshTrajectory())}><Icon name="restore" size={12} /></ActionIcon>
+            </div>
+          ))}
         </Section>}
         <Others />
       </ScrollArea>

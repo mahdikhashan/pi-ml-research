@@ -38,7 +38,7 @@ function tool(name: string, label: string, description: string, parameters: obje
     label,
     description,
     parameters,
-    executionMode: name.startsWith("ui_") || ["add_papers", "remove_node", "restore_node", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight"].includes(name) ? "sequential" : "parallel",
+    executionMode: name.startsWith("ui_") || ["add_papers", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight"].includes(name) ? "sequential" : "parallel",
     async execute(_id, params, signal): Promise<AgentToolResult<any>> {
       const result = await run(params ?? {}, getCtx(), signal);
       let text = typeof result === "string" ? result : JSON.stringify(result);
@@ -134,12 +134,6 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
     t("add_papers", "add papers", "Add papers by arXiv id/URL, PDF path or title. The ingest pipeline runs in the background; the workspace updates live as each paper finishes.",
       obj({ inputs: arr(str(), { minItems: 1 }) }),
       async (a, c, s) => ({ queued: (((await call(c, "POST", "/papers", { body: { inputs: a.inputs }, signal: s })) as any).jobs as any[]).map((j) => j.label) })),
-    t("remove_node", "remove", "Remove a paper or entity from this research (undoable with restore_node). The library copy stays.",
-      obj({ node_id: str() }),
-      async (a, c, s) => ({ removed_nodes: ((await call(c, "DELETE", `/nodes/${enc(a.node_id)}`, { signal: s })) as any).removed_nodes })),
-    t("restore_node", "restore", "Undo remove_node.",
-      obj({ node_id: str() }),
-      async (a, c, s) => ({ added_nodes: (((await call(c, "POST", `/nodes/${enc(a.node_id)}/restore`, { signal: s })) as any).added_nodes as any[]).map((n) => n.id) })),
     t("run_analysis", "start analysis", "Recompute research questions, checked answers, maps and opportunities (runs in the background for a few minutes).",
       obj({}), async (_a, c, s) => {
         const j = (await call(c, "POST", "/analyze", { signal: s })) as any;

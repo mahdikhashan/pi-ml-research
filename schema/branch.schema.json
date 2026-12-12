@@ -91,6 +91,11 @@
       "default": null,
       "title": "Merged Into"
     },
+    "archived": {
+      "default": false,
+      "title": "Archived",
+      "type": "boolean"
+    },
     "stats": {
       "$ref": "#/$defs/AnnotationStats"
     },

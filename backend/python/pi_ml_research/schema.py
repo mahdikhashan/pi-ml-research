@@ -369,6 +369,7 @@ class Branch(BaseModel):
     ahead: int = 0
     behind: int = 0
     merged_into: str | None = None
+    archived: bool = False  # soft-deleted: hidden from the branch list, restorable; its steps stay in the history
     stats: AnnotationStats = Field(default_factory=AnnotationStats)
     extensions: dict[str, Any] = Field(default_factory=dict)
 

@@ -45,7 +45,7 @@ export interface Step {
 export type BranchKind = 'main' | 'question' | 'method' | 'dataset' | 'eval' | 'branch'
 export interface Branch {
   name: string; kind: BranchKind | string; title?: string | null; head: string; base: string | null; created_at: string
-  ahead: number; behind: number; merged_into: string | null; stats: Stats
+  ahead: number; behind: number; merged_into: string | null; archived?: boolean; stats: Stats
 }
 export interface ForkRef { research: string; name: string; step: string }
 export interface Trajectory {

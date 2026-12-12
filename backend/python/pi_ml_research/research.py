@@ -528,11 +528,11 @@ class Workspace:
         bus.publish({"type": "records", "research": self.slug, "reload": True})
         return True
 
-    def add_user_question(self, q: Question) -> dict:
+    def add_user_question(self, q: Question, updated: bool = False) -> dict:
         with self.lock:
             self.questions[q.id] = q
             step = self._ledger({"type": "question_asked", "question_id": q.id, "question": q.question,
-                                 "label": q.label, "paper_ids": q.paper_ids})
+                                 "label": q.label, "paper_ids": q.paper_ids, **({"updated": True} if updated else {})})
             nid = question_node(q.id)
             self.apply(self._stamp([{"op": "upsert_node", "id": nid, "kind": "question", "label": q.label,
                                      "attrs": {"n_papers": len(q.paper_ids), "status": None, "origin": "user"}},

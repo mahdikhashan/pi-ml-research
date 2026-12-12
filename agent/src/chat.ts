@@ -25,6 +25,7 @@ import { activePackages } from "./packages.ts";
 import { credentials, log, onCredentialsChanged } from "./runtime.ts";
 import { mcpTools, type McpServerSpec } from "./tools/mcp.ts";
 import { OnDemandMcp, onDemandTools } from "./tools/mcp-on-demand.ts";
+import { changeTools } from "./tools/changes.ts";
 import { researchTools, type ResearchContext } from "./tools/research.ts";
 
 export type ChatEmit = (event: Record<string, unknown>) => void;
@@ -272,7 +273,7 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
     const sleeping = cmd.on_demand_mcp_servers ?? [];
     chat.onDemand.configure(sleeping, !!cmd.mcp_auto_on, new Set(cmd.approved_mcp_servers ?? []), off);
     const gateway = sleeping.length ? onDemandTools(sleeping, () => chat!.onDemand) : [];
-    const tools = [...researchTools(() => chat!.ctx), ...external.tools, ...gateway].filter((t) => !off.has(t.name));
+    const tools = [...researchTools(() => chat!.ctx), ...changeTools(() => chat!.ctx), ...external.tools, ...gateway].filter((t) => !off.has(t.name));
 
     // A new system prompt or tool set (prompt override, MCP servers) needs a new session; the history carries over.
     const key = JSON.stringify([cmd.system_prompt, tools.map((t) => t.name), sleeping.map((s) => [s.name, s.description])]);
