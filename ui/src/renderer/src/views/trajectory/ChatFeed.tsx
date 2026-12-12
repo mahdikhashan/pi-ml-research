@@ -322,13 +322,26 @@ function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; 
   const partsRef = useRef<ChatPart[]>([])
   const components = useMemo(() => markdownComponents(() => openOpportunity(partsRef.current), mentions), [mentions])
   const plugins = useMemo(() => [remarkGfm, remarkPaperMentions(mentions)], [mentions])
+  const copy = async () => {
+    await navigator.clipboard.writeText(m.text)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1500)
+  }
   if (m.role === 'user') {
     return (
-      <div className="chat-msg user">
-        {m.text}
-        {!!m.images?.length && (
-          <Group gap={4} mt={4}>{m.images.map((u) => <img key={u} className="thumb" src={imgSrc(u)} />)}</Group>
-        )}
+      <div className="chat-user-row">
+        <div className="chat-msg user">
+          {m.text}
+          {!!m.images?.length && (
+            <Group gap={4} mt={4}>{m.images.map((u) => <img key={u} className="thumb" src={imgSrc(u)} />)}</Group>
+          )}
+        </div>
+        <div className="chat-user-meta">
+          {m.at && <Text size="xs" c="dimmed">{relTime(m.at)}</Text>}
+          <Tooltip label={copied ? 'Copied' : 'Copy'}>
+            <ActionIcon size="sm" variant="subtle" color="gray" onClick={copy} aria-label="Copy message"><Icon name={copied ? 'check' : 'copy'} size={14} /></ActionIcon>
+          </Tooltip>
+        </div>
       </div>
     )
   }
@@ -345,11 +358,6 @@ function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; 
   rows.sort((a, b) => sec(a.at) - sec(b.at) || a.seq - b.seq)
   const lastPart = parts[parts.length - 1]
   const from = s.selectedStep ?? s.trajectory?.tip
-  const copy = async () => {
-    await navigator.clipboard.writeText(m.text)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 1500)
-  }
   return (
     <div className="chat-msg assistant">
       {rows.map((r, i) => {

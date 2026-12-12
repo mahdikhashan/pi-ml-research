@@ -37,7 +37,11 @@ body { background: var(--pmr-bg); }
 .paper-item.selected { background: var(--pmr-selected); }
 .hover-card { position: absolute; pointer-events: none; z-index: 5; max-width: 320px; background: var(--pmr-surface); color: var(--mantine-color-text); border: 1px solid var(--pmr-border); border-radius: 6px; padding: 8px 10px; box-shadow: 0 4px 12px var(--pmr-shadow); font-size: 12px; }
 .chat-msg { padding: 4px 10px; font-size: 14px; line-height: 1.65; }
-.chat-msg.user { align-self: flex-end; max-width: 82%; background: var(--pmr-hover); border: 0; border-radius: 12px; padding: 10px 14px; white-space: pre-wrap; }
+.chat-user-row { align-self: flex-end; max-width: 82%; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+/* the time and copy button under your own message: shown when you point at it or tab to it */
+.chat-user-meta { display: flex; align-items: center; gap: 6px; opacity: 0; transition: opacity .12s; }
+.chat-user-row:hover .chat-user-meta, .chat-user-row:focus-within .chat-user-meta { opacity: 1; }
+.chat-msg.user { background: var(--pmr-hover); border: 0; border-radius: 12px; padding: 10px 14px; white-space: pre-wrap; }
 .chat-msg.assistant { padding-left: 10px; }
 .chat-msg p { margin: 0 0 8px; }
 .chat-msg pre { white-space: pre-wrap; background: var(--pmr-code-bg); padding: 6px; border-radius: 4px; font-size: 12px; }
