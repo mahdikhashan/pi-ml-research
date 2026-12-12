@@ -1,6 +1,6 @@
 # Linux and Windows builds of the app (macOS is built and released by release.yml). Runs on request, and on
-# pull requests that change how these builds are made. The installers are kept as workflow artifacts; they
-# are not attached to releases yet.
+# pull requests that change how these builds are made. The installers are kept as workflow artifacts; release.yml
+# builds them again with the release version and attaches them to the release.
 name: Desktop builds (Linux, Windows)
 
 on:
@@ -35,6 +35,8 @@ jobs:
           cache-dependency-glob: backend/python/uv.lock
       - name: Build
         shell: bash
+        env:
+          VERSION: "0.0.0" # exercises the version stamping the release uses
         run: scripts/build-desktop.sh
       - uses: actions/upload-artifact@v4
         with:
