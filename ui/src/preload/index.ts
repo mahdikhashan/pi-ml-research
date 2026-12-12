@@ -14,6 +14,12 @@ contextBridge.exposeInMainWorld('pmr', {
     delete: (provider: string): Promise<string[]> => ipcRenderer.invoke('secrets:delete', provider),
     syncSignIns: (): Promise<void> => ipcRenderer.invoke('secrets:sync-sign-ins')
   },
+  // Environment variables (Settings → Environment); secret-looking values are never returned.
+  env: {
+    list: (): Promise<{ name: string; value: string | null }[]> => ipcRenderer.invoke('env:list'),
+    set: (name: string, value: string): Promise<{ name: string; value: string | null }[]> => ipcRenderer.invoke('env:set', name, value),
+    delete: (name: string): Promise<{ name: string; value: string | null }[]> => ipcRenderer.invoke('env:delete', name)
+  },
   // Diagnostics (Settings → General): Sentry crash reports, usage events and troubleshooting mode.
   telemetry: {
     get: () => ipcRenderer.invoke('telemetry:get'),

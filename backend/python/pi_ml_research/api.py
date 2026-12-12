@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, File, Response, Header, HTTPException, Upl
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import api_keys, citations, highlights, library, prompting, trajectory
+from . import api_keys, citations, highlights, library, prompting, trajectory, user_env
 from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
 from .jobs import jobs
 from .live import bus
@@ -87,6 +87,10 @@ def put_secrets(body: dict[str, Any], x_pmr_secrets_token: str | None = Header(d
         api_keys.replace_all(body["api_keys"], body.get("sign_ins") if isinstance(body.get("sign_ins"), dict) else None)
     else:
         api_keys.replace_all(body)
+    if isinstance(body.get("env"), dict) and user_env.apply(body["env"]):
+        from .pi_service import service
+
+        service.stop()  # it starts again, with the new environment, on its next call
     return {"providers": api_keys.providers()}
 
 
