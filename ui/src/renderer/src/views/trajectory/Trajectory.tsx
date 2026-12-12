@@ -1,8 +1,8 @@
-// The app's center pane. A slim subbar shows the checked-out branch/tip (or MCP status) and a
+// The app's center pane. A slim subbar shows the checked-out branch/tip and a
 // Timeline | Chat switch: either the step list (oldest first, lane graph, branch pills) or the
 // PR-style chat feed fills the pane below. Branch/question/method navigation lives in the left rail;
 // the small icon row on the last assistant reply is the next-step affordance.
-import { Badge, Button, Group, Loader, SegmentedControl, Stack, Text, Tooltip } from '@mantine/core'
+import { Button, Group, Loader, SegmentedControl, Stack, Text } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnnotationCounts } from '../../components/Annotations'
 import { layoutLanes, segPath, type LaneRow, type LaneSeg } from '../../lib/lanes'
@@ -20,7 +20,6 @@ export function Trajectory() {
   const t = useStore((s) => s.trajectory)
   const err = useStore((s) => s.trajectoryError)
   const view = useStore((s) => s.centerView)
-  const mcp = useStore((s) => s.chat.mcp)
   const cur = t?.branches.find((b) => b.name === t.checked_out)
   if (!t) {
     return (
@@ -47,9 +46,6 @@ export function Trajectory() {
                 <Icon name={BRANCH_ICON[cur?.kind ?? 'branch'] ?? 'branch'} size={12} color="var(--pmr-muted)" />
                 <Text size="xs" c="dimmed">{t.checked_out}</Text>
               </Group>
-              {mcp && Object.entries(mcp).map(([k, v]) => (
-                <Tooltip key={k} label={`${k}: ${v}`}><Badge size="xs" variant="dot" color={v === 'connected' ? 'teal' : 'gray'}>{k}</Badge></Tooltip>
-              ))}
             </Group>
           ) : (
             <Text size="xs" c="dimmed" truncate>

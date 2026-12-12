@@ -47,6 +47,8 @@ BASIS = {"cites": "citation", "introduces": "method", "uses": "method", "extends
          "compares": "method", "originates_in": "method", "similar_to": "similarity",
          "evaluates_on": "dataset", "addresses": "task", "asks": "question"}
 DIFF_CAP = 500
+DATASET_FIELDS = ("key", "name", "description", "used_by")
+EVAL_FIELDS = ("key", "name", "description", "metric", "datasets", "evaluates")
 
 
 def now() -> str:
@@ -99,6 +101,11 @@ def refs_for(kind: str, p: dict) -> dict:
         add(f"m:{p.get('key')}")
         for nid in p.get("builds_on") or []:
             add(nid)
+    elif kind in ("dataset_added", "eval_added"):
+        # d:/t: nodes are not classified by node_kind(); list them under methods so the step's links show.
+        refs["methods"].append(f"{'d' if kind == 'dataset_added' else 't'}:{p.get('key')}")
+        for nid in [*(p.get("used_by") or []), *(p.get("datasets") or []), *(p.get("evaluates") or [])]:
+            add(nid)
     return refs
 
 
@@ -114,7 +121,8 @@ def step_line(kind: str, payload: dict, *, branch: str, parents: list[str], auth
 
 
 def empty_state() -> dict:
-    return {"papers": [], "removed": [], "aliases": {}, "questions": {}, "methods": {}, "opportunities": []}
+    return {"papers": [], "removed": [], "aliases": {}, "questions": {}, "methods": {}, "datasets": {}, "evals": {},
+            "opportunities": []}
 
 
 class _Fold:
@@ -126,6 +134,8 @@ class _Fold:
         self.aliases = dict(st.get("aliases", {}))
         self.questions = copy.deepcopy(st.get("questions", {}))
         self.methods = copy.deepcopy(st.get("methods", {}))
+        self.datasets = copy.deepcopy(st.get("datasets", {}))
+        self.evals = copy.deepcopy(st.get("evals", {}))
         self.opportunities = list(st.get("opportunities", []))
 
     def apply(self, step: dict) -> None:
@@ -161,13 +171,22 @@ class _Fold:
             key = p.get("key")
             if key:
                 self.methods[key] = {k: p.get(k) for k in ("key", "name", "description", "formalization", "builds_on", "basis")}
+        elif kind == "dataset_added":
+            key = p.get("key")
+            if key:
+                self.datasets[key] = {k: p.get(k) for k in DATASET_FIELDS}
+        elif kind == "eval_added":
+            key = p.get("key")
+            if key:
+                self.evals[key] = {k: p.get(k) for k in EVAL_FIELDS}
         elif kind == "fork":
             self.__init__(p.get("state"))
 
     def state(self) -> dict:
         return {"papers": list(self.papers), "removed": sorted(x for x in self.removed if x),
                 "aliases": dict(self.aliases), "questions": copy.deepcopy(self.questions),
-                "methods": copy.deepcopy(self.methods), "opportunities": list(self.opportunities)}
+                "methods": copy.deepcopy(self.methods), "datasets": copy.deepcopy(self.datasets),
+                "evals": copy.deepcopy(self.evals), "opportunities": list(self.opportunities)}
 
 
 def _visible(st: dict) -> list[str]:
@@ -445,6 +464,10 @@ class Trajectory:
             lab = q.label if q else None
         elif node_id.startswith("m:") and node_id[2:] in self.ws.methods:
             lab = self.ws.methods[node_id[2:]].get("name")
+        elif node_id.startswith("d:") and node_id[2:] in self.ws.datasets:
+            lab = self.ws.datasets[node_id[2:]].get("name")
+        elif node_id.startswith("t:") and node_id[2:] in self.ws.evals:
+            lab = self.ws.evals[node_id[2:]].get("name")
         if lab is None and node_kind(node_id) == "papers":
             try:
                 p = library.get_paper(node_id)
@@ -485,6 +508,10 @@ class Trajectory:
             return f"Asked: {p.get('question') or p.get('label')}"
         if kind == "method_added":
             return f"Added method {p.get('name')}"
+        if kind == "dataset_added":
+            return f"Added dataset {p.get('name')}"
+        if kind == "eval_added":
+            return f"Added eval {p.get('name')}"
         if kind == "branch_created":
             return f"Created branch {p.get('name')}"
         if kind == "merge":
@@ -563,6 +590,8 @@ class Trajectory:
         rm_a, rm_b = set(a["removed"]), set(b["removed"])
         m_added = sorted((mb - ma) | {x for x in rm_a - rm_b if x.startswith("m:")})
         m_removed = sorted((ma - mb) | {x for x in rm_b - rm_a if x.startswith("m:")})
+        d_added = [k for k in b.get("datasets", {}) if k not in a.get("datasets", {}) and f"d:{k}" not in rm_b]
+        e_added = [k for k in b.get("evals", {}) if k not in a.get("evals", {}) and f"t:{k}" not in rm_b]
         q_added = [q for q in b["questions"] if q not in a["questions"]]
         o_added = [o for o in b["opportunities"] if o not in set(a["opportunities"])]
         opps = {o.id: o.title for o in self.ws.opportunities}
@@ -579,6 +608,8 @@ class Trajectory:
             "papers_added": papers(added), "papers_removed": papers(removed),
             "methods_added": [{"id": m, "label": method_label(m)} for m in m_added],
             "methods_removed": [{"id": m, "label": method_label(m)} for m in m_removed],
+            "datasets_added": [{"id": f"d:{k}", "label": b["datasets"][k].get("name") or k} for k in d_added],
+            "evals_added": [{"id": f"t:{k}", "label": b["evals"][k].get("name") or k} for k in e_added],
             "questions_added": [{"id": q, "label": b["questions"][q].get("label") or b["questions"][q].get("question", "")}
                                 for q in q_added],
             "opportunities_added": [{"id": o, "title": opps.get(o, o)} for o in o_added],
@@ -684,6 +715,52 @@ def add_method(ws: "Workspace", name: str, description: str, builds_on: list[str
         return {"branch": ws.traj.branch(bname), "step": ws.traj.step_out(step), "node_id": f"m:{key}"}
 
 
+def _unique_key(ws: "Workspace", name: str, prefix: str, taken: dict) -> str:
+    key, i = slugify(name, 40), 2
+    base_key = key
+    while key in taken or ws.index.get_node(f"{prefix}:{key}") is not None:
+        key, i = f"{base_key}-{i}", i + 1
+    return key
+
+
+def _check_ids(ws: "Workspace", ids: list[str]) -> list[str]:
+    missing = [b for b in ids if ws.index.get_node(ws.canon(b)) is None]
+    if missing:
+        raise KeyError(", ".join(missing))
+    return [ws.canon(b) for b in ids]
+
+
+def add_dataset(ws: "Workspace", name: str, description: str, used_by: list[str], from_step: str | None = None) -> dict:
+    """A researcher's own dataset: a `d/<key>` branch and a `dataset_added` step. `used_by` are the methods
+    or papers that use it (each gets an `evaluates_on` edge)."""
+    with ws.lock:
+        used_by = _check_ids(ws, used_by)
+        key = _unique_key(ws, name, "d", ws.datasets)
+        bname = ws.traj.unique_branch_name(f"d/{key}")
+        ws.traj.create_branch(bname, from_step, kind="dataset", title=name, record_step=False)
+        checkout(ws, bname)
+        step = ws.add_user_dataset({"key": key, "name": name, "description": description, "used_by": used_by})
+        return {"branch": ws.traj.branch(bname), "step": ws.traj.step_out(step), "node_id": f"d:{key}"}
+
+
+def add_eval(ws: "Workspace", name: str, description: str, metric: str | None, datasets: list[str],
+             evaluates: list[str], from_step: str | None = None) -> dict:
+    """A researcher's own evaluation (a `t:` task node): an `e/<key>` branch and an `eval_added` step. It runs
+    on `datasets` (`evaluates_on` edges) and scores `evaluates` (methods or papers; `addresses` edges)."""
+    with ws.lock:
+        datasets = _check_ids(ws, datasets)
+        if any(not d.startswith("d:") for d in datasets):
+            raise ValueError("an eval runs on datasets (d:…)")
+        evaluates = _check_ids(ws, evaluates)
+        key = _unique_key(ws, name, "t", ws.evals)
+        bname = ws.traj.unique_branch_name(f"e/{key}")
+        ws.traj.create_branch(bname, from_step, kind="eval", title=name, record_step=False)
+        checkout(ws, bname)
+        step = ws.add_user_eval({"key": key, "name": name, "description": description, "metric": metric or None,
+                                 "datasets": datasets, "evaluates": evaluates})
+        return {"branch": ws.traj.branch(bname), "step": ws.traj.step_out(step), "node_id": f"t:{key}"}
+
+
 def merge(ws: "Workspace", source: str, target: str = "main") -> dict:
     with ws.lock:
         step = ws.traj.merge(source, target)
@@ -753,6 +830,7 @@ def snapshot(ws: "Workspace", sid: str) -> dict:
             methods.update(canon(f"m:{m.key}") for m in p.methods)
             datasets.update(canon(f"d:{d.key}") for d in p.datasets)
         methods.update(f"m:{k}" for k in st["methods"])
+        datasets.update(f"d:{k}" for k in st.get("datasets", {}))
         methods -= rm
         datasets -= rm
         questions = [{"id": qid, "label": q.get("label") or q.get("question", ""), "origin": "user"}

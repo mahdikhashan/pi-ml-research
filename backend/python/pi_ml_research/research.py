@@ -67,6 +67,8 @@ class Workspace:
         self.aliases: dict[str, str] = st.get("aliases", {})
         self.overlay: dict[str, dict] = st.get("overlay", {})
         self.methods: dict[str, dict] = st.get("methods", {})  # user methods (method_added steps), by key
+        self.datasets: dict[str, dict] = st.get("datasets", {})  # user datasets (dataset_added steps), by key
+        self.evals: dict[str, dict] = st.get("evals", {})  # user evals (eval_added steps), by key
         self.index_rev: int = st.get("index_rev", -1)
         an = self._read_json("analysis.json", {})
         self.questions: dict[str, Question] = {q["id"]: Question.model_validate(q) for q in an.get("questions", [])}
@@ -120,13 +122,15 @@ class Workspace:
         return {"papers": list(self.papers), "removed": sorted(self.removed), "aliases": dict(self.aliases),
                 "questions": {qid: {"id": q.id, "question": q.question, "label": q.label, "paper_ids": list(q.paper_ids),
                                     "origin": "user"} for qid, q in self.user_questions().items()},
-                "methods": json.loads(json.dumps(self.methods))}
+                "methods": json.loads(json.dumps(self.methods)), "datasets": json.loads(json.dumps(self.datasets)),
+                "evals": json.loads(json.dumps(self.evals))}
 
     def save_state(self) -> None:
         with self.lock:
             st = {"papers": self.papers, "removed": sorted(self.removed), "aliases": self.aliases,
                   "user_questions": [q.model_dump() for q in self.user_questions().values()],
-                  "methods": self.methods, "overlay": self.overlay, "index_rev": self.index.rev}
+                  "methods": self.methods, "datasets": self.datasets, "evals": self.evals,
+                  "overlay": self.overlay, "index_rev": self.index.rev}
             tmp = self.dir / "state.json.tmp"
             tmp.write_text(json.dumps(st))
             tmp.replace(self.dir / "state.json")
@@ -175,6 +179,10 @@ class Workspace:
         batch += self._question_ops()
         for m in self.methods.values():
             batch += self._user_method_ops(m)
+        for d in self.datasets.values():
+            batch += self._user_dataset_ops(d)
+        for e in self.evals.values():
+            batch += self._user_eval_ops(e)
         batch += [{"op": "remove_node", "id": i} for i in self.removed]
         self.index.apply(json.dumps(self._stamp(batch)))
         if last_rev >= self.index.rev:
@@ -225,12 +233,16 @@ class Workspace:
                     touch(pid, s)
             elif kind == "method_added" and p.get("key"):
                 touch(f"m:{p['key']}", s, introduce=True)
+            elif kind == "dataset_added" and p.get("key"):
+                touch(f"d:{p['key']}", s, introduce=True)
+            elif kind == "eval_added" and p.get("key"):
+                touch(f"t:{p['key']}", s, introduce=True)
             elif kind in ("node_removed", "node_restored"):
                 touch(p.get("id"), s)
             elif kind == "entity_linked":
                 touch(p.get("alias"), s)
                 touch(p.get("target"), s)
-            if kind in ("paper_added", "node_removed", "node_restored", "question_asked", "method_added", "fork"):
+            if kind in ("paper_added", "node_removed", "node_restored", "question_asked", "method_added", "dataset_added", "eval_added", "fork"):
                 fold.apply(s)
         analysis_at = (self.analysis_meta or {}).get("at")
         if analysis_at:
@@ -265,7 +277,9 @@ class Workspace:
         for s in self.traj.steps:
             kind, p = s["kind"], s.get("payload") or {}
             ids = {p.get("id"), f"q:{p['question_id']}" if p.get("question_id") else None,
-                   f"m:{p['key']}" if p.get("key") else None, p.get("alias"), p.get("target")}
+                   f"m:{p['key']}" if p.get("key") and kind == "method_added" else None,
+                   f"d:{p['key']}" if p.get("key") and kind == "dataset_added" else None,
+                   f"t:{p['key']}" if p.get("key") and kind == "eval_added" else None, p.get("alias"), p.get("target")}
             if kind == "corpus_loaded":
                 before = set(fold.members)
                 fold.apply(s)
@@ -273,7 +287,7 @@ class Workspace:
             if node_id in ids and s["id"] in anc:
                 hits.append({"step_id": s["id"], "at": s["at"], "author": s["author"], "kind": s["kind"],
                              "branch": s["branch"], "title": s.get("title") or s["kind"]})
-            if kind in ("paper_added", "node_removed", "node_restored", "question_asked", "method_added", "fork"):
+            if kind in ("paper_added", "node_removed", "node_restored", "question_asked", "method_added", "dataset_added", "eval_added", "fork"):
                 fold.apply(s)
         return list(reversed(hits))[:limit]
 
@@ -292,7 +306,7 @@ class Workspace:
         `kind` filters to a group: papers | methods | questions | opportunities | analysis."""
         groups = {
             "papers": {"paper_added", "node_removed", "node_restored", "corpus_loaded"},
-            "methods": {"method_added", "entity_linked"},
+            "methods": {"method_added", "dataset_added", "eval_added", "entity_linked"},
             "questions": {"question_asked"},
             "opportunities": {"opportunity_saved"},
             "analysis": {"analysis_completed"},
@@ -317,6 +331,10 @@ class Workspace:
                 ids = ([f"q:{p['question_id']}"] if p.get("question_id") else []) + list(p.get("paper_ids") or [])
             elif skind == "method_added":
                 ids = ([f"m:{p['key']}"] if p.get("key") else []) + list(p.get("builds_on") or [])
+            elif skind == "dataset_added":
+                ids = ([f"d:{p['key']}"] if p.get("key") else []) + list(p.get("used_by") or [])
+            elif skind == "eval_added":
+                ids = ([f"t:{p['key']}"] if p.get("key") else []) + list(p.get("datasets") or []) + list(p.get("evaluates") or [])
             elif skind == "entity_linked":
                 ids = [x for x in (p.get("alias"), p.get("target")) if x]
             elif skind == "opportunity_saved":
@@ -460,6 +478,28 @@ class Workspace:
         ops += [{"op": "add_edge", "src": nid, "dst": b, "kind": kind} for b in m.get("builds_on") or [] if b != nid]
         return ops
 
+    @staticmethod
+    def _user_dataset_ops(d: dict) -> list[dict]:
+        """A researcher's own dataset: a node (origin "user") that the methods/papers in `used_by` evaluate on."""
+        nid = dataset_node(d["key"])
+        ops = [{"op": "upsert_node", "id": nid, "kind": "dataset", "label": d.get("name") or d["key"],
+                "attrs": {"description": (d.get("description") or "")[:400], "origin": "user"}},
+               {"op": "set_text", "id": nid, "text": f"{d.get('name', '')} {d.get('description') or ''}"}]
+        ops += [{"op": "add_edge", "src": u, "dst": nid, "kind": "evaluates_on"} for u in d.get("used_by") or [] if u != nid]
+        return ops
+
+    @staticmethod
+    def _user_eval_ops(e: dict) -> list[dict]:
+        """A researcher's own evaluation: a task node (origin "user") that runs on datasets and scores methods."""
+        nid = task_node(e["key"])
+        ops = [{"op": "upsert_node", "id": nid, "kind": "task", "label": e.get("name") or e["key"],
+                "attrs": {"description": (e.get("description") or "")[:400], "metric": e.get("metric"), "origin": "user",
+                          "is_eval": True}},
+               {"op": "set_text", "id": nid, "text": f"{e.get('name', '')} {e.get('metric') or ''} {e.get('description') or ''}"}]
+        ops += [{"op": "add_edge", "src": nid, "dst": d, "kind": "evaluates_on"} for d in e.get("datasets") or []]
+        ops += [{"op": "add_edge", "src": m, "dst": nid, "kind": "addresses"} for m in e.get("evaluates") or [] if m != nid]
+        return ops
+
     # ---- trajectory -----------------------------------------------------------------------------
 
     def apply_state(self, st: dict) -> bool:
@@ -477,6 +517,8 @@ class Workspace:
                 self.questions[qid] = Question(id=qid, question=q.get("question", ""), label=q.get("label", ""),
                                                paper_ids=q.get("paper_ids") or [], origin="user")
             self.methods = json.loads(json.dumps(st["methods"]))
+            self.datasets = json.loads(json.dumps(st.get("datasets", {})))
+            self.evals = json.loads(json.dumps(st.get("evals", {})))
             self.rebuild_index()
             for pid in self.papers:
                 if not self.overlay.get(pid, {}).get("maps") and library.has_paper(pid):
@@ -506,6 +548,24 @@ class Workspace:
             self.methods[m["key"]] = m
             step = self._ledger({"type": "method_added", **m})
             self.apply(self._stamp(self._user_method_ops(m)) + [{"op": "restore_node", "id": method_node(m["key"])}])
+            self.save_state()
+        self.schedule_views()
+        return step
+
+    def add_user_dataset(self, d: dict) -> dict:
+        with self.lock:
+            self.datasets[d["key"]] = d
+            step = self._ledger({"type": "dataset_added", **d})
+            self.apply(self._stamp(self._user_dataset_ops(d)) + [{"op": "restore_node", "id": dataset_node(d["key"])}])
+            self.save_state()
+        self.schedule_views()
+        return step
+
+    def add_user_eval(self, e: dict) -> dict:
+        with self.lock:
+            self.evals[e["key"]] = e
+            step = self._ledger({"type": "eval_added", **e})
+            self.apply(self._stamp(self._user_eval_ops(e)) + [{"op": "restore_node", "id": task_node(e["key"])}])
             self.save_state()
         self.schedule_views()
         return step

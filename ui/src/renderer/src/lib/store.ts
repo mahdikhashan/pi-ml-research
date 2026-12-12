@@ -12,7 +12,7 @@ export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportu
 /** The center shows either the timeline (step list) or the PR-style chat feed, never both. */
 export type CenterView = 'chat' | 'timeline'
 /** Toolbar/branch dialogs of the trajectory views (New branch, Ask question, Add method, Fork, Merge, Checkout). */
-export type DialogKind = 'branch' | 'question' | 'method' | 'fork' | 'merge' | 'checkout'
+export type DialogKind = 'branch' | 'question' | 'method' | 'dataset' | 'eval' | 'fork' | 'merge' | 'checkout'
 export interface DialogState { kind: DialogKind; from?: string; branch?: string }
 /** Right-click menu over a step row or a branch row in the nav rail. */
 export interface CtxMenuState { x: number; y: number; stepId?: string; branchName?: string }

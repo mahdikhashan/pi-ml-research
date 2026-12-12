@@ -292,6 +292,14 @@ export function OpportunitiesPage() {
                     <ActionIcon size="sm" variant="subtle" color="gray" disabled={!from} aria-label="Add a method"
                       onClick={() => s.openDialog({ kind: 'method', from })}><Icon name="method" size={15} /></ActionIcon>
                   </Tooltip>
+                  <Tooltip label={`Add a dataset ${fromTip}`} openDelay={300}>
+                    <ActionIcon size="sm" variant="subtle" color="gray" disabled={!from} aria-label="Add a dataset"
+                      onClick={() => s.openDialog({ kind: 'dataset', from })}><Icon name="dataset" size={15} /></ActionIcon>
+                  </Tooltip>
+                  <Tooltip label={`Add an eval ${fromTip}`} openDelay={300}>
+                    <ActionIcon size="sm" variant="subtle" color="gray" disabled={!from} aria-label="Add an eval"
+                      onClick={() => s.openDialog({ kind: 'eval', from })}><Icon name="eval" size={15} /></ActionIcon>
+                  </Tooltip>
                   <Tooltip label={`Ask a question ${fromTip}`} openDelay={300}>
                     <ActionIcon size="sm" variant="subtle" color="gray" disabled={!from} aria-label="Ask a question"
                       onClick={() => s.openDialog({ kind: 'question', from })}><Icon name="question" size={15} /></ActionIcon>

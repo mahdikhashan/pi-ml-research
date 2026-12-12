@@ -48,6 +48,8 @@ export function TopBar() {
           <Menu.Item leftSection={<Icon name="branch" size={16} />} disabled={!canBranch} onClick={() => s.openDialog({ kind: 'branch', from })}>New branch</Menu.Item>
           <Menu.Item leftSection={<Icon name="question" size={16} />} disabled={!canBranch} onClick={() => s.openDialog({ kind: 'question', from })}>Ask a question</Menu.Item>
           <Menu.Item leftSection={<Icon name="method" size={16} />} disabled={!canBranch} onClick={() => s.openDialog({ kind: 'method', from })}>Add a method</Menu.Item>
+          <Menu.Item leftSection={<Icon name="dataset" size={16} />} disabled={!canBranch} onClick={() => s.openDialog({ kind: 'dataset', from })}>Add a dataset</Menu.Item>
+          <Menu.Item leftSection={<Icon name="eval" size={16} />} disabled={!canBranch} onClick={() => s.openDialog({ kind: 'eval', from })}>Add an eval</Menu.Item>
           <Menu.Divider />
           <Menu.Item leftSection={<Icon name="fork" size={16} />} disabled={!canBranch} onClick={() => s.openDialog({ kind: 'fork', from })}>Fork this research</Menu.Item>
         </Menu.Dropdown>

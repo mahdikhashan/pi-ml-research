@@ -1,12 +1,15 @@
 // The trajectory navigation shown in the left rail (opened from the TopBar): filter, then Branches
-// (✓ checked out, ahead↑/behind↓ of main), Forks, question branches (q/) and method branches (m/).
-// Click selects the branch head; double-click checks out; right-click opens the branch menu.
-import { ScrollArea, Text, TextInput } from '@mantine/core'
+// (✓ checked out, ahead↑/behind↓ of main) and, only when there is something in them, Forks and the
+// question (q/), method (m/), dataset (d/) and eval (e/) branches. Under Others: the chat's MCP servers
+// and tools, each with a switch. Click selects the branch head; double-click checks out; right-click
+// opens the branch menu.
+import { ScrollArea, Switch, Text, TextInput } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
 import { AnnotationCounts } from '../../components/Annotations'
 import { Icon } from '../../components/Icon'
 import { useStore } from '../../lib/store'
+import { RESEARCH_TOOLS, useAgentTools } from '../../lib/tools'
 import { BRANCH_ICON, branchColors, shortId } from '../../lib/trajectory'
 import type { Branch } from '../../lib/types'
 
@@ -22,17 +25,77 @@ function Section({ title, count, children, initial = true }: { title: string; co
   )
 }
 
+function ToolGroup({ title, names, disabled, onChange }: { title: string; names: string[]; disabled: Set<string>; onChange: (names: string[], on: boolean) => Promise<void> }) {
+  const [open, setOpen] = useState(false)
+  const on = names.filter((n) => !disabled.has(n)).length
+  return (
+    <>
+      <div className="side-row" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="side-check"><Icon name={open ? 'chevronDown' : 'chevronRight'} size={11} /></span>
+        <span className="side-name">{title}</span>
+        <span className="side-ab">{on}/{names.length}</span>
+        <Switch size="xs" checked={on > 0} onClick={(e) => e.stopPropagation()} onChange={(e) => void onChange(names, e.currentTarget.checked)} aria-label={`${title}: all tools`} />
+      </div>
+      {open && names.map((n) => (
+        <div key={n} className="side-row side-tool" title={n}>
+          <span className="side-name" style={{ fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12 }}>{n}</span>
+          <Switch size="xs" checked={!disabled.has(n)} onChange={(e) => void onChange([n], e.currentTarget.checked)} aria-label={n} />
+        </div>
+      ))}
+    </>
+  )
+}
+
+/** MCP servers and the chat's tools, each with a switch (same settings as Settings → MCP servers and Tools). */
+function Others() {
+  const t = useAgentTools()
+  if (!t.loaded) return null
+  const enabled = t.servers.filter((m) => m.enabled)
+  return (
+    <div className="side-others">
+      <Text size="xs" c="dimmed" px={10} pt={6} pb={2} tt="uppercase" fw={600} style={{ letterSpacing: 0.4 }}>Others</Text>
+      <Section title="MCP servers" count={t.servers.length} initial={false}>
+        {t.servers.map((m) => {
+          const s = t.mcp?.status?.[m.name]
+          return (
+            <div key={m.name} className="side-row side-tool" title={m.enabled ? `${m.name}: ${s ?? 'not started yet'}` : `${m.name}: off`}>
+              <span className="side-icon" style={{ color: !m.enabled ? undefined : s === 'connected' ? 'var(--mantine-color-teal-6)' : s === 'failed' ? 'var(--mantine-color-red-6)' : undefined }}><Icon name="mcp" size={13} /></span>
+              <span className="side-name" style={{ color: m.enabled ? undefined : 'var(--pmr-muted)' }}>{m.name}</span>
+              <Switch size="xs" checked={m.enabled} onChange={(e) => void t.setServer(m.name, e.currentTarget.checked)} aria-label={`Enable ${m.name}`} />
+            </div>
+          )
+        })}
+        {!t.servers.length && <Text size="xs" c="dimmed" px={28} py={4}>No MCP servers. Add one in Settings.</Text>}
+      </Section>
+      <Section title="Tools" initial={false}>
+        {RESEARCH_TOOLS.map((g) => <ToolGroup key={g.group} title={g.group} names={g.names} disabled={t.disabled} onChange={t.setTool} />)}
+        {enabled.map((m) => {
+          const names = t.mcp?.tool_names?.[m.name]
+          return names?.length ? <ToolGroup key={m.name} title={`MCP: ${m.name}`} names={names} disabled={t.disabled} onChange={t.setTool} /> : null
+        })}
+        {enabled.length > 0 && !enabled.some((m) => t.mcp?.tool_names?.[m.name]?.length) && (
+          <Text size="xs" c="dimmed" px={28} py={4}>MCP tools show once the servers have started (chat, or Settings → MCP servers → Check servers).</Text>
+        )}
+      </Section>
+    </div>
+  )
+}
+
 export function Sidebar() {
-  const t = useStore((s) => s.trajectory)!
+  const t = useStore((s) => s.trajectory)
   const selected = useStore((s) => s.selectedStep)
   const researches = useStore((s) => s.researches)
   const [filter, setFilter] = useState('')
+  if (!t) return <div className="traj-side"><Others /></div> // the trajectory is loading (a research was just opened)
   const colors = branchColors(t)
   const f = filter.trim().toLowerCase()
   const match = (b: Branch) => !f || b.name.toLowerCase().includes(f) || (b.title || '').toLowerCase().includes(f)
   const branches = t.branches.filter(match)
   const questions = branches.filter((b) => b.kind === 'question')
   const methods = branches.filter((b) => b.kind === 'method')
+  const datasets = branches.filter((b) => b.kind === 'dataset')
+  const evals = branches.filter((b) => b.kind === 'eval')
+  const hasForks = !!t.forked_from || t.forks.length > 0
   const nameOf = (slug: string, fallback: string) => researches.find((r) => r.slug === slug)?.name || fallback || slug
   const openResearch = (slug: string) => {
     if (!researches.some((r) => r.slug === slug)) return notifications.show({ color: 'red', title: 'Research not found', message: slug })
@@ -64,7 +127,7 @@ export function Sidebar() {
           {branches.map((b) => <Row key={b.name} b={b} />)}
           {!branches.length && <Text size="xs" c="dimmed" px={28} py={4}>No branch matches.</Text>}
         </Section>
-        <Section title="Forks" count={(t.forked_from ? 1 : 0) + t.forks.length}>
+        {hasForks && <Section title="Forks" count={(t.forked_from ? 1 : 0) + t.forks.length}>
           {t.forked_from && (
             <div className="side-row" onClick={() => openResearch(t.forked_from!.research)} title={`Forked from ${t.forked_from.research} at ${shortId(t.forked_from.step)}`}>
               <span className="side-check" /><span className="side-icon"><Icon name="forkedFrom" size={13} /></span>
@@ -77,16 +140,20 @@ export function Sidebar() {
               <span className="side-name">{nameOf(f.research, f.name)}</span><span className="side-ab">{shortId(f.step)}</span>
             </div>
           ))}
-          {!t.forked_from && !t.forks.length && <Text size="xs" c="dimmed" px={28} py={4}>No forks. Use Fork to start a research from a step.</Text>}
-        </Section>
-        <Section title="Questions" count={questions.length}>
+        </Section>}
+        {questions.length > 0 && <Section title="Questions" count={questions.length}>
           {questions.map((b) => <Row key={b.name} b={b} label={b.title || b.name} />)}
-          {!questions.length && <Text size="xs" c="dimmed" px={28} py={4}>Ask a question to open a q/ branch.</Text>}
-        </Section>
-        <Section title="Methods" count={methods.length}>
+        </Section>}
+        {methods.length > 0 && <Section title="Methods" count={methods.length}>
           {methods.map((b) => <Row key={b.name} b={b} label={b.title || b.name} />)}
-          {!methods.length && <Text size="xs" c="dimmed" px={28} py={4}>Add a method to open an m/ branch.</Text>}
-        </Section>
+        </Section>}
+        {datasets.length > 0 && <Section title="Datasets" count={datasets.length}>
+          {datasets.map((b) => <Row key={b.name} b={b} label={b.title || b.name} />)}
+        </Section>}
+        {evals.length > 0 && <Section title="Evals" count={evals.length}>
+          {evals.map((b) => <Row key={b.name} b={b} label={b.title || b.name} />)}
+        </Section>}
+        <Others />
       </ScrollArea>
     </div>
   )

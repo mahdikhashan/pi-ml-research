@@ -114,6 +114,7 @@ const service = {
       model: { provider: r.model?.provider, id: r.model?.id, reasoning: r.model?.reasoning },
       text: r.text, images: (r.images ?? []).map((i: any) => ({ mimeType: i.mime_type, data: Buffer.from(i.data).toString("base64") })),
       state_path: r.state_path, cwd: r.cwd, mcp_servers: specs(r.mcp_servers), claude_path: r.claude_path,
+      disabled_tools: r.disabled_tools ?? [],
     }, emit).finally(() => call.end());
   },
 
@@ -130,11 +131,13 @@ const service = {
   McpStatus: unary("McpStatus", async (req: any) => {
     const { tools, status } = await mcpTools(specs(req.servers), log);
     const counts: Record<string, number> = {};
+    const names: Record<string, { names: string[] }> = {};
     for (const t of tools) {
       const server = (t.label ?? "").split(":")[0];
       counts[server] = (counts[server] ?? 0) + 1;
+      (names[server] ??= { names: [] }).names.push(t.name);
     }
-    return { status, tools: counts };
+    return { status, tools: counts, tool_names: names };
   }),
 
   SetCredentials: unary("SetCredentials", async (req: any) => (await setCredentials(req.api_keys ?? {}, req.sign_ins ?? {}), {})),

@@ -3,7 +3,7 @@
 // Add a name here before using a new icon; do not import from lucide-react elsewhere.
 import {
   ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BadgeCheck, Box, Brain, Check, ChevronDown, ChevronRight, CircleDot,
-  Copy, Diamond, ExternalLink, FileText, GitBranch, GitFork, GitMerge, Grid2x2, Hammer, KeyRound, LayoutGrid, Link2,
+  Copy, Database, Diamond, ExternalLink, FileText, FlaskConical, GitBranch, GitFork, GitMerge, Grid2x2, Hammer, KeyRound, LayoutGrid, Link2,
   Maximize2, Package, PanelLeft, PanelRight, MessageCircle, MessageSquare, Minus, Palette, Pause, Pencil, Play, Plug, Plus,
   RefreshCw, Search, Settings, Share2, Sigma, SkipBack, SkipForward, SlidersHorizontal, Sparkles, Square, SquareDashedMousePointer,
   Star, TriangleAlert, Undo2, X, type LucideIcon, type LucideProps
@@ -62,6 +62,8 @@ export const ICONS = {
   forkedFrom: ArrowUpRight,
   question: CircleDot,
   method: Box,
+  dataset: Database,
+  eval: FlaskConical,
   research: LayoutGrid,
   corpus: FileText,
   add: Plus,

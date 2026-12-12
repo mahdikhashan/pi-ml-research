@@ -58,7 +58,7 @@ See [architecture.md](architecture.md#trajectory).
 <data>/prompts/   (overrides)   settings.json
 ```
 
-Ledger events: `research_created, paper_added, node_removed, node_restored, entity_linked, corpus_loaded, analysis_completed, opportunity_saved`, and with trajectories `question_asked {question_id, question, label, paper_ids}`, `method_added {key, name, description, formalization, builds_on, basis}`, `branch_created {name, from}`, `merge {source, target, source_head}`, `fork {research, step, name, state}`, `note {text}`.
+Ledger events: `research_created, paper_added, node_removed, node_restored, entity_linked, corpus_loaded, analysis_completed, opportunity_saved`, and with trajectories `question_asked {question_id, question, label, paper_ids}`, `method_added {key, name, description, formalization, builds_on, basis}`, `dataset_added {key, name, description, used_by}`, `eval_added {key, name, description, metric, datasets, evaluates}`, `branch_created {name, from}`, `merge {source, target, source_head}`, `fork {research, step, name, state}`, `note {text}`.
 
 Older ledger lines are flat events (`{"at", "type", ...fields}`) and are read as steps on `main`. New lines are whole steps with the event's fields under `payload`:
 
