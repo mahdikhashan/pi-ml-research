@@ -54,6 +54,11 @@ class PiStub:
                 request_serializer=pi_dot_v1_dot_pi__pb2.ChatRef.SerializeToString,
                 response_deserializer=pi_dot_v1_dot_pi__pb2.Empty.FromString,
                 _registered_method=True)
+        self.Steer = channel.unary_unary(
+                '/pi.v1.Pi/Steer',
+                request_serializer=pi_dot_v1_dot_pi__pb2.SteerRequest.SerializeToString,
+                response_deserializer=pi_dot_v1_dot_pi__pb2.SteerResponse.FromString,
+                _registered_method=True)
         self.ListProviders = channel.unary_unary(
                 '/pi.v1.Pi/ListProviders',
                 request_serializer=pi_dot_v1_dot_pi__pb2.Empty.SerializeToString,
@@ -126,6 +131,13 @@ class PiServicer:
 
     def CloseChat(self, request, context):
         """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def Steer(self, request, context):
+        """A message typed while a turn is running: pi delivers it after the current step, inside the same turn.
+        """
         context.set_code(grpc.StatusCode.UNIMPLEMENTED)
         context.set_details('Method not implemented!')
         raise NotImplementedError('Method not implemented!')
@@ -208,6 +220,11 @@ def add_PiServicer_to_server(servicer, server):
                     servicer.CloseChat,
                     request_deserializer=pi_dot_v1_dot_pi__pb2.ChatRef.FromString,
                     response_serializer=pi_dot_v1_dot_pi__pb2.Empty.SerializeToString,
+            ),
+            'Steer': grpc.unary_unary_rpc_method_handler(
+                    servicer.Steer,
+                    request_deserializer=pi_dot_v1_dot_pi__pb2.SteerRequest.FromString,
+                    response_serializer=pi_dot_v1_dot_pi__pb2.SteerResponse.SerializeToString,
             ),
             'ListProviders': grpc.unary_unary_rpc_method_handler(
                     servicer.ListProviders,
@@ -363,6 +380,33 @@ class Pi:
             '/pi.v1.Pi/CloseChat',
             pi_dot_v1_dot_pi__pb2.ChatRef.SerializeToString,
             pi_dot_v1_dot_pi__pb2.Empty.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def Steer(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/pi.v1.Pi/Steer',
+            pi_dot_v1_dot_pi__pb2.SteerRequest.SerializeToString,
+            pi_dot_v1_dot_pi__pb2.SteerResponse.FromString,
             options,
             channel_credentials,
             insecure,

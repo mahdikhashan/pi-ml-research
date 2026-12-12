@@ -66,6 +66,8 @@ interface Chat {
   statePath: string;
   state: ChatState;
   busy: boolean;
+  /** Messages typed during the running turn that pi has not delivered to the model yet. */
+  steering: string[];
   emittedText: boolean;
   emit: ChatEmit;
 }
@@ -116,6 +118,18 @@ export function resultText(result: any): string {
   return text.length > OUTPUT_LIMIT ? `${text.slice(0, OUTPUT_LIMIT)}\n… (${text.length - OUTPUT_LIMIT} more characters)` : text;
 }
 
+const textOf = (message: any): string =>
+  typeof message.content === "string" ? message.content : (message.content ?? []).map((c: any) => (c?.type === "text" ? c.text : "")).join("");
+
+/** Add a message to the running turn (pi's steering): delivered after the current step. False: nothing is running. */
+export async function steer(chatId: string, text: string): Promise<boolean> {
+  const chat = chats.get(chatId);
+  if (!chat?.busy || !chat.session) return false;
+  chat.steering.push(text);
+  await chat.session.steer(text);
+  return true;
+}
+
 const PAPER_ID = /^(arxiv:|local:|doi:|p\d{4,}$|[0-9a-f]{8}-[0-9a-f]{4}-)/i;
 
 /** The papers a tool result lists, read before the text is cut: the chat turns their mentions into buttons. */
@@ -144,6 +158,16 @@ export function resultPapers(result: any): { id: string; title: string; year?: n
 function onAgentEvent(chat: Chat, event: AgentEvent): void {
   switch (event.type) {
     case "message_start":
+      if ((event.message as any).role === "user") {
+        const said = textOf(event.message);
+        const at = chat.steering.indexOf(said);
+        if (at >= 0) {
+          chat.steering.splice(at, 1);
+          chat.emit({ kind: "steer", text: said }); // here the model receives it
+          chat.emittedText = false;
+        }
+        break;
+      }
       if ((event.message as any).role === "assistant" && chat.emittedText) chat.emit({ kind: "text", text: "\n\n" });
       break;
     case "message_update": {
@@ -223,6 +247,7 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
       statePath: cmd.state_path,
       state: saved ?? { version: 1, provider: cmd.model.provider, model: cmd.model.id, messages: [] },
       busy: false,
+      steering: [],
       emittedText: false,
       emit,
     };
@@ -290,6 +315,8 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
     const cost = produced.reduce((sum, m: any) => sum + (m.role === "assistant" ? m.usage?.cost?.total ?? 0 : 0), 0);
     const last = [...produced].reverse().find((m: any) => m.role === "assistant") as any;
     saveState(chat);
+    chat.session.clearQueue();
+    if (chat.steering.length) emit({ kind: "steer_dropped", texts: chat.steering.splice(0) });
     if (last && (last.stopReason === "error" || last.stopReason === "aborted")) {
       emit({ kind: last.stopReason === "aborted" ? "done" : "error", message: last.errorMessage ?? "stopped", cost_usd: cost });
     } else {
@@ -298,6 +325,9 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
   } catch (e) {
     emit({ kind: "error", message: String((e as Error)?.message ?? e) });
   } finally {
+    // a message still queued when the turn ends (stopped, or it failed) goes back to the researcher
+    chat.session?.clearQueue();
+    if (chat.steering.length) emit({ kind: "steer_dropped", texts: chat.steering.splice(0) });
     void chat.onDemand.turnOffAll(); // whatever this reply turned on goes off again, however the reply ended
     chat.busy = false;
   }

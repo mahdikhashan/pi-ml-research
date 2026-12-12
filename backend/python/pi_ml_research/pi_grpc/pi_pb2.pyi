@@ -147,6 +147,20 @@ class ChatRef(_message.Message):
     chat_id: str
     def __init__(self, chat_id: _Optional[str] = ...) -> None: ...
 
+class SteerRequest(_message.Message):
+    __slots__ = ("chat_id", "text")
+    CHAT_ID_FIELD_NUMBER: _ClassVar[int]
+    TEXT_FIELD_NUMBER: _ClassVar[int]
+    chat_id: str
+    text: str
+    def __init__(self, chat_id: _Optional[str] = ..., text: _Optional[str] = ...) -> None: ...
+
+class SteerResponse(_message.Message):
+    __slots__ = ("accepted",)
+    ACCEPTED_FIELD_NUMBER: _ClassVar[int]
+    accepted: bool
+    def __init__(self, accepted: _Optional[bool] = ...) -> None: ...
+
 class ChatEvent(_message.Message):
     __slots__ = ("kind", "json")
     KIND_FIELD_NUMBER: _ClassVar[int]

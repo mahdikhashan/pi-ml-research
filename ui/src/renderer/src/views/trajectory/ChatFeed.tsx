@@ -3,7 +3,7 @@
 // time (new steps/jobs land after the messages they follow). A step row expands inline with
 // Step / Changes / Snapshot. The composer sits at the bottom: "+" adds papers or images, a
 // review/research mode switch and the chat model picker, and the send button lives inside the box.
-import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, Select, Text, Textarea, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, Select, Stack, Text, Textarea, Tooltip } from '@mantine/core'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -140,7 +140,13 @@ export function ChatFeed() {
 
   const send = async () => {
     const text = draft.trim()
-    if (!s.slug || (!text && !images.length) || s.chat.busy) return
+    if (!s.slug || (!text && !images.length)) return
+    if (s.chat.busy) { // steer the running reply; images wait for a message of their own
+      if (!text) return
+      s.set({ chat: { ...s.chat, draft: '' } })
+      if (!(await steerMessage(text))) useStore.setState((st) => ({ chat: { ...st.chat, draft: text } }))
+      return
+    }
     await postMessage(text, images)
     setImages([])
   }
@@ -220,6 +226,7 @@ export function ChatFeed() {
             <Badge size="xs" variant="light" color="gray" tt="none" style={{ maxWidth: '100%' }}>context: {ctxLabel}</Badge>
           </Tooltip>
         </Group>
+        <Queued chatId={s.chat.id} />
         <div className={`composer-box${drag ? ' drag' : ''}`}
           onDragOver={(e) => { e.preventDefault(); setDrag(true) }} onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); addImages([...e.dataTransfer.files]) }}>
@@ -233,7 +240,7 @@ export function ChatFeed() {
               ))}
             </Group>
           )}
-          <Textarea variant="unstyled" autosize minRows={2} maxRows={8} placeholder="Ask, or paste an image (⌘V)…" value={draft}
+          <Textarea variant="unstyled" autosize minRows={2} maxRows={8} placeholder={s.chat.busy ? 'Add to the reply being written…' : 'Ask, or paste an image (⌘V)…'} value={draft}
             style={{ padding: '8px 12px 0' }} className="composer-input"
             onChange={(e) => setDraft(e.currentTarget.value)}
             onPaste={(e) => {
@@ -261,6 +268,9 @@ export function ChatFeed() {
               </Tooltip>
               <ModelPickerButton />
             </Group>
+            {s.chat.busy && !!draft.trim() && (
+              <ActionIcon size="lg" radius="md" variant="filled" onClick={send} aria-label="Add to the running reply" title="Add to the running reply"><Icon name="send" size={16} /></ActionIcon>
+            )}
             {s.chat.busy ? (
               <ActionIcon size="lg" radius="md" variant="filled" color="red" className={`stop-btn${holding ? ' holding' : ''}`} title="Click to stop, hold to force stop"
                 onPointerDown={startHold} onPointerUp={endHold} onPointerLeave={endHold} onPointerCancel={endHold}
@@ -393,6 +403,7 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
           return <ThinkingBlock key={`p${i}`} text={part.text} live={!!m.pending && part === lastPart} />
         }
         if (part.kind === 'tool') return <ToolRow key={`p${i}`} t={part} />
+        if (part.kind === 'steer') return <div key={`p${i}`} className="chat-user-row"><div className="chat-msg user">{part.text}</div></div>
         return (
           <div key={`p${i}`} className="chat-text">
             <ReactMarkdown remarkPlugins={plugins} components={components}>
@@ -465,6 +476,33 @@ export async function postMessage(text: string, images: { url: string; path: str
   else useStore.setState((st) => ({ chat: { ...st.chat, messages: [...st.chat.messages, ...added], busy: true, draft: keepDraft ? st.chat.draft : '' } }))
   const r = await api.post<{ chat_id: string }>(`/api/r/${s.slug}/chat`, { chat_id: chatId, text: text || 'What does this image show, and how does it relate to the papers here?', images: images.map((i) => i.path), context })
   if (!side) useStore.setState((st) => ({ chat: { ...st.chat, id: r.chat_id } }))
+}
+
+/** A message typed while the reply is running: queued for this turn. Sent as a normal message if it just ended. */
+export async function steerMessage(text: string, target: 'chat' | 'side' = 'chat') {
+  const s = useStore.getState()
+  const id = s[target]?.id
+  if (!s.slug || !id) return false
+  useStore.setState((st) => ({ queued: { ...st.queued, [id]: [...(st.queued[id] ?? []), text] } }))
+  try {
+    const r = await api.post<{ accepted: boolean }>(`/api/r/${s.slug}/chats/${id}/steer`, { text })
+    if (r.accepted) return true
+  } catch { /* fall through: keep the text */ }
+  useStore.setState((st) => ({ queued: { ...st.queued, [id]: (st.queued[id] ?? []).filter((t) => t !== text) } }))
+  if (useStore.getState()[target]?.busy) return false
+  await postMessage(text, [], {}, true, target)
+  return true
+}
+
+/** Messages waiting to reach the model. */
+export function Queued({ chatId }: { chatId: string | null }) {
+  const queued = useStore((s) => (chatId ? s.queued[chatId] : undefined))
+  if (!queued?.length) return null
+  return (
+    <Stack gap={2} mb={4}>
+      {queued.map((t, i) => <Text key={i} size="xs" c="dimmed" lineClamp={2}>Queued for this reply: {t}</Text>)}
+    </Stack>
+  )
 }
 
 /** Rows of the on-demand MCP tools name the server, not the gateway tool. */

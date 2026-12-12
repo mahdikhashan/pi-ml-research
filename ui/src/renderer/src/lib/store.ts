@@ -61,6 +61,8 @@ interface State {
   chat: { id: string | null; messages: ChatMsg[]; busy: boolean; draft: string; mcp?: Record<string, string> }
   /** The side chat shown in the right panel (selected text of a reply, asked about apart from the main chat). */
   side: { id: string | null; quote: string; from?: string; messages: ChatMsg[]; busy: boolean } | null
+  /** Messages typed while a reply is being written, not yet received by the model, per chat id. */
+  queued: Record<string, string[]>
   openSideChat: (quote: string, from?: string) => void
   chatMode: 'review' | 'research'
   lastRemoved: string | null
@@ -154,6 +156,7 @@ export const useStore = create<State>((set, get) => ({
   highlightedOpportunity: null,
   chat: { id: null, messages: [], busy: false, draft: '' },
   side: null,
+  queued: {},
   openSideChat: (quote, from) => {
     set({ side: { id: null, quote, from, messages: [], busy: false } })
     get().openPage('sidechat')
@@ -522,6 +525,15 @@ function runUiCommand(c: any): void {
   }
 }
 
+/** Drop delivered (or returned) messages from a chat's queue, one copy each. */
+function unqueue(chatId: string, texts: string[]): void {
+  useStore.setState((st) => {
+    const left = [...(st.queued[chatId] ?? [])]
+    for (const t of texts) { const i = left.indexOf(t); if (i >= 0) left.splice(i, 1) }
+    return { queued: { ...st.queued, [chatId]: left } }
+  })
+}
+
 function applyChatEvent(ev: any, key: 'chat' | 'side'): void {
   const s = useStore.getState()
   const chat = s[key]
@@ -565,6 +577,17 @@ function applyChatEvent(ev: any, key: 'chat' | 'side'): void {
         if (p.kind === 'thinking' && !p.done) { parts[i] = { ...p, done: true }; break }
       }
       break
+    }
+    case 'steer': {
+      last.parts!.push({ kind: 'steer', text: ev.text, at })
+      unqueue(chat.id!, [ev.text])
+      break
+    }
+    case 'steer_dropped': {
+      unqueue(chat.id!, ev.texts)
+      // nothing is lost: it goes back into the message box
+      if (key === 'chat') useStore.setState((st) => ({ chat: { ...st.chat, draft: [st.chat.draft, ...ev.texts].filter(Boolean).join('\n') } }))
+      return
     }
     case 'text':
       last.text += ev.text

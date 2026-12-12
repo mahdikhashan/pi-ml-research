@@ -729,6 +729,17 @@ def chat_send(slug: str, body: ChatMessage) -> dict:
     return {"chat_id": cid}
 
 
+class SteerIn(BaseModel):
+    text: str
+
+
+@app.post("/api/r/{slug}/chats/{chat_id}/steer")
+def chat_steer(slug: str, chat_id: str, body: SteerIn) -> dict:
+    """A message typed while the reply is being written; `accepted: false` means send it as a normal message."""
+    ws_or_404(slug)
+    return {"accepted": bool(body.text.strip()) and runner.steer(chat_id, body.text.strip())}
+
+
 @app.post("/api/r/{slug}/chats/{chat_id}/stop")
 def chat_stop(slug: str, chat_id: str, force: bool = False) -> dict:
     """Stop the running turn; `force=true` ends it at once even if the agent is stuck."""
