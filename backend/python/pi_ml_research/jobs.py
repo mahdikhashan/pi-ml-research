@@ -32,8 +32,6 @@ class Jobs:
         self.serial_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="analysis")
         self.jobs: dict[str, dict] = {}
         self.api_url: str | None = None
-        self._pending: dict[str, int] = {}
-        self._analysis_timers: dict[str, threading.Timer] = {}
         self._cancel_events: dict[str, threading.Event] = {}
         self._futures: dict[str, object] = {}
         self._lock = threading.Lock()
@@ -77,6 +75,11 @@ class Jobs:
         if fut is not None and fut.cancel():
             # Never started: no worker will run the wrapper.
             self._update(job, status="cancelled", step=None, finished=time.time())
+        elif (job.get("detail") or {}).get("cancelling"):
+            # A second cancel while the first is still pending: force it. The job is cancelled now; its worker
+            # stops at its next checkpoint (or when the model call in flight returns) and no longer touches the job.
+            self._update(job, status="cancelled", step=None, finished=time.time(), forced=True,
+                         detail={**(job.get("detail") or {}), "cancelling": False})
         else:
             # Running: aborts at the next progress checkpoint.
             self._update(job, detail={**(job.get("detail") or {}), "cancelling": True})
@@ -114,8 +117,13 @@ class Jobs:
 
     def _run(self, pool: ThreadPoolExecutor, job: dict, fn: Callable[[Callable], None], after: Callable | None = None) -> dict:
         def progress(step: str, detail: dict | None = None) -> None:
-            self.check_cancel(job)
+            self.check_cancel(job)  # a force-cancelled job also has its switch set
             self._update(job, status="running", step=step, detail=detail)
+
+        def settle(**kw) -> None:
+            """Record how the job ended, unless it was force-cancelled (already settled as cancelled)."""
+            if not job.get("forced"):
+                self._update(job, **kw)
 
         def wrapper():
             if self._cancel_events[job["id"]].is_set():
@@ -126,13 +134,13 @@ class Jobs:
             cancellation.current.set(self._cancel_events[job["id"]])  # lets a model call in flight be interrupted
             try:
                 fn(progress)
-                self._update(job, status="done", step=None, finished=time.time())
+                settle(status="done", step=None, finished=time.time())
                 telemetry.task(f"job.{job['kind']}", True, time.monotonic() - t0, calls=len(job.get("calls") or []))
             except JobCancelled:
-                self._update(job, status="cancelled", step=None, finished=time.time())
+                settle(status="cancelled", step=None, finished=time.time())
             except Exception as e:  # report, never crash the worker
                 traceback.print_exc(file=sys.stderr)
-                self._update(job, status="error", error=str(e)[:500], finished=time.time())
+                settle(status="error", error=str(e)[:500], finished=time.time())
                 telemetry.task(f"job.{job['kind']}", False, time.monotonic() - t0, e, step=job.get("step"))
             finally:
                 if after:
@@ -148,8 +156,6 @@ class Jobs:
 
         ws = get_workspace(slug)
         out = []
-        with self._lock:
-            self._pending[slug] = self._pending.get(slug, 0) + len(inputs)
         for raw in inputs:
             job = self._new("ingest", slug, raw)
             job["input"] = raw
@@ -160,29 +166,11 @@ class Jobs:
                 job["label"] = p.title if p else raw
                 job["paper_id"] = pid
 
-            out.append(self._run(self.ingest_pool, job, run, after=lambda j: self._ingest_done(slug, cancelled=j["status"] == "cancelled")))
+            out.append(self._run(self.ingest_pool, job, run))
         return out
 
-    def _ingest_done(self, slug: str, cancelled: bool = False) -> None:
-        with self._lock:
-            self._pending[slug] = max(0, self._pending.get(slug, 1) - 1)
-            idle = self._pending[slug] == 0
-        if idle and not cancelled and load_settings().extensions.get("auto_analyze", True):
-            self.schedule_analysis(slug)
-
-    def schedule_analysis(self, slug: str, delay: float = 8.0) -> None:
-        t = self._analysis_timers.get(slug)
-        if t:
-            t.cancel()
-        ws = get_workspace(slug)
-        if sum(1 for pid in ws.visible_papers() if library.has_paper(pid)) < 2:
-            return
-        t = threading.Timer(delay, lambda: self.analyze(slug))
-        t.daemon = True
-        self._analysis_timers[slug] = t
-        t.start()
-
     def analyze(self, slug: str) -> dict:
+        """Analysis only ever starts on request (the Analyse button, the inbox, or the chat's run_analysis), never by itself."""
         from .pipeline.analyze import analyze
 
         ws = get_workspace(slug)

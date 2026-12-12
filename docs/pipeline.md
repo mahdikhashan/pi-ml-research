@@ -54,14 +54,11 @@ flowchart LR
 5. **verify** — *verifier* (a different model) checks each claim; a planted control claim tests the verifier. Disputed supports are demoted to `qualifies`; status `verified | partially_verified | no_consensus`.
 6. **opportunities** — *strategist* turns gaps, conflicts, coverage holes and limitations into ranked opportunities.
 
-Analysis runs on **Analyse**, from the chat (`run_analysis`), or automatically a few seconds after a batch of papers finishes (`settings.extensions.auto_analyze`, default on). Runs never overlap: analysis has one worker, and ingests run in a separate pool (`ingest_concurrency` workers).
+Analysis runs only when asked: the **Analyse** button (at the end of the chat, or in the inbox next to the pages-panel toggle) or the chat's `run_analysis`. It never starts by itself after papers are added. Runs never overlap: analysis has one worker, and ingests run in a separate pool (`ingest_concurrency` workers).
 
 ```mermaid
 flowchart LR
-  ui["Analyse button"] --> q
+  ui["Analyse button / inbox"] --> q
   chat["chat: run_analysis"] --> q
-  batch["last ingest of a batch done"] --> auto{"auto_analyze on<br/>and ≥ 2 papers?"}
-  auto -- yes --> timer["wait 8 s<br/>(restarts if more papers finish)"] --> q
-  auto -- no --> skip["no analysis"]
   q["analysis worker (1 at a time)"] --> run["analyze_research"]
 ```

@@ -3,9 +3,9 @@
 // Add a name here before using a new icon; do not import from lucide-react elsewhere.
 import {
   ArrowDown, ArrowLeft, ArrowUp, ArrowUpRight, BadgeCheck, Box, Brain, Check, ChevronDown, ChevronRight, CircleDot,
-  Copy, Database, Diamond, ExternalLink, FileText, FlaskConical, GitBranch, GitFork, GitMerge, Grid2x2, Hammer, KeyRound, LayoutGrid, Link2,
-  Maximize2, Package, PanelLeft, PanelRight, MessageCircle, MessageSquare, Minus, Palette, Pause, Pencil, Play, Plug, Plus,
-  RefreshCw, Search, Settings, Share2, Sigma, SkipBack, SkipForward, SlidersHorizontal, Sparkles, Square, SquareDashedMousePointer,
+  Copy, Database, Diamond, Ellipsis, ExternalLink, FileText, FlaskConical, GitBranch, GitCommitVertical, GitFork, GitMerge, Grid2x2, Hammer, Inbox, KeyRound, LayoutGrid, Link2,
+  Maximize2, Microscope, Package, PanelLeft, PanelRight, MessageCircle, MessageSquare, Minus, Palette, Pause, Pencil, Play, Plug, Plus,
+  RefreshCw, Search, Settings, Share2, SkipBack, SkipForward, SlidersHorizontal, Sparkles, Square, SquareDashedMousePointer,
   Star, TriangleAlert, Undo2, X, type LucideIcon, type LucideProps
 } from 'lucide-react'
 
@@ -56,6 +56,8 @@ export const ICONS = {
   stepForward: SkipForward,
   // trajectory: branches and steps
   branch: GitBranch,
+  timeline: GitCommitVertical,
+  more: Ellipsis,
   fork: GitFork,
   merge: GitMerge,
   checkout: Check,
@@ -70,7 +72,8 @@ export const ICONS = {
   remove: Minus,
   restore: Undo2,
   link: Link2,
-  analysis: Sigma,
+  analysis: Microscope,
+  inbox: Inbox,
   opportunity: Diamond,
   note: Pencil,
   thinking: Brain

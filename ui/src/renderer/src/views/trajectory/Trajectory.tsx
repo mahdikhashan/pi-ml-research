@@ -2,7 +2,7 @@
 // Timeline | Chat switch: either the step list (oldest first, lane graph, branch pills) or the
 // PR-style chat feed fills the pane below. Branch/question/method navigation lives in the left rail;
 // the small icon row on the last assistant reply is the next-step affordance.
-import { Button, Group, Loader, SegmentedControl, Stack, Text } from '@mantine/core'
+import { ActionIcon, Button, Loader, Menu, SegmentedControl, Stack, Text, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnnotationCounts } from '../../components/Annotations'
 import { layoutLanes, segPath, type LaneRow, type LaneSeg } from '../../lib/lanes'
@@ -21,6 +21,7 @@ export function Trajectory() {
   const err = useStore((s) => s.trajectoryError)
   const view = useStore((s) => s.centerView)
   const cur = t?.branches.find((b) => b.name === t.checked_out)
+  const research = useStore((s) => s.researches.find((r) => r.slug === s.slug))
   if (!t) {
     return (
       <Stack align="center" justify="center" h="100%" gap={6} p="md">
@@ -37,25 +38,27 @@ export function Trajectory() {
   return (
     <div className="traj" onClick={() => useStore.getState().set({ ctxMenu: null })}>
       <div className="traj-main">
-        <Group gap={6} px="sm" py={5} wrap="nowrap" style={{ borderBottom: '1px solid var(--pmr-border)', flexShrink: 0 }}>
-          {view === 'chat' ? (
-            <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
-              <Text fw={600} size="xs">Chat</Text>
-              <Text size="xs" c="dimmed">·</Text>
-              <Group gap={4} wrap="nowrap">
-                <Icon name={BRANCH_ICON[cur?.kind ?? 'branch'] ?? 'branch'} size={12} color="var(--pmr-muted)" />
-                <Text size="xs" c="dimmed">{t.checked_out}</Text>
-              </Group>
-            </Group>
-          ) : (
-            <Text size="xs" c="dimmed" truncate>
-              <span style={{ color: 'var(--mantine-color-text)' }}><Icon name={BRANCH_ICON[cur?.kind ?? 'branch'] ?? 'branch'} size={12} style={{ verticalAlign: -2, marginRight: 3 }} />{t.checked_out}</span> · tip {shortId(t.tip)} · {t.steps.length} steps
-            </Text>
-          )}
+        <div className="traj-head">
+          <span className="traj-badge" aria-hidden>{(research?.name || '?').trim().charAt(0).toUpperCase()}</span>
+          <Text size="sm" c="dimmed" truncate style={{ minWidth: 0, flexShrink: 1 }}>{research?.name}</Text>
+          <Text size="sm" c="dimmed">/</Text>
+          <Icon name={BRANCH_ICON[cur?.kind ?? 'branch'] ?? 'branch'} size={14} color="var(--pmr-muted)" />
+          <Text size="sm" fw={600} truncate style={{ minWidth: 0, flexShrink: 1 }}>{t.checked_out}</Text>
+          <Menu position="bottom-start" shadow="md" radius="md" withinPortal>
+            <Menu.Target><ActionIcon variant="subtle" color="gray" size="sm" aria-label="More"><Icon name="more" size={15} /></ActionIcon></Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item onClick={() => void navigator.clipboard?.writeText(t.checked_out)}>Copy branch name</Menu.Item>
+              <Menu.Item onClick={() => void navigator.clipboard?.writeText(t.tip)}>Copy tip id ({shortId(t.tip)})</Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
           <div style={{ flex: 1 }} />
+          {view === 'timeline' && <Text size="xs" c="dimmed" truncate>tip {shortId(t.tip)} · {t.steps.length} steps</Text>}
           <SegmentedControl size="xs" value={view} onChange={(v) => useStore.getState().set({ centerView: v as CenterView })}
-            data={[{ value: 'timeline', label: 'Timeline' }, { value: 'chat', label: 'Chat' }]} />
-        </Group>
+            data={[
+              { value: 'timeline', label: <Tooltip label="Timeline" openDelay={300}><span className="seg-icon" aria-label="Timeline"><Icon name="timeline" size={15} /></span></Tooltip> },
+              { value: 'chat', label: <Tooltip label="Conversation" openDelay={300}><span className="seg-icon" aria-label="Conversation"><Icon name="chat" size={15} /></span></Tooltip> }
+            ]} />
+        </div>
         {view === 'timeline' ? <StepList /> : <ChatFeed />}
       </div>
     </div>

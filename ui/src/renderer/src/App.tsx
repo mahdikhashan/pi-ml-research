@@ -18,7 +18,7 @@ import { Welcome } from './views/Welcome'
 const theme = createTheme({
   primaryColor: 'indigo',
   defaultRadius: 'sm',
-  fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif',
+  fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   // Every modal in the app shares the model picker's look: centered, rounded, dimmed backdrop, pop-in.
   components: {
     Modal: {
@@ -38,7 +38,7 @@ export function App() {
   useEffect(() => {
     initApi().then(({ error }) => {
       if (error) return setBoot({ ready: false, error })
-      connectWs((e) => useStore.getState().handleEvent(e), (ok) => useStore.setState({ connected: ok }))
+      connectWs((e) => useStore.getState().handleEvent(e))
       useStore.getState().loadResearches().then(() => setBoot({ ready: true }), (e) => setBoot({ ready: false, error: String(e) }))
     })
   }, [])
@@ -110,16 +110,16 @@ function Shell() {
     <>
       <TopBar />
       <div className="shell" onClick={() => useStore.getState().set({ ctxMenu: null })}>
+        {railPinned && (
+          <div className="rail-region" style={{ width: railWidth }}>
+            <Sidebar />
+            <DragHandle side="rail" />
+          </div>
+        )}
         {!slug ? (
           <div className="workspace"><Welcome /></div>
         ) : (
           <>
-            {railPinned && (
-              <div className="rail-region" style={{ width: railWidth }}>
-                <Sidebar />
-                <DragHandle side="rail" />
-              </div>
-            )}
             <div className="center">
               <Trajectory />
             </div>

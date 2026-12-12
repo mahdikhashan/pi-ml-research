@@ -52,13 +52,13 @@ export function JobCard({ job, compact = false, defaultOpen = false }: { job: Jo
           <Text size="xs" fw={500} truncate>{job.label}</Text>
           {!compact && <Text size="xs" c={job.error ? 'red' : 'dimmed'} truncate>{job.error || detail || job.kind}</Text>}
         </div>
-        {job.detail?.cancelling && active && <Text size="xs" c="dimmed">cancelling…</Text>}
+        {job.detail?.cancelling && active && <Text size="xs" c="dimmed">cancelling… click ✕ again to force</Text>}
         <Text size="xs" ff="monospace" c={active ? 'var(--mantine-color-indigo-6)' : 'dimmed'} style={{ flexShrink: 0 }} title={active ? 'Elapsed' : 'Duration'}>
           {fmtDuration(elapsed)}
         </Text>
         {active && (
-          <Tooltip label="Cancel job">
-            <ActionIcon size="xs" variant="subtle" color="red" disabled={acting} onClick={(e) => { e.stopPropagation(); void run('cancel') }} aria-label="Cancel job">
+          <Tooltip label={job.detail?.cancelling ? 'Force cancel now' : 'Cancel job'}>
+            <ActionIcon size="xs" variant="subtle" color="red" disabled={acting} onClick={(e) => { e.stopPropagation(); void run('cancel') }} aria-label={job.detail?.cancelling ? 'Force cancel job' : 'Cancel job'}>
               <Icon name="close" size={13} />
             </ActionIcon>
           </Tooltip>
@@ -76,7 +76,7 @@ export function JobCard({ job, compact = false, defaultOpen = false }: { job: Jo
       {open && (
         <div className="job-body">
           {job.error && <Text size="xs" c="red" style={{ wordBreak: 'break-word' }}>{job.error}</Text>}
-          {job.detail?.cancelling && active && <Text size="xs" c="dimmed">Cancelling — stops at the next pipeline step…</Text>}
+          {job.detail?.cancelling && active && <Text size="xs" c="dimmed">Cancelling — stops at the next pipeline step. Cancel again to force it now.</Text>}
           {detail && <Text size="xs">{detail}</Text>}
           {job.step && <Text size="xs" c="dimmed">Pipeline step: {job.step}</Text>}
           {hasExtra && <pre className="job-json">{JSON.stringify(extra, null, 2)}</pre>}

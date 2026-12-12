@@ -1,36 +1,34 @@
-import { ActionIcon, Badge, Button, Group, Indicator, Menu, Select, Text, Tooltip } from '@mantine/core'
-import { useState } from 'react'
-import { api } from '../lib/api'
-import { needsAnalyse, useStore } from '../lib/store'
+import { ActionIcon, Button, Menu, Select, Tooltip } from '@mantine/core'
+import { useEffect, useState } from 'react'
+import { useStore } from '../lib/store'
 import { restartToUpdate, useUpdates } from '../lib/updates'
 import { AddPapersDialog, NewResearchDialog } from './Dialogs'
 import { SettingsDialog } from './Settings'
+import { AnalyseInbox } from './AnalyseInbox'
 import { Icon } from './Icon'
 
 export function TopBar() {
   const s = useStore()
-  const [dlg, setDlg] = useState<'new' | 'papers' | 'settings' | null>(null)
+  const [dlg, setDlg] = useState<'new' | 'papers' | null>(null)
   const updateReady = useUpdates((u) => u.state?.status === 'ready')
   const update = useUpdates((u) => u.state)
   const lastReady = useUpdates((u) => u.lastReady)
   // An update is on its way (found, downloading) or ready to install; a periodic re-check of the
   // prepared version must not make the chip flicker.
   const updateAvailable = !!update?.latest && (['available', 'downloading', 'ready'].includes(update.status) || (update.status === 'checking' && lastReady === update.latest))
-  const settingsOpen = !!s.settingsSection || dlg === 'settings'
+  const settingsOpen = !!s.settingsSection || s.settingsOpen
+  // ⌘, opens Settings from anywhere (the button lives at the bottom of the side panel, which may be closed).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key === ',') { e.preventDefault(); useStore.getState().set({ settingsOpen: true }) } }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const initialSection = (s.settingsSection as 'providers' | 'agent') ?? (updateReady ? 'general' : 'providers')
-  const running = Object.values(s.jobs).filter((j) => j.status === 'running' || j.status === 'queued')
-  const needs = needsAnalyse(s)
-  const analysing = running.some((j) => j.kind.includes('analy'))
-  const canAnalyse = !!s.slug && needs && !analysing
   // The trajectory actions start from the selected step, else from the tip (as in the chat's message actions).
   const from = s.selectedStep ?? s.trajectory?.tip
   const canBranch = !!s.slug && !!from
   return (
     <div className="topbar">
-      <Group gap={6} wrap="nowrap" className="brand">
-        <img src="./icon-256.png" alt="" width={22} height={22} style={{ display: 'block', borderRadius: 5 }} />
-        <Text size="sm" fw={600} visibleFrom="md">pi-ml-research</Text>
-      </Group>
       <Tooltip label={s.railPinned ? 'Close trajectory nav' : 'Trajectory nav'}>
         <ActionIcon variant={s.railPinned ? 'light' : 'subtle'} onClick={() => s.set({ railPinned: !s.railPinned })} aria-label="Toggle trajectory nav"><Icon name="panelLeft" /></ActionIcon>
       </Tooltip>
@@ -39,7 +37,7 @@ export function TopBar() {
         onChange={(v) => v && s.openResearch(v)} />
       <Menu position="bottom-start" offset={6} shadow="md" radius="md" width={240} withinPortal>
         <Menu.Target>
-          <Button variant="default" h={34} px={9} aria-label="New…" title="New…" styles={{ label: { gap: 4 } }}><Icon name="add" /><Icon name="chevronDown" size={12} color="var(--pmr-muted)" /></Button>
+          <Button variant="default" size="xs" px={9} aria-label="New…" title="New…" styles={{ label: { gap: 4 } }}><Icon name="add" /><Icon name="chevronDown" size={12} color="var(--pmr-muted)" /></Button>
         </Menu.Target>
         <Menu.Dropdown>
           <Menu.Item leftSection={<Icon name="research" size={16} />} onClick={() => setDlg('new')}>New research</Menu.Item>
@@ -55,19 +53,9 @@ export function TopBar() {
         </Menu.Dropdown>
       </Menu>
       <div style={{ flex: 1 }} />
-      <Tooltip label={analysing ? 'Analysis running…' : needs ? 'Analyse — new papers or changes since the last analysis' : 'Analysis is up to date'}>
-        <Indicator disabled={!canAnalyse} size={7} offset={4} color="indigo">
-          <ActionIcon size="lg" variant={canAnalyse ? 'filled' : 'subtle'} disabled={!canAnalyse}
-            onClick={() => s.slug && api.post(`/api/r/${s.slug}/analyze`)} aria-label="Analyse"><Icon name="analysis" /></ActionIcon>
-        </Indicator>
-      </Tooltip>
+      <AnalyseInbox />
       <Tooltip label={s.pagesPinned ? 'Close pages panel' : 'Pages panel'}>
         <ActionIcon variant={s.pagesPinned ? 'light' : 'subtle'} onClick={() => s.set({ pagesPinned: !s.pagesPinned })} aria-label="Toggle pages panel"><Icon name="panelRight" /></ActionIcon>
-      </Tooltip>
-      <Tooltip label={updateReady ? 'Settings — an update is ready' : 'Settings'}>
-        <Indicator disabled={!updateReady} size={7} offset={4} color="indigo">
-          <ActionIcon variant="subtle" onClick={() => setDlg('settings')} aria-label="Settings"><Icon name="settings" /></ActionIcon>
-        </Indicator>
       </Tooltip>
       {updateAvailable && update?.latest && (
         <Tooltip label={updateReady ? `Update available: v${update.latest.replace(/^v/, '')}. Click to restart and install` : `Update available: v${update.latest.replace(/^v/, '')}. Downloading… ${update.progress ?? 0}%`}>
@@ -77,10 +65,9 @@ export function TopBar() {
           </ActionIcon>
         </Tooltip>
       )}
-      {!s.connected && <Tooltip label="Reconnecting"><Badge size="xs" variant="dot" color="gray">offline</Badge></Tooltip>}
       <NewResearchDialog opened={dlg === 'new'} onClose={() => setDlg(null)} />
       <AddPapersDialog opened={dlg === 'papers'} onClose={() => setDlg(null)} />
-      <SettingsDialog opened={settingsOpen} onClose={() => { setDlg(null); s.set({ settingsSection: null }) }} initial={initialSection} />
+      <SettingsDialog opened={settingsOpen} onClose={() => s.set({ settingsSection: null, settingsOpen: false })} initial={initialSection} />
     </div>
   )
 }

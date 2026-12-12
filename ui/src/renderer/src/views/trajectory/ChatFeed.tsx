@@ -3,12 +3,12 @@
 // time (new steps/jobs land after the messages they follow). A step row expands inline with
 // Step / Changes / Snapshot. The composer sits at the bottom: "+" adds papers or images, a
 // review/research mode switch and the chat model picker, and the send button lives inside the box.
-import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, ScrollArea, Select, Text, Textarea, Tooltip } from '@mantine/core'
+import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, Select, Text, Textarea, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { api, apiBase } from '../../lib/api'
-import { useStore } from '../../lib/store'
+import { needsAnalyse, useStore } from '../../lib/store'
 import { branchColors, KIND_ICON, relTime, shortId } from '../../lib/trajectory'
 import type { ChatMsg, ChatPart, Job, Step } from '../../lib/types'
 import { Icon } from '../../components/Icon'
@@ -65,6 +65,8 @@ function openOpportunity(parts: ChatPart[]) {
   st.set({ highlightedOpportunity: opp?.id ?? null })
 }
 
+const HOLD_MS = 1500
+
 export function ChatFeed() {
   const s = useStore()
   const [images, setImages] = useState<{ path: string; url: string }[]>([])
@@ -73,6 +75,8 @@ export function ChatFeed() {
   const fileRef = useRef<HTMLInputElement>(null)
   const viewport = useRef<HTMLDivElement>(null)
   const draft = s.chat.draft
+  // The Analyse button at the end of the feed: new papers or changes since the last analysis, and none running.
+  const canAnalyse = !!s.slug && needsAnalyse(s) && !Object.values(s.jobs).some((j) => (j.status === 'running' || j.status === 'queued') && j.kind.includes('analy'))
   const setDraft = (d: string) => useStore.setState((st) => ({ chat: { ...st.chat, draft: d } }))
 
   // Merge the conversation and the timeline by timestamp. Messages carry their own time; older
@@ -141,14 +145,29 @@ export function ChatFeed() {
     setImages([])
   }
 
-  const stop = () => s.slug && s.chat.id && api.post(`/api/r/${s.slug}/chats/${s.chat.id}/stop`)
+  const stop = (force = false) => s.slug && s.chat.id && api.post(`/api/r/${s.slug}/chats/${s.chat.id}/stop${force ? '?force=true' : ''}`)
+  // Holding Stop for HOLD_MS force-stops the turn (a click only asks it to stop).
+  const holdTimer = useRef<number | undefined>(undefined)
+  const heldFired = useRef(false)
+  const [holding, setHolding] = useState(false)
+  const startHold = () => {
+    heldFired.current = false
+    setHolding(true)
+    holdTimer.current = window.setTimeout(() => { holdTimer.current = undefined; heldFired.current = true; setHolding(false); void stop(true) }, HOLD_MS)
+  }
+  const endHold = () => {
+    if (holdTimer.current !== undefined) { window.clearTimeout(holdTimer.current); holdTimer.current = undefined }
+    setHolding(false)
+  }
   const ctx = s.uiContext()
   const ctxLabel = ctx.focused?.label || (ctx.selection?.length ? `${ctx.selection.length} selected` : 'trajectory')
   const colors = useMemo(() => branchColors(s.trajectory), [s.trajectory])
 
   return (
     <div className="feed">
-      <ScrollArea style={{ flex: 1, minHeight: 0 }} viewportRef={viewport}>
+      {/* A plain scroll container: Mantine's ScrollArea measures itself in layout effects, which can loop
+          ("Maximum update depth exceeded") while the feed grows from streamed chat events. */}
+      <div className="feed-scroll" ref={viewport}>
         <div className="feed-col">
           <div className="feed-items">
             {s.chat.messages.length === 0 && (
@@ -168,9 +187,16 @@ export function ChatFeed() {
                 <JobCard key={`j${it.job.id}`} job={it.job} compact />
               )
             })}
+            {canAnalyse && (
+              <Group gap={8} py="xs" wrap="wrap" align="center">
+                <Text size="sm" c="dimmed">There are new papers or changes since the last analysis.</Text>
+                <Button size="compact-xs" variant="light" leftSection={<Icon name="analysis" size={13} />}
+                  onClick={() => s.slug && api.post(`/api/r/${s.slug}/analyze`)}>Analyse</Button>
+              </Group>
+            )}
           </div>
         </div>
-      </ScrollArea>
+      </div>
       <div className="feed-col" style={{ paddingTop: 0, paddingBottom: 12, flexShrink: 0 }}>
         <Group gap={6} mb={4} wrap="nowrap">
           <Tooltip label="Sent with your message so the chat knows what you're looking at">
@@ -219,7 +245,9 @@ export function ChatFeed() {
               <ModelPickerButton />
             </Group>
             {s.chat.busy ? (
-              <ActionIcon size="lg" radius="md" variant="filled" color="red" onClick={stop} aria-label="Stop"><Icon name="stop" size={14} fill="currentColor" /></ActionIcon>
+              <ActionIcon size="lg" radius="md" variant="filled" color="red" className={`stop-btn${holding ? ' holding' : ''}`} title="Click to stop, hold to force stop"
+                onPointerDown={startHold} onPointerUp={endHold} onPointerLeave={endHold} onPointerCancel={endHold}
+                onClick={() => { if (heldFired.current) { heldFired.current = false; return } void stop() }} aria-label="Stop (hold to force stop)"><Icon name="stop" size={14} fill="currentColor" /></ActionIcon>
             ) : (
               <ActionIcon size="lg" radius="md" variant="filled" onClick={send} disabled={!draft.trim() && !images.length} aria-label="Send"><Icon name="send" size={16} /></ActionIcon>
             )}

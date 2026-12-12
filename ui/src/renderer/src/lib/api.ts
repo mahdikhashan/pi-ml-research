@@ -135,7 +135,7 @@ export const api = {
 
 export const enc = encodeURIComponent
 
-export function connectWs(onEvent: (e: any) => void, onStatus: (ok: boolean) => void): () => void {
+export function connectWs(onEvent: (e: any) => void): () => void {
   let ws: WebSocket | null = null
   let closed = false
   let retry = 500
@@ -143,11 +143,9 @@ export function connectWs(onEvent: (e: any) => void, onStatus: (ok: boolean) => 
     ws = new WebSocket(BASE.replace(/^http/, 'ws') + '/ws')
     ws.onopen = () => {
       retry = 500
-      onStatus(true)
     }
     ws.onmessage = (m) => onEvent(JSON.parse(m.data))
     ws.onclose = () => {
-      onStatus(false)
       if (!closed) setTimeout(open, (retry = Math.min(retry * 2, 8000)))
     }
   }
