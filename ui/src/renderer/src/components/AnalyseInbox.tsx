@@ -17,7 +17,7 @@ export function AnalyseInbox() {
     <Menu position="bottom-end" offset={6} shadow="md" radius="md" width={320} withinPortal>
       <Menu.Target>
         <Tooltip label="Inbox">
-          <Indicator disabled={count === 0} label={count} size={16} offset={4} color="indigo" styles={{ indicator: { fontSize: 10, fontWeight: 600, padding: '0 4px' } }}>
+          <Indicator disabled={count === 0} label={count} size={16} offset={4} color="indigo" styles={{ root: { display: 'flex' }, indicator: { fontSize: 10, fontWeight: 600, padding: '0 4px' } }}>
             <ActionIcon variant="subtle" aria-label={count ? `Inbox, ${count} waiting` : 'Inbox'}><Icon name="inbox" /></ActionIcon>
           </Indicator>
         </Tooltip>
