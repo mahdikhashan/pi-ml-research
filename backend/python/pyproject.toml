@@ -24,6 +24,7 @@ dependencies = [
   "sentry-sdk[fastapi]>=2.40",
   "qdrant-client>=1.20.1",
   "polars>=2.2.0",
+  "pillow>=13.0.0",
 ]
 
 [project.scripts]

@@ -2,6 +2,7 @@
 // (either the map OR the list, switched from the page's toggle), Categories (cards), Opportunities
 // (cards with trajectory actions). While a step is previewed (Lineage → Snapshot), the map and lists
 // show that step's snapshot, read-only; exiting the preview restores the live research.
+import { byId } from '../lib/popout'
 import { ActionIcon, Badge, Button, Card, Group, ScrollArea, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
 import { Annotations } from '../components/Annotations'
@@ -242,7 +243,7 @@ export function OpportunitiesPage() {
   // The chat's inline "opportunity" chip jumps here and flashes the card it refers to.
   useEffect(() => {
     if (!hl) return
-    const el = document.getElementById(`opp-${hl}`)
+    const el = byId(`opp-${hl}`)
     el?.scrollIntoView({ block: 'center', behavior: 'smooth' })
     const t = setTimeout(() => useStore.getState().set({ highlightedOpportunity: null }), 4000)
     return () => clearTimeout(t)

@@ -27,18 +27,10 @@ function PdfButton({ paper }: { paper: Mentionable }) {
   )
 }
 
-export function PaperChip({ paper, children, onRelated }: { paper: Mentionable; children: ReactNode; onRelated: (text: string) => void }) {
+/** What can be done with a paper that was mentioned or cited. `openable` adds opening it when it is in the research. */
+export function PaperMenuItems({ paper, onRelated, openable }: { paper: Mentionable; onRelated: (text: string) => void; openable?: boolean }) {
   const slug = useStore((s) => s.slug)
   const busy = useStore((s) => s.chat.busy)
-  if (paper.inResearch) {
-    return (
-      <><Tooltip label={`In this research — open ${paper.title || paper.inResearch}`} openDelay={300} multiline maw={360}>
-        <button type="button" className="chat-inline-action" onClick={() => useStore.getState().set({ focused: paper.inResearch! })}>
-          <Icon name="papers" size={11} />{children}
-        </button>
-      </Tooltip><PdfButton paper={paper} /></>
-    )
-  }
   const arxiv = paper.id.startsWith('arxiv:') ? paper.id.slice(6) : null
   // ingest takes an arXiv id or a title; corpus and server ids mean nothing to it
   const input = arxiv ?? paper.title
@@ -52,6 +44,28 @@ export function PaperChip({ paper, children, onRelated }: { paper: Mentionable; 
     }
   }
   return (
+    <>
+      {openable && paper.inResearch && <Menu.Item leftSection={<Icon name="papers" size={14} />} onClick={() => useStore.getState().set({ focused: paper.inResearch! })}>Open in this research</Menu.Item>}
+        {!(openable && paper.inResearch) && <Menu.Item leftSection={<Icon name="add" size={14} />} disabled={!slug || !input} onClick={() => void add()}>Add to research</Menu.Item>}
+        <Menu.Item leftSection={<Icon name="cite" size={14} />} disabled={!slug} onClick={() => void cite(arxiv ? { paper_id: paper.id, title: paper.title || undefined, year: paper.year } : paper.id.startsWith('ref:') ? { title: paper.title, year: paper.year } : { paper_id: paper.id, title: paper.title || undefined, year: paper.year })}>Cite</Menu.Item>
+        <Menu.Item leftSection={<Icon name="search" size={14} />} disabled={busy} onClick={() => onRelated(`Find papers related to “${name}”${arxiv ? ` (${paper.id})` : ''}.`)}>Find related papers</Menu.Item>
+        {arxiv && <Menu.Item leftSection={<Icon name="external" size={14} />} component="a" href={`https://arxiv.org/abs/${arxiv}`} target="_blank">Open on arXiv</Menu.Item>}
+    </>
+  )
+}
+
+export function PaperChip({ paper, children, onRelated }: { paper: Mentionable; children: ReactNode; onRelated: (text: string) => void }) {
+  if (paper.inResearch) {
+    return (
+      <><Tooltip label={`In this research — open ${paper.title || paper.inResearch}`} openDelay={300} multiline maw={360}>
+        <button type="button" className="chat-inline-action" onClick={() => useStore.getState().set({ focused: paper.inResearch! })}>
+          <Icon name="papers" size={11} />{children}
+        </button>
+      </Tooltip><PdfButton paper={paper} /></>
+    )
+  }
+  const name = paper.title || paper.id
+  return (
     <><Menu position="bottom-start" shadow="md" width={320}>
       <Menu.Target>
         <button type="button" className="chat-inline-action outside" aria-label={`Paper not in this research: ${name}`}>
@@ -63,10 +77,7 @@ export function PaperChip({ paper, children, onRelated }: { paper: Mentionable; 
           <Text size="xs" fw={600} c="var(--mantine-color-text)" lineClamp={3}>{name}</Text>
           <Text size="xs" c="dimmed">Not in this research{paper.year ? ` · ${paper.year}` : ''}</Text>
         </Menu.Label>
-        <Menu.Item leftSection={<Icon name="add" size={14} />} disabled={!slug || !input} onClick={() => void add()}>Add to research</Menu.Item>
-        <Menu.Item leftSection={<Icon name="cite" size={14} />} disabled={!slug} onClick={() => void cite(arxiv || !paper.title ? { paper_id: paper.id } : { paper_id: paper.id, title: paper.title, year: paper.year })}>Cite</Menu.Item>
-        <Menu.Item leftSection={<Icon name="search" size={14} />} disabled={busy} onClick={() => onRelated(`Find papers related to “${name}”${arxiv ? ` (${paper.id})` : ''}.`)}>Find related papers</Menu.Item>
-        {arxiv && <Menu.Item leftSection={<Icon name="external" size={14} />} component="a" href={`https://arxiv.org/abs/${arxiv}`} target="_blank">Open on arXiv</Menu.Item>}
+        <PaperMenuItems paper={paper} onRelated={onRelated} />
       </Menu.Dropdown>
     </Menu><PdfButton paper={paper} /></>
   )

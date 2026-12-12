@@ -316,6 +316,8 @@ body { background: var(--pmr-bg); }
 .sidechat-row { display: block; width: 100%; padding: 8px 10px; border: 1px solid var(--pmr-border); border-radius: 10px; }
 .sidechat-row:hover { background: var(--pmr-hover); }
 /* PDF viewer (PdfPage.tsx): page images with highlight rectangles over them. */
+.pdf-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.pdf-zoom { position: absolute; left: 14px; bottom: 16px; z-index: 6; padding: 3px 9px; border: 1px solid var(--pmr-border); border-radius: 999px; background: var(--mantine-color-body); font-size: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .12); }
 .pdf-page { position: relative; width: 100%; background: #fff; border: 1px solid var(--pmr-border); }
 .pdf-page img { display: block; width: 100%; height: 100%; }
 .pdf-highlight { position: absolute; background: #ffd43b; opacity: .42; mix-blend-mode: multiply; border-radius: 2px; }
@@ -345,3 +347,67 @@ body { background: var(--pmr-bg); }
 .ask-more:hover { color: var(--mantine-color-text); }
 /* Windows and Linux keep their own window title bar, so no room is left for traffic lights. */
 html.not-mac .topbar, html.not-mac .update-bar { padding-left: 12px; }
+/* The interactive PDF layer (components/PdfAi.tsx). Pages are white in both themes, so these colours are fixed. */
+.pdf-magic { position: absolute; right: 18px; bottom: 16px; display: flex; align-items: center; gap: 8px; z-index: 6; }
+.pdf-magic-status { background: var(--pmr-surface); border: 1px solid var(--pmr-border); border-radius: 999px; padding: 3px 10px; box-shadow: 0 2px 8px var(--pmr-shadow); max-width: 260px; }
+.pdf-magic-btn { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, #4c6ef5, #9c36b5); box-shadow: 0 4px 14px rgba(120, 60, 200, .45); }
+.pdf-magic-btn:hover { filter: brightness(1.08); }
+.pdf-magic-btn.busy { background-size: 200% 200%; animation: pmr-magic 1.4s linear infinite; }
+@keyframes pmr-magic { 0% { filter: hue-rotate(0deg); } 50% { filter: hue-rotate(45deg) brightness(1.15); } 100% { filter: hue-rotate(0deg); } }
+/* while the paper is being read, a shimmer sweeps the whole viewer (the button stays above it) */
+.pdf-viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.pdf-viewer.reading::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 5;
+  background: linear-gradient(105deg, transparent 30%, rgba(124, 93, 250, .14) 43%, rgba(77, 171, 247, .24) 50%, rgba(124, 93, 250, .14) 57%, transparent 70%);
+  background-size: 260% 100%; animation: pmr-shimmer 1.5s linear infinite; }
+@keyframes pmr-shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
+@media (prefers-reduced-motion: reduce) { .pdf-viewer.reading::after, .pdf-magic-btn.busy { animation: none; } }
+.pdf-ai { position: absolute; border: 0; padding: 0; margin: 0; background: transparent; display: block; }
+.pdf-ai.code { background: rgba(250, 82, 82, .22); border-bottom: 2px solid #e03131; cursor: pointer; z-index: 3; }
+.pdf-ai.question { background: rgba(151, 117, 250, .24); border-radius: 2px; }
+.pdf-ai.contribution { background: rgba(64, 192, 87, .22); border-radius: 2px; }
+.pdf-ai.cite { cursor: pointer; border-bottom: 1.5px solid #1c7ed6; z-index: 3; }
+.pdf-ai.cite:hover { background: rgba(28, 126, 214, .18); }
+.pdf-ai.author { cursor: pointer; border-bottom: 1.5px dotted #7048e8; z-index: 3; }
+.pdf-ai.author:hover { background: rgba(112, 72, 232, .16); }
+.pdf-ai.region { border: 1.5px solid; border-radius: 4px; z-index: 2; }
+.pdf-ai.region.figure { border-color: #1c7ed6; } .pdf-ai.region.table { border-color: #0ca678; }
+.pdf-ai.region.formula { border-color: #ae3ec9; } .pdf-ai.region.algorithm { border-color: #e8590c; }
+.pdf-ai.region:hover { background: rgba(77, 171, 247, .08); }
+.pdf-ai-ask { position: absolute; bottom: 100%; right: -1.5px; display: none; align-items: center; gap: 4px; border: 0; border-radius: 6px 6px 0 0; padding: 2px 7px; font-size: 11px; color: #fff; background: #4c6ef5; cursor: pointer; white-space: nowrap; }
+.pdf-ai.region:hover .pdf-ai-ask, .pdf-ai.region:focus-within .pdf-ai-ask { display: inline-flex; }
+.graph-edge { stroke: var(--pmr-muted); stroke-width: 1.2; } .graph-edge.faint { opacity: .35; }
+.graph-node { cursor: pointer; } .graph-node text { font-size: 10px; fill: var(--mantine-color-text); }
+.graph-node.paper rect { fill: var(--pmr-hover); stroke: var(--pmr-accent); } .graph-node.co circle { fill: var(--pmr-muted); }
+.graph-self { fill: #7048e8; } .graph-self-label { font-size: 12px; font-weight: 600; fill: var(--mantine-color-text); }
+/* Maths in chat replies (KaTeX): a wide formula scrolls inside the message instead of stretching it. */
+.chat-msg .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; margin: 8px 0; }
+.chat-msg .katex { font-size: 1.05em; }
+/* Open PDFs as tabs, and the selectable text over a page image. */
+.pdf-tabs-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pdf-tabs { display: flex; gap: 4px; padding: 6px 8px 0; overflow-x: auto; scrollbar-width: none; flex-shrink: 0; }
+.pdf-tab { display: flex; align-items: center; max-width: 190px; min-width: 0; border: 1px solid var(--pmr-border); border-radius: 8px; flex-shrink: 0; }
+.pdf-tab.on { background: var(--pmr-hover); border-color: var(--pmr-accent); }
+.pdf-tab button { border: 0; background: transparent; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.pdf-tab-name { padding: 3px 2px 3px 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pdf-tab-close { padding: 3px 6px; color: var(--pmr-muted) !important; display: flex; }
+.pdf-page { container-type: inline-size; }
+.pdf-text { position: absolute; inset: 0; overflow: hidden; z-index: 1; }
+.pdf-text span { position: absolute; display: block; white-space: pre; overflow: hidden; color: transparent; line-height: 1; cursor: text; user-select: text; }
+.pdf-text span::selection { background: rgba(77, 171, 247, .35); }
+.pdf-ai.question, .pdf-ai.contribution, .pdf-highlight { pointer-events: none; }
+/* A reference to the paper in a reply, and the place it points to blinking in the PDF. */
+.chat-pdf-ref { border: 0; padding: 0; background: none; font: inherit; color: var(--pmr-accent); text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.chat-pdf-ref:hover { text-decoration-style: solid; }
+.pdf-flash { position: absolute; z-index: 4; pointer-events: none; border: 2px solid #f08c00; border-radius: 4px; background: rgba(255, 212, 59, .32); animation: pmr-flash .7s ease-in-out 4 both; }
+@keyframes pmr-flash { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
+.author-paper { display: block; width: 100%; text-align: left; padding: 2px 6px; border-radius: 6px; }
+.author-paper:hover, .author-paper[aria-expanded="true"] { background: var(--pmr-hover); }
+/* A page in its own window. */
+body.popout { margin: 0; overflow: hidden; }
+.popout-root { height: 100vh; display: flex; flex-direction: column; }
+.popout-bar { display: flex; align-items: center; gap: 8px; height: 40px; flex-shrink: 0; padding: 0 10px 0 82px; border-bottom: 1px solid var(--pmr-border); background: var(--pmr-surface); -webkit-app-region: drag; font-size: 13px; }
+.not-mac .popout-bar { padding-left: 12px; }
+.popout-bar button { -webkit-app-region: no-drag; }
+.popout-name { font-weight: 600; white-space: nowrap; }
+.popout-research { color: var(--pmr-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.popout-page { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--pmr-surface); }

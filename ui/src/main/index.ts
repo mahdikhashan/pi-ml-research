@@ -96,6 +96,15 @@ async function startBackend(): Promise<string> {
 // in dev the Dock would show Electron's icon, so set it here.
 const ICON = app.isPackaged ? join(process.resourcesPath, 'icon.png') : resolve(__dirname, '../../build/icon.png')
 
+// Side-panel pages moved to their own window (window.open from the renderer), by frame name.
+const popouts = new Map<string, BrowserWindow>()
+let mainWindow: BrowserWindow | null = null
+ipcMain.handle('popout:focus', (_e, name: string) => {
+  const w = name ? popouts.get(name) : mainWindow
+  if (w && !w.isDestroyed()) { w.show(); w.focus() }
+})
+ipcMain.handle('popout:pin', (_e, name: string, on: boolean) => popouts.get(name)?.setAlwaysOnTop(!!on, 'floating'))
+
 function createWindow(): void {
   const win = new BrowserWindow({
     icon: existsSync(ICON) ? ICON : undefined,
@@ -109,9 +118,30 @@ function createWindow(): void {
     backgroundColor: windowBackground(),
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false, contextIsolation: true }
   })
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url)
-    return { action: 'deny' }
+  mainWindow = win
+  const external = ({ url }: { url: string }) => {
+    if (/^(https?|mailto):/i.test(url)) shell.openExternal(url)
+    return { action: 'deny' as const }
+  }
+  win.webContents.setWindowOpenHandler((details) => {
+    if (details.url !== 'about:blank' || !details.frameName.startsWith('pmr-page:')) return external(details)
+    return {
+      action: 'allow',
+      overrideBrowserWindowOptions: {
+        width: 900, height: 760, minWidth: 380, minHeight: 320, backgroundColor: windowBackground(),
+        ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const } : { autoHideMenuBar: true })
+      }
+    }
+  })
+  win.webContents.on('did-create-window', (child, { frameName }) => {
+    popouts.set(frameName, child)
+    child.webContents.setWindowOpenHandler(external)
+    child.on('closed', () => popouts.delete(frameName))
+  })
+  // a page's window is drawn by the main one: it cannot outlive it
+  win.on('closed', () => {
+    mainWindow = null
+    for (const w of popouts.values()) if (!w.isDestroyed()) w.close()
   })
   if (process.env.ELECTRON_RENDERER_URL) win.loadURL(process.env.ELECTRON_RENDERER_URL)
   else win.loadFile(join(__dirname, '../renderer/index.html'))
