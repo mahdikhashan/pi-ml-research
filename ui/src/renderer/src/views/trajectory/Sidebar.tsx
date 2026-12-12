@@ -3,12 +3,13 @@
 // question (q/), method (m/), dataset (d/) and eval (e/) branches. Under Others: the chat's MCP servers
 // and tools, each with a switch. Click selects the branch head; double-click checks out; right-click
 // opens the branch menu.
-import { ScrollArea, Switch, Text, TextInput } from '@mantine/core'
+import { Indicator, ScrollArea, Switch, Text, TextInput } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useState } from 'react'
 import { AnnotationCounts } from '../../components/Annotations'
 import { Icon } from '../../components/Icon'
 import { useStore } from '../../lib/store'
+import { useUpdates } from '../../lib/updates'
 import { RESEARCH_TOOLS, useAgentTools } from '../../lib/tools'
 import { BRANCH_ICON, branchColors, shortId } from '../../lib/trajectory'
 import type { Branch } from '../../lib/types'
@@ -81,12 +82,26 @@ function Others() {
   )
 }
 
+/** Settings, at the bottom of the panel. A dot shows when an update is ready to install. */
+function SettingsFooter() {
+  const updateReady = useUpdates((u) => u.state?.status === 'ready')
+  return (
+    <div className="side-footer">
+      <button className="side-foot-btn" onClick={() => useStore.getState().set({ settingsOpen: true })} aria-label="Settings" title={updateReady ? 'Settings — an update is ready' : 'Settings'}>
+        <Indicator disabled={!updateReady} size={7} offset={2} color="indigo"><Icon name="settings" size={16} /></Indicator>
+        <span style={{ flex: 1 }}>Settings</span>
+        <span className="side-ab">⌘,</span>
+      </button>
+    </div>
+  )
+}
+
 export function Sidebar() {
   const t = useStore((s) => s.trajectory)
   const selected = useStore((s) => s.selectedStep)
   const researches = useStore((s) => s.researches)
   const [filter, setFilter] = useState('')
-  if (!t) return <div className="traj-side"><Others /></div> // the trajectory is loading (a research was just opened)
+  if (!t) return <div className="traj-side"><ScrollArea style={{ flex: 1, minHeight: 0 }}><Others /></ScrollArea><SettingsFooter /></div> // the trajectory is loading (a research was just opened)
   const colors = branchColors(t)
   const f = filter.trim().toLowerCase()
   const match = (b: Branch) => !f || b.name.toLowerCase().includes(f) || (b.title || '').toLowerCase().includes(f)
@@ -155,6 +170,7 @@ export function Sidebar() {
         </Section>}
         <Others />
       </ScrollArea>
+      <SettingsFooter />
     </div>
   )
 }

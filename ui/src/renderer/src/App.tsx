@@ -38,7 +38,7 @@ export function App() {
   useEffect(() => {
     initApi().then(({ error }) => {
       if (error) return setBoot({ ready: false, error })
-      connectWs((e) => useStore.getState().handleEvent(e), (ok) => useStore.setState({ connected: ok }))
+      connectWs((e) => useStore.getState().handleEvent(e))
       useStore.getState().loadResearches().then(() => setBoot({ ready: true }), (e) => setBoot({ ready: false, error: String(e) }))
     })
   }, [])
@@ -110,16 +110,16 @@ function Shell() {
     <>
       <TopBar />
       <div className="shell" onClick={() => useStore.getState().set({ ctxMenu: null })}>
+        {railPinned && (
+          <div className="rail-region" style={{ width: railWidth }}>
+            <Sidebar />
+            <DragHandle side="rail" />
+          </div>
+        )}
         {!slug ? (
           <div className="workspace"><Welcome /></div>
         ) : (
           <>
-            {railPinned && (
-              <div className="rail-region" style={{ width: railWidth }}>
-                <Sidebar />
-                <DragHandle side="rail" />
-              </div>
-            )}
             <div className="center">
               <Trajectory />
             </div>

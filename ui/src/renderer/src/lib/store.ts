@@ -40,7 +40,6 @@ export interface Preview {
 interface Filter { text: string; category: string | null; paper_type: string | null }
 
 interface State {
-  connected: boolean
   researches: Research[]
   slug: string | null
   papers: Record<string, PaperRow>
@@ -78,6 +77,8 @@ interface State {
   ctxMenu: CtxMenuState | null
   /** Opens the Settings dialog on a given section (e.g. 'providers' or 'agent' from the model picker). */
   settingsSection: string | null
+  /** The Settings dialog was opened from the side panel (settingsSection opens it on a given page). */
+  settingsOpen: boolean
   trajectory: Trajectory | null
   trajectoryError: string | null
   selectedStep: string | null
@@ -125,7 +126,6 @@ export function startChat() {
 }
 
 export const useStore = create<State>((set, get) => ({
-  connected: false,
   researches: [],
   slug: localStorage.getItem('pmr.slug'),
   papers: {},
@@ -164,6 +164,7 @@ export const useStore = create<State>((set, get) => ({
   dlg: null,
   ctxMenu: null,
   settingsSection: null,
+  settingsOpen: false,
 
   set: (p) => {
     if (p.centerView) localStorage.setItem('pmr.centerView', p.centerView)
