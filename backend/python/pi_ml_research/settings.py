@@ -84,6 +84,22 @@ class McpServer(BaseModel):
     args: list[str] = Field(default_factory=list)
     env: dict[str, str] = Field(default_factory=dict)
     enabled: bool = True
+    # What the server offers, one line. The chat agent reads it to decide whether to turn a switched-off server on.
+    description: str = ""
+
+
+def describe_mcp(server: McpServer) -> str:
+    """The server's own description, else a built-in one for the servers added by default."""
+    if server.description:
+        return server.description
+    if server.name.startswith("openpapers-"):
+        venue = server.name.removeprefix("openpapers-").upper()
+        return f"{venue} conference/journal papers from OpenPapers: search them and read their records."
+    if server.name == NEURIPS_MCP_NAME:
+        return "NeurIPS 2026 papers, the research questions they ask, and checked answers."
+    if server.name == ARXIVSIGNALS_MCP_NAME:
+        return "arxivsignals.io's daily arXiv feed: today's new papers, categorised and searchable."
+    return ""
 
 
 class Settings(BaseModel):
@@ -111,6 +127,8 @@ class Settings(BaseModel):
     user_name: str = "you"
     # MCP servers for the chat agent. None (older files) is filled from neurips_mcp/neurips_mcp_command.
     mcp_servers: list[McpServer] | None = None
+    # May the chat agent turn a switched-off MCP server on for one reply? Off: it can only suggest it.
+    mcp_on_demand: bool = True
     # Tools the chat agent must not have (research tool names, or <server>_<tool> for MCP tools).
     disabled_tools: list[str] = Field(default_factory=list)
     # Deprecated: read once into mcp_servers; kept so older files and readers keep working.

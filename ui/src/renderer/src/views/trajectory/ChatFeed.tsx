@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { api, apiBase } from '../../lib/api'
+import { useSettings } from '../../lib/settings'
 import { needsAnalyse, useStore } from '../../lib/store'
 import { branchColors, KIND_ICON, relTime, shortId } from '../../lib/trajectory'
 import type { ChatMsg, ChatPart, Job, Step } from '../../lib/types'
@@ -405,6 +406,35 @@ function ThinkingBlock({ text, live }: { text: string; live: boolean }) {
   )
 }
 
+/** Rows of the on-demand MCP tools name the server, not the gateway tool. */
+function mcpLabel(t: Extract<ChatPart, { kind: 'tool' }>): string | null {
+  const a = (t.input ?? {}) as { server?: string; tool?: string }
+  if (t.name === 'mcp_turn_on') return t.output?.startsWith('Not turned on') ? `suggests the MCP server ${a.server}` : `turned on ${a.server} for this reply`
+  if (t.name === 'mcp_call') return `${a.server}: ${(a.tool ?? '').replace(/_/g, ' ')}`
+  if (t.name === 'mcp_turn_off') return `turned off ${a.server}`
+  return null
+}
+
+/** The suggestion under a server the agent used or proposed: one click keeps it on for every chat. */
+function KeepServerOn({ name, usedOnce }: { name: string; usedOnce: boolean }) {
+  const settings = useSettings((s) => s.settings)
+  const loadSettings = useSettings((s) => s.loadSettings)
+  const saveSettings = useSettings((s) => s.saveSettings)
+  useEffect(() => { if (!settings) void loadSettings() }, [])
+  const server = settings?.mcp_servers?.find((m) => m.name === name)
+  if (!server) return null
+  return (
+    <Group gap="xs" ml={20} mb={4}>
+      <Text size="xs" c="dimmed">{server.enabled ? `${name} is now on for every message.` : usedOnce ? `${name} is off again after this reply.` : `${name} is off.`}</Text>
+      {!server.enabled && (
+        <Button size="compact-xs" variant="light" onClick={() => saveSettings({ mcp_servers: settings!.mcp_servers!.map((m) => (m.name === name ? { ...m, enabled: true } : m)) })}>
+          {usedOnce ? 'Keep it on' : 'Turn it on'}
+        </Button>
+      )}
+    </Group>
+  )
+}
+
 /** One tool call, inline in the turn: spinner while it runs, then its duration and error state. */
 function ToolRow({ t }: { t: Extract<ChatPart, { kind: 'tool' }> }) {
   const [open, setOpen] = useState(false)
@@ -417,10 +447,11 @@ function ToolRow({ t }: { t: Extract<ChatPart, { kind: 'tool' }> }) {
     <div className={`chat-tool${t.is_error ? ' error' : ''}`}>
       <button type="button" className="chat-tool-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
         {state}
-        <span className="chat-tool-label">{toolLabel(t.name || '')}</span>
+        <span className="chat-tool-label">{mcpLabel(t) ?? toolLabel(t.name || '')}</span>
         {t.done && t.ms != null && <span className="feed-meta">{Math.round(t.ms)} ms</span>}
         <Icon name={open ? 'chevronDown' : 'chevronRight'} size={12} />
       </button>
+      {t.name === 'mcp_turn_on' && t.done && !t.is_error && <KeepServerOn name={String((t.input as { server?: string })?.server ?? '')} usedOnce={!t.output?.startsWith('Not turned on')} />}
       {open && (
         <>
           <div className="chat-tool-section">Input</div>

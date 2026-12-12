@@ -8,20 +8,24 @@ export interface McpServerSpec {
   command: string;
   args?: string[];
   env?: Record<string, string>;
+  description?: string;
 }
 
-interface Connected {
+export interface Connected {
   client: McpClient;
   tools: AgentTool[];
+  /** The server's own tool list (names without the server prefix), and its usage instructions. */
+  list: { name: string; description?: string; inputSchema: unknown }[];
+  instructions?: string;
 }
 
 const servers = new Map<string, Promise<Connected>>();
 
-function prefix(name: string): string {
+export function prefix(name: string): string {
   return name.replace(/[^a-zA-Z0-9]+/g, "_").replace(/_?\d+$/, "").toLowerCase(); // neurips-2026 → neurips
 }
 
-async function connect(spec: McpServerSpec, log: (m: string) => void): Promise<Connected> {
+export async function connect(spec: McpServerSpec, log: (m: string) => void): Promise<Connected> {
   const client = new McpClient({ name: "pi-ml-research", version: "0.1.0" });
   const transport = new StdioTransport({ command: spec.command, args: spec.args ?? [], env: spec.env, inheritEnv: true, stderr: "pipe", onStderr: () => {} });
   await client.connect(transport);
@@ -38,7 +42,7 @@ async function connect(spec: McpServerSpec, log: (m: string) => void): Promise<C
     },
   }));
   log(`mcp ${spec.name}: ${tools.length} tools`);
-  return { client, tools };
+  return { client, tools, list, instructions: client.instructions };
 }
 
 /** Tools of every reachable server, and each server's status. A failing server is reported, not fatal. */

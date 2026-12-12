@@ -27,7 +27,7 @@ from . import telemetry
 from .pi_service import model_msg, on_error, provider_dict, service
 from .prompting import compose
 from .research import get_workspace, now
-from .settings import load_settings
+from .settings import describe_mcp, load_settings
 
 
 def _history_path(slug: str, chat_id: str) -> Path:
@@ -77,11 +77,17 @@ def _chat_model() -> pi_pb2.Model:
 
 def mcp_spec(m) -> pi_pb2.McpServer:
     """A settings McpServer for the pi service. PATH is widened like the CLI's (uvx, npx)."""
-    return pi_pb2.McpServer(name=m.name, command=m.command, args=list(m.args), env={"PATH": cli_env()["PATH"], **m.env})
+    return pi_pb2.McpServer(name=m.name, command=m.command, args=list(m.args), env={"PATH": cli_env()["PATH"], **m.env},
+                            description=describe_mcp(m))
 
 
 def _mcp_servers() -> list[pi_pb2.McpServer]:
     return [mcp_spec(m) for m in (load_settings().mcp_servers or []) if m.enabled and m.command]
+
+
+def _on_demand_mcp() -> list[pi_pb2.McpServer]:
+    """The switched-off servers: the agent knows of them and may turn one on for a reply."""
+    return [mcp_spec(m) for m in (load_settings().mcp_servers or []) if not m.enabled and m.command]
 
 
 class ChatRunner:
@@ -219,6 +225,7 @@ class ChatRunner:
                 chat_id=chat_id, research=slug, api=self.api_url, system_prompt=compose("chat"), model=_chat_model(),
                 text=_context_text(ui_context) + text + "".join(f"\n(Attached image: {Path(i).name})" for i in images),
                 images=imgs, state_path=str(state), cwd=str(ws.dir), mcp_servers=_mcp_servers(), claude_path=claude_path,
+                on_demand_mcp_servers=_on_demand_mcp(), mcp_on_demand=load_settings().mcp_on_demand,
                 disabled_tools=list(load_settings().disabled_tools),
             )
             stream = service.stream("Prompt", req)

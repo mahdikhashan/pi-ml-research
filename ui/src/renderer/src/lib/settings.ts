@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import { api } from './api'
 
-export interface McpServer { name: string; command: string; args: string[]; env: Record<string, string>; enabled: boolean }
+export interface McpServer { name: string; command: string; args: string[]; env: Record<string, string>; enabled: boolean; description?: string }
 export type PipelineRole = 'extractor' | 'auditor' | 'namer' | 'synthesizer' | 'verifier' | 'strategist' | 'enricher'
 export interface Settings {
   /** A role's model: `{provider, id}`, or a bare id meaning provider claude-code (the older form). */
@@ -24,6 +24,8 @@ export interface Settings {
   mcp_servers: McpServer[] | null
   /** Chat tools turned off: research tool names, or <server>_<tool> for MCP tools. */
   disabled_tools?: string[]
+  /** May the agent turn a switched-off MCP server on for one reply? Missing on older backends: yes. */
+  mcp_on_demand?: boolean
   neurips_mcp: boolean
   neurips_mcp_command: string[]
   /** Author of steps, comments and likes in the research trajectory. Missing on older backends. */
