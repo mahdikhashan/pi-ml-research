@@ -1,6 +1,6 @@
 // The PDF viewer: the paper's pages (rendered by the backend) with highlighted passages drawn over them. The
 // chat agent highlights with highlight_text, which opens this page at the passage.
-import { ActionIcon, Group, Loader, ScrollArea, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
+import { ActionIcon, Group, Loader, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
@@ -89,6 +89,7 @@ function PdfView({ paper, shown }: { paper: string; shown: boolean }) {
     return () => clearTimeout(t)
   }, [doc, target])
 
+  const zoom = usePinchZoom(!!doc)
   if (!shown && !doc) return null
   if (error) return shown && <Text size="sm" c="dimmed" p="md">{error.includes('404') ? 'There is no PDF of this paper in the library.' : error}</Text> || null
   if (!doc) return <Loader size="sm" m="md" />
@@ -117,12 +118,12 @@ function PdfView({ paper, shown }: { paper: string; shown: boolean }) {
           </Group>
         ))}
       </Stack>
-      <ScrollArea style={{ flex: 1 }}>
-        <Stack gap={8} p="xs">
+      <div ref={zoom.scroller} className="pdf-scroll">
+        <Stack ref={zoom.pages} gap={8} p="xs" mx="auto">
           {doc.pages.map((p, i) => (
             <div key={i} ref={(el) => { pageRefs.current[i] = el }} className="pdf-page" onMouseUp={() => pickText(i + 1)} style={{ aspectRatio: `${p.width} / ${p.height}` }}>
               <TextLayer paper={paper} page={i + 1} ratio={p.height / p.width} />
-              <img loading="lazy" alt={`Page ${i + 1}`} src={`${apiBase()}/api/r/${slug}/pdf/page?paper=${enc(paper)}&n=${i + 1}`} />
+              <img loading="lazy" alt={`Page ${i + 1}`} src={`${apiBase()}/api/r/${slug}/pdf/page?paper=${enc(paper)}&n=${i + 1}${zoom.level > 1.4 ? '&scale=4' : ''}`} />
               {doc.highlights.filter((h) => h.page === i + 1).map((h) => h.rects.map((r, j) => (
                 <div key={`${h.id}-${j}`} id={j === 0 ? h.id : undefined} className={`pdf-highlight${target?.highlight === h.id ? ' current' : ''}`} title={h.note ?? h.quote}
                   style={{ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${(r[2] - r[0]) * 100}%`, height: `${(r[3] - r[1]) * 100}%` }} />
@@ -134,11 +135,54 @@ function PdfView({ paper, shown }: { paper: string; shown: boolean }) {
             </div>
           ))}
         </Stack>
-      </ScrollArea>
+      </div>
+      {zoom.level !== 1 && <UnstyledButton className="pdf-zoom" onClick={zoom.reset} title="Back to fit the width">{Math.round(zoom.level * 100)}%</UnstyledButton>}
       <MagicButton ai={ai} />
       <AuthorModal name={author} onClose={() => setAuthor(null)} onAuthor={setAuthor} />
     </div>
   )
+}
+
+/** Trackpad pinch, or ⌘/Ctrl with the scroll wheel, zooms the pages about the pointer; plain scrolling scrolls. */
+function usePinchZoom(ready: boolean) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const pages = useRef<HTMLDivElement>(null)
+  const current = useRef(1)
+  const [level, setLevel] = useState(1)
+  const apply = (next: number, x: number, y: number) => {
+    const box = scroller.current, inner = pages.current
+    if (!box || !inner) return
+    // keep what is under the pointer where it is: the same fraction of the same page
+    const at = [...inner.querySelectorAll<HTMLElement>('.pdf-page')].find((p) => p.getBoundingClientRect().bottom >= y)
+    const before = at?.getBoundingClientRect()
+    current.current = next
+    inner.style.width = `${next * 100}%`
+    if (at && before) {
+      const after = at.getBoundingClientRect()
+      box.scrollLeft += after.left + ((x - before.left) / before.width) * after.width - x
+      box.scrollTop += after.top + ((y - before.top) / before.height) * after.height - y
+    }
+    setLevel(next)
+  }
+  useEffect(() => {
+    const box = scroller.current
+    if (!box) return
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return // macOS sends a pinch as a wheel event with ctrlKey
+      e.preventDefault()
+      // a wheel notch is far bigger than a pinch step, so each event is capped
+      const step = Math.max(-25, Math.min(25, e.deltaY))
+      const next = Math.round(Math.max(0.5, Math.min(4, current.current * Math.exp(-step / 100))) * 100) / 100
+      apply(next, e.clientX, e.clientY)
+    }
+    box.addEventListener('wheel', onWheel, { passive: false })
+    return () => box.removeEventListener('wheel', onWheel)
+  }, [ready])
+  const reset = () => {
+    const r = scroller.current?.getBoundingClientRect()
+    if (r) apply(1, r.left + r.width / 2, r.top + r.height / 2)
+  }
+  return { scroller, pages, level, reset }
 }
 
 /** The page's words as invisible text over the image, so it can be selected. Loaded when the page is near view. */

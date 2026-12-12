@@ -50,7 +50,7 @@ def _render(path: str, number: int, scale: float) -> bytes:
 
 
 def page_png(paper_id: str, number: int, scale: float = 2.0) -> bytes:
-    return _render(str(pdf_path(paper_id)), number, max(0.5, min(3.0, scale)))
+    return _render(str(pdf_path(paper_id)), number, max(0.5, min(4.0, scale)))
 
 
 def page_text(paper_id: str, number: int = 1) -> dict:

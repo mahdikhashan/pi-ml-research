@@ -210,6 +210,8 @@ The loop is [pi](https://github.com/earendil-works/pi)'s `Agent` (`pi-agent-core
 
 **References in replies.** "Figure 1", "Table 2", "Eq. 13", "§2.1", "page 3" and quoted passages in a reply are links (`lib/pdfRefs.ts`, matched in the UI, so any model and older replies work). The paper is the one the turn's tools read, else the one open when it was asked. A click asks `GET …/pdf/locate` (caption, equation number, heading or exact words; widened to the whole figure, table or formula by the layout model when installed), scrolls there and blinks.
 
+**Zoom.** Pinching on a trackpad, or ⌘/Ctrl with the scroll wheel, zooms the pages (50–400 %) about the pointer; the percentage button returns to fit.
+
 **Maths in replies.** `$…$`, `$$…$$`, `\(…\)` and `\[…\]` are rendered with KaTeX (`lib/math.ts`, `remark-math`, `rehype-katex`); prices such as `$5` and code are left as written.
 
 **Errors in the chat.** A failed or stopped reply shows a card (`components/ChatError.tsx`): what happened in plain words, what to do, **Try again** (re-sends the last message), a settings shortcut for sign-in or model problems, and the raw message under Details. A stopped reply is not styled as an error. A failed tool call shows its first line without being opened.

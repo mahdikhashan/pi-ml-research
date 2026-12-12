@@ -316,6 +316,8 @@ body { background: var(--pmr-bg); }
 .sidechat-row { display: block; width: 100%; padding: 8px 10px; border: 1px solid var(--pmr-border); border-radius: 10px; }
 .sidechat-row:hover { background: var(--pmr-hover); }
 /* PDF viewer (PdfPage.tsx): page images with highlight rectangles over them. */
+.pdf-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.pdf-zoom { position: absolute; left: 14px; bottom: 16px; z-index: 6; padding: 3px 9px; border: 1px solid var(--pmr-border); border-radius: 999px; background: var(--mantine-color-body); font-size: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .12); }
 .pdf-page { position: relative; width: 100%; background: #fff; border: 1px solid var(--pmr-border); }
 .pdf-page img { display: block; width: 100%; height: 100%; }
 .pdf-highlight { position: absolute; background: #ffd43b; opacity: .42; mix-blend-mode: multiply; border-radius: 2px; }
