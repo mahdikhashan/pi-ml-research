@@ -878,6 +878,12 @@ def remove_highlight(slug: str, highlight_id: str) -> dict:
     return {"removed": row}
 
 
+@app.get("/api/papers/lookup")
+def lookup_papers(ids: str) -> dict:
+    """Titles of the papers a chat reply mentions by id (research papers and literature-corpus ids)."""
+    return {"papers": citations.lookup_many([i for i in ids.split(",") if i][:100])}
+
+
 # ---- literature retrieval (retrieval/, docs/retrieval.md) --------------------------------------------------
 
 

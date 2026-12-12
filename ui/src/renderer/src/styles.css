@@ -321,3 +321,6 @@ body { background: var(--pmr-bg); }
 .pdf-highlight { position: absolute; background: #ffd43b; opacity: .42; mix-blend-mode: multiply; border-radius: 2px; }
 .pdf-highlight.current { opacity: .7; }
 .pdf-mark { background: color-mix(in srgb, #ffd43b 38%, transparent); }
+.chat-inline-pdf { display: inline-flex; align-items: center; gap: 3px; margin: 0 2px; padding: 0 6px 1px; border: 1px solid var(--pmr-border); border-radius: 999px;
+  background: transparent; color: var(--pmr-muted); font: inherit; font-size: .8em; line-height: 1.6; vertical-align: baseline; text-decoration: none; cursor: pointer; }
+.chat-inline-pdf:hover { background: var(--pmr-hover); color: var(--mantine-color-text); }

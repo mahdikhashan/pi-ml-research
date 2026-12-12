@@ -10,6 +10,10 @@ export interface Mentionable extends PaperRef {
 }
 
 export const PAPER_HREF = '#pmr-paper:'
+const ID = /(?:arxiv|local):[\w./-]*\w|\bp\d{5,6}\b|\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi
+
+/** Every paper id written in a text, known or not. */
+export const idsInText = (text: string): string[] => [...new Set(text.match(ID) ?? [])]
 const titleKey = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
@@ -56,6 +60,8 @@ export function mentionIndex(research: Record<string, PaperRow>, refs: PaperRef[
       if (!short.has(head)) short.set(head, new Set())
       short.get(head)!.add(m)
     }
+    // a title written without its subtitle ("Junk DNA Hypothesis"): long enough not to be ordinary words
+    if (head.length >= 15 && head.includes(' ') && !forms.has(head.toLowerCase())) forms.set(head.toLowerCase(), { id })
   }
   for (const [name, papers] of short) {
     if (papers.size === 1 && !forms.has(name.toLowerCase())) forms.set(name.toLowerCase(), { id: [...papers][0].id, exact: name })

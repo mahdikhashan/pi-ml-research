@@ -9,7 +9,8 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { api, apiBase } from '../../lib/api'
 import { useSettings } from '../../lib/settings'
-import { mentionIndex, PAPER_HREF, refsOfParts, remarkPaperMentions, type MentionIndex } from '../../lib/paperMentions'
+import { idsInText, mentionIndex, PAPER_HREF, refsOfParts, remarkPaperMentions, type MentionIndex } from '../../lib/paperMentions'
+import { usePaperLookup } from '../../lib/usePaperLookup'
 import { PaperChip } from '../../components/PaperChip'
 import { needsAnalyse, useStore } from '../../lib/store'
 import { branchColors, KIND_ICON, relTime, shortId } from '../../lib/trajectory'
@@ -331,10 +332,13 @@ function markdownComponents(onOpen: () => void, mentions: MentionIndex, target: 
 export function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; isLast?: boolean; nested?: FlowItem[]; colors?: Record<string, string> }) {
   const s = useStore()
   const [copied, setCopied] = useState(false)
-  const mentions = useMemo(
-    () => mentionIndex(s.papers, m.role === 'assistant' ? refsOfParts(m.parts?.length ? m.parts : (m.tools || []).map((t) => ({ kind: 'tool' as const, ...t }))) : []),
-    [s.papers, m.parts, m.tools, m.role]
+  const toolRefs = useMemo(
+    () => (m.role === 'assistant' ? refsOfParts(m.parts?.length ? m.parts : (m.tools || []).map((t) => ({ kind: 'tool' as const, ...t }))) : []),
+    [m.parts, m.tools, m.role]
   )
+  const named = useMemo(() => (m.role === 'assistant' && !m.pending ? idsInText(m.text).filter((id) => !s.papers[id] && !toolRefs.some((r) => r.id === id)) : []), [m.role, m.pending, m.text, s.papers, toolRefs])
+  const lookedUp = usePaperLookup(named)
+  const mentions = useMemo(() => mentionIndex(s.papers, [...toolRefs, ...lookedUp]), [s.papers, toolRefs, lookedUp])
   // Kept stable across renders: new component functions would remount every button and close an open menu.
   const partsRef = useRef<ChatPart[]>([])
   const target = useContext(ChatTarget)
