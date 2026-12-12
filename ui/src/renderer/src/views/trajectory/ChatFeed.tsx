@@ -4,7 +4,7 @@
 // Step / Changes / Snapshot. The composer sits at the bottom: "+" adds papers or images, a
 // review/research mode switch and the chat model picker, and the send button lives inside the box.
 import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, Select, Text, Textarea, Tooltip } from '@mantine/core'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { api, apiBase } from '../../lib/api'
@@ -158,15 +158,32 @@ export function ChatFeed() {
     if (holdTimer.current !== undefined) { window.clearTimeout(holdTimer.current); holdTimer.current = undefined }
     setHolding(false)
   }
+  // Selected text in a message offers a side chat about it.
+  const [pick, setPick] = useState<{ x: number; y: number; text: string; from: string } | null>(null)
+  const pickSelection = () => {
+    const sel = window.getSelection()
+    const text = sel?.toString().trim() ?? ''
+    const node = sel?.anchorNode
+    const msg = (node instanceof Element ? node : node?.parentElement)?.closest('.chat-msg')
+    if (!sel || sel.isCollapsed || text.length < 3 || !msg || !viewport.current?.contains(msg)) return setPick(null)
+    const r = sel.getRangeAt(0).getBoundingClientRect()
+    setPick({ x: r.left + r.width / 2, y: r.top, text: text.slice(0, 4000), from: (msg.textContent ?? '').slice(0, 4000) })
+  }
   const ctx = s.uiContext()
   const ctxLabel = ctx.focused?.label || (ctx.selection?.length ? `${ctx.selection.length} selected` : 'trajectory')
   const colors = useMemo(() => branchColors(s.trajectory), [s.trajectory])
 
   return (
     <div className="feed">
+      {pick && (
+        <Button className="side-pick" size="compact-xs" leftSection={<Icon name="comment" size={12} />} style={{ left: pick.x, top: pick.y }}
+          onMouseDown={(e) => e.preventDefault()} onClick={() => { s.openSideChat(pick.text, pick.from); setPick(null); window.getSelection()?.removeAllRanges() }}>
+          Ask in side chat
+        </Button>
+      )}
       {/* A plain scroll container: Mantine's ScrollArea measures itself in layout effects, which can loop
           ("Maximum update depth exceeded") while the feed grows from streamed chat events. */}
-      <div className="feed-scroll" ref={viewport}>
+      <div className="feed-scroll" ref={viewport} onMouseUp={() => setTimeout(pickSelection, 0)} onScroll={() => setPick(null)} onMouseDown={() => setPick(null)}>
         <div className="feed-col">
           <div className="feed-items">
             {s.chat.messages.length === 0 && (
@@ -295,11 +312,11 @@ function imgSrc(u: string): string {
 }
 
 /** Markdown for a text part: the "as an opportunity" marker and paper mentions become inline buttons. */
-function markdownComponents(onOpen: () => void, mentions: MentionIndex) {
+function markdownComponents(onOpen: () => void, mentions: MentionIndex, target: 'chat' | 'side') {
   return {
     a: ({ node: _node, href, children, ...rest }: any) => {
       const paper = href?.startsWith(PAPER_HREF) ? mentions.byId.get(decodeURIComponent(href.slice(PAPER_HREF.length))) : undefined
-      if (paper) return <PaperChip paper={paper} onRelated={(text) => void postMessage(text, [], {}, true)}>{children}</PaperChip>
+      if (paper) return <PaperChip paper={paper} onRelated={(text) => void postMessage(text, [], {}, true, target)}>{children}</PaperChip>
       return href === OPPORTUNITY_HREF ? (
         <Tooltip label="Open this opportunity in the Opportunities page" openDelay={300}>
           <button type="button" className="chat-inline-action" onClick={onOpen}>
@@ -311,7 +328,7 @@ function markdownComponents(onOpen: () => void, mentions: MentionIndex) {
   }
 }
 
-function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; isLast?: boolean; nested?: FlowItem[]; colors?: Record<string, string> }) {
+export function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; isLast?: boolean; nested?: FlowItem[]; colors?: Record<string, string> }) {
   const s = useStore()
   const [copied, setCopied] = useState(false)
   const mentions = useMemo(
@@ -320,7 +337,8 @@ function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; 
   )
   // Kept stable across renders: new component functions would remount every button and close an open menu.
   const partsRef = useRef<ChatPart[]>([])
-  const components = useMemo(() => markdownComponents(() => openOpportunity(partsRef.current), mentions), [mentions])
+  const target = useContext(ChatTarget)
+  const components = useMemo(() => markdownComponents(() => openOpportunity(partsRef.current), mentions, target), [mentions, target])
   const plugins = useMemo(() => [remarkGfm, remarkPaperMentions(mentions)], [mentions])
   const copy = async () => {
     await navigator.clipboard.writeText(m.text)
@@ -423,16 +441,26 @@ function ThinkingBlock({ text, live }: { text: string; live: boolean }) {
   )
 }
 
+/** Which conversation a message's buttons belong to: the main chat or the side chat in the right panel. */
+export const ChatTarget = createContext<'chat' | 'side'>('chat')
+
 /** Send one chat message. `extra` adds to the UI context (e.g. the MCP server the researcher just approved). */
-async function postMessage(text: string, images: { url: string; path: string }[], extra: Record<string, unknown> = {}, keepDraft = false) {
+export async function postMessage(text: string, images: { url: string; path: string }[], extra: Record<string, unknown> = {}, keepDraft = false, target: 'chat' | 'side' = 'chat') {
   const s = useStore.getState()
-  if (!s.slug || s.chat.busy) return
-  const context = { ...s.uiContext(), ...extra }
+  const chat = s[target]
+  if (!s.slug || !chat || chat.busy) return
+  const side = target === 'side' ? s.side! : null
+  // the first message of a side chat carries the selection it is about
+  const first = side && !side.messages.length ? { side_chat: { selected_text: side.quote, from_message: side.from } } : {}
+  const context = { ...s.uiContext(), ...first, ...extra }
   const at = new Date().toISOString()
   const user: ChatMsg = { role: 'user', text, at, images: images.map((i) => i.url), context }
-  useStore.setState((st) => ({ chat: { ...st.chat, messages: [...st.chat.messages, user, { role: 'assistant', text: '', at, tools: [], parts: [], pending: true }], busy: true, draft: keepDraft ? st.chat.draft : '' } }))
-  const r = await api.post<{ chat_id: string }>(`/api/r/${s.slug}/chat`, { chat_id: s.chat.id, text: text || 'What does this image show, and how does it relate to the papers here?', images: images.map((i) => i.path), context })
-  useStore.setState((st) => ({ chat: { ...st.chat, id: r.chat_id } }))
+  const chatId = side ? side.id ?? `c_${crypto.randomUUID().replace(/-/g, '').slice(0, 10)}` : s.chat.id
+  const added: ChatMsg[] = [user, { role: 'assistant', text: '', at, tools: [], parts: [], pending: true }]
+  if (side) useStore.setState({ side: { ...side, id: chatId, messages: [...side.messages, ...added], busy: true } })
+  else useStore.setState((st) => ({ chat: { ...st.chat, messages: [...st.chat.messages, ...added], busy: true, draft: keepDraft ? st.chat.draft : '' } }))
+  const r = await api.post<{ chat_id: string }>(`/api/r/${s.slug}/chat`, { chat_id: chatId, text: text || 'What does this image show, and how does it relate to the papers here?', images: images.map((i) => i.path), context })
+  if (!side) useStore.setState((st) => ({ chat: { ...st.chat, id: r.chat_id } }))
 }
 
 /** Rows of the on-demand MCP tools name the server, not the gateway tool. */
@@ -449,7 +477,8 @@ function KeepServerOn({ name, usedOnce }: { name: string; usedOnce: boolean }) {
   const settings = useSettings((s) => s.settings)
   const loadSettings = useSettings((s) => s.loadSettings)
   const saveSettings = useSettings((s) => s.saveSettings)
-  const busy = useStore((s) => s.chat.busy)
+  const target = useContext(ChatTarget)
+  const busy = useStore((s) => s[target]?.busy ?? false)
   useEffect(() => { if (!settings) void loadSettings() }, [])
   const server = settings?.mcp_servers?.find((m) => m.name === name)
   if (!server) return null
@@ -458,7 +487,7 @@ function KeepServerOn({ name, usedOnce }: { name: string; usedOnce: boolean }) {
     <Group gap="xs" ml={20} mb={4}>
       <Text size="xs" c="dimmed">{server.enabled ? `${name} is now on for every message.` : usedOnce ? `${name} is off again after this reply.` : `${name} is off. It downloads the first time it starts.`}</Text>
       {!server.enabled && !usedOnce && (
-        <Button size="compact-xs" variant="light" disabled={busy} onClick={() => void postMessage(`Use ${name} for this and continue.`, [], { approved_mcp: [name] }, true)}>
+        <Button size="compact-xs" variant="light" disabled={busy} onClick={() => void postMessage(`Use ${name} for this and continue.`, [], { approved_mcp: [name] }, true, target)}>
           Turn on and continue
         </Button>
       )}

@@ -7,8 +7,8 @@ import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow,
 
 export type Direction = 'up' | 'down' | 'both'
 /** The right-side panel's pages: the Explorer subpages, the remaining Lineage subpages and Jobs. */
-export type PageId = 'papers' | 'questions' | 'categories' | 'opportunities' | 'graph' | 'gaps' | 'citations' | 'jobs'
-export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportunities', 'graph', 'gaps', 'citations', 'jobs']
+export type PageId = 'papers' | 'questions' | 'categories' | 'opportunities' | 'graph' | 'gaps' | 'citations' | 'sidechat' | 'jobs'
+export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportunities', 'graph', 'gaps', 'citations', 'sidechat', 'jobs']
 /** The center shows either the timeline (step list) or the PR-style chat feed, never both. */
 export type CenterView = 'chat' | 'timeline'
 /** Toolbar/branch dialogs of the trajectory views (New branch, Ask question, Add method, Fork, Merge, Checkout). */
@@ -59,6 +59,9 @@ interface State {
   /** Opportunity to flash on the Opportunities page (set by the chat's inline "opportunity" chip). */
   highlightedOpportunity: string | null
   chat: { id: string | null; messages: ChatMsg[]; busy: boolean; draft: string; mcp?: Record<string, string> }
+  /** The side chat shown in the right panel (selected text of a reply, asked about apart from the main chat). */
+  side: { id: string | null; quote: string; from?: string; messages: ChatMsg[]; busy: boolean } | null
+  openSideChat: (quote: string, from?: string) => void
   chatMode: 'review' | 'research'
   lastRemoved: string | null
   /** Center pane: the PR-style chat feed or the trajectory timeline. */
@@ -146,6 +149,11 @@ export const useStore = create<State>((set, get) => ({
   highlightGap: null,
   highlightedOpportunity: null,
   chat: { id: null, messages: [], busy: false, draft: '' },
+  side: null,
+  openSideChat: (quote, from) => {
+    set({ side: { id: null, quote, from, messages: [], busy: false } })
+    get().openPage('sidechat')
+  },
   chatMode: localStorage.getItem('pmr.chatMode') === 'review' ? 'review' : 'research',
   lastRemoved: null,
   centerView: localStorage.getItem('pmr.centerView') === 'timeline' ? 'timeline' : 'chat',
@@ -190,7 +198,7 @@ export const useStore = create<State>((set, get) => ({
     localStorage.setItem('pmr.slug', slug)
     // A reload of the same research (records {reload: true}, e.g. after a checkout) keeps the selected step.
     const sameResearch = get().slug === slug && get().trajectory?.research === slug
-    set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null,
+    set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null, side: null,
       focusedQuestion: null, chat: { ...get().chat, id: null, messages: [], busy: false }, preview: null, selectedStep: sameResearch ? get().selectedStep : null })
     if (get().trajectory?.research !== slug) set({ trajectory: null, trajectoryError: null })
     snapshots.clear()
@@ -202,9 +210,10 @@ export const useStore = create<State>((set, get) => ({
     const nodes: Record<string, GNode> = {}
     for (const n of g.nodes) nodes[n.id] = n
     set({ nodes, edges: g.edges, rev: g.rev })
-    const chats = await api.get<{ chats: { id: string }[] }>(`/api/r/${slug}/chats`)
-    if (chats.chats[0]) {
-      const h = await api.get<{ id: string; messages: ChatMsg[] }>(`/api/r/${slug}/chats/${chats.chats[0].id}`)
+    const chats = await api.get<{ chats: { id: string; side?: unknown }[] }>(`/api/r/${slug}/chats`)
+    const main = chats.chats.find((c) => !c.side)
+    if (main) {
+      const h = await api.get<{ id: string; messages: ChatMsg[] }>(`/api/r/${slug}/chats/${main.id}`)
       set({ chat: { ...get().chat, id: h.id, messages: h.messages } })
     }
   },
@@ -298,9 +307,11 @@ export const useStore = create<State>((set, get) => ({
         break
       case 'chat':
         if (e.research !== s.slug) break
+        // a side chat's id is chosen here before sending, so its events are never taken for the main chat's
+        if (s.side?.id === e.chat) { applyChatEvent(e.event, 'side'); break }
         // A new chat's first events can arrive before its id comes back from POST /chat.
         if (!s.chat.id && s.chat.busy) set({ chat: { ...s.chat, id: e.chat } })
-        if (e.chat === useStore.getState().chat.id) applyChatEvent(e.event)
+        if (e.chat === useStore.getState().chat.id) applyChatEvent(e.event, 'chat')
         break
     }
   },
@@ -495,9 +506,11 @@ function runUiCommand(c: any): void {
   }
 }
 
-function applyChatEvent(ev: any): void {
+function applyChatEvent(ev: any, key: 'chat' | 'side'): void {
   const s = useStore.getState()
-  const msgs = [...s.chat.messages]
+  const chat = s[key]
+  if (!chat) return
+  const msgs = [...chat.messages]
   let last = msgs[msgs.length - 1]
   const at = new Date().toISOString()
   if (!last || last.role !== 'assistant' || !last.pending) {
@@ -563,5 +576,6 @@ function applyChatEvent(ev: any): void {
       busy = false
       break
   }
-  s.set({ chat: { ...useStore.getState().chat, messages: msgs, busy } })
+  const now = useStore.getState()[key]
+  if (now) s.set({ [key]: { ...now, messages: msgs, busy } } as any)
 }
