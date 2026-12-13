@@ -1,0 +1,48 @@
+Procedure citation_accuracy
+  "Check that the works a paper cites say what the paper says they do."
+
+  Use_When "The researcher asks whether the citations are accurate, in review mode."
+  Requires python 3.10
+
+Start "What to work on." {
+  paper_id: string "The paper under review, by its id in the research."
+  title: string "The paper's title."
+  Next_Step plan
+}
+
+Task_Agent plan """Read the paper (read_pdf) and pick up to 8 claims it attributes to other work and leans on. Each line is `<claim> | <cited work>`. Answer `proposed_statements`: one line each. Do nothing else yet.""" {
+  Read paper_id, title
+  Produce proposed_statements: list
+  Next_Step approve
+}
+
+Task_Agent approve """This step is the researcher's, not yours: the app shows them your statements to check as a card with buttons to
+accept or replan. Do not list them and do not answer this step. Say in one sentence that they are ready, then END
+YOUR TURN.""" {
+  Read proposed_statements
+  Produce statements: list
+  Next_Step each_item
+}
+
+For each_item Over statements As statement, At_Most 20, Collect finding Into findings {
+  Task_Agent examine """Add the cited work to the research if it is not there (add_papers, list_jobs) and read it. Answer `finding` as an
+object: {"statement": str, "quote": words copied exactly from the reviewed paper, "cited_paper_id": its id in the
+research (empty if you could not get it), "cited_quote": words copied exactly from the cited paper (empty then),
+"verdict": "supported", "overstated", "unsupported" or "unclear", "note": why}.""" {
+    Read paper_id, title, statement
+    Produce finding: object
+    Continue
+  }
+
+  Next_Step report
+}
+
+Task_Agent report """Report each statement with both quotes and the verdict, and list the works that could not be read. Answer `report` with it, in Markdown, then show the whole of it to the researcher.""" {
+  Read paper_id, title, findings
+  Produce report: string
+  Next_Step end
+}
+
+End "The accepted statements to check, what was found and the report." {
+  Read statements, findings, report
+}

@@ -294,14 +294,18 @@ def paper_review_answer(run_id: str, answers: dict) -> dict:
 
 
 @mcp.tool()
-def literature_review_start(topic: str) -> dict:
-    """Research mode only. Start the recorded literature review procedure for a topic. Returns the first step for you to do."""
-    return _send("POST", "/literature-review", {"topic": topic})
+def procedure_start(procedure: Literal["literature_review", "gap_to_opportunity", "disagreement_check", "method_comparison",
+                                       "novelty_check", "baseline_audit", "citation_accuracy"],
+                    topic: str = "", paper_id: str = "") -> dict:
+    """Start a recorded procedure. Research mode, with `topic`: literature_review, gap_to_opportunity, disagreement_check,
+    method_comparison. Review mode, with the `paper_id` of a paper in the research: novelty_check, baseline_audit,
+    citation_accuracy. Returns the first step for you to do."""
+    return _send("POST", "/procedure", {"procedure": procedure, "topic": topic, "paper_id": paper_id})
 
 
 @mcp.tool()
-def literature_review_answer(run_id: str, answers: dict) -> dict:
-    """Research mode only. Answer the paused step of a literature review with exactly the keys its `answer_with` names; returns the next step, or the finished result."""
+def procedure_answer(run_id: str, answers: dict) -> dict:
+    """Answer the paused step of a procedure with exactly the keys its `answer_with` names; returns the next step, or the finished result."""
     return _send("POST", f"/review/{run_id}", {"answers": answers})
 
 

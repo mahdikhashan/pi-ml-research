@@ -1,0 +1,48 @@
+Procedure novelty_check
+  "Check each contribution a paper claims against the closest prior work."
+
+  Use_When "The researcher asks whether a paper is novel, in review mode."
+  Requires python 3.10
+
+Start "What to work on." {
+  paper_id: string "The paper under review, by its id in the research."
+  title: string "The paper's title."
+  Next_Step plan
+}
+
+Task_Agent plan """Read the paper (read_pdf) and list the contributions it claims. Each line is one contribution. Answer `proposed_claims`: one line each. Do nothing else yet.""" {
+  Read paper_id, title
+  Produce proposed_claims: list
+  Next_Step approve
+}
+
+Task_Agent approve """This step is the researcher's, not yours: the app shows them your claimed contributions as a card with buttons to
+accept or replan. Do not list them and do not answer this step. Say in one sentence that they are ready, then END
+YOUR TURN.""" {
+  Read proposed_claims
+  Produce claims: list
+  Next_Step each_item
+}
+
+For each_item Over claims As claim, At_Most 20, Collect finding Into findings {
+  Task_Agent examine """Find the closest prior work for this contribution (corpus_find_similar_papers, corpus_search_by_contribution,
+corpus_search_by_method). Answer `finding` as an object: {"claim": str, "quote": words copied exactly from the reviewed
+paper where it claims this, "prior": [{"paper_id": id from your search, "overlap": what it already does}], "verdict":
+"novel", "partly", "not_novel" or "unclear", "note": why}.""" {
+    Read paper_id, title, claim
+    Produce finding: object
+    Continue
+  }
+
+  Next_Step report
+}
+
+Task_Agent report """Report each contribution with its verdict, the prior work and what overlaps. Mark a quote that was not found. Answer `report` with it, in Markdown, then show the whole of it to the researcher.""" {
+  Read paper_id, title, findings
+  Produce report: string
+  Next_Step end
+}
+
+End "The accepted claimed contributions, what was found and the report." {
+  Read claims, findings, report
+}

@@ -38,7 +38,7 @@ function tool(name: string, label: string, description: string, parameters: obje
     label,
     description,
     parameters,
-    executionMode: name.startsWith("ui_") || ["add_papers", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight", "paper_review_start", "paper_review_answer", "literature_review_start", "literature_review_answer"].includes(name) ? "sequential" : "parallel",
+    executionMode: name.startsWith("ui_") || ["add_papers", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight", "paper_review_start", "paper_review_answer", "procedure_start", "procedure_answer"].includes(name) ? "sequential" : "parallel",
     async execute(_id, params, signal): Promise<AgentToolResult<any>> {
       const result = await run(params ?? {}, getCtx(), signal);
       let text = typeof result === "string" ? result : JSON.stringify(result);
@@ -195,10 +195,11 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
       obj({ paper_id: str() }), async (a, c, s) => call(c, "POST", "/review", { body: a, signal: s })),
     t("paper_review_answer", "review step", "Review mode only. Answer the paused step of a review with exactly the keys its `answer_with` names; returns the next step, or the finished result.",
       obj({ run_id: str(), answers: unsafe({ type: "object", additionalProperties: true }) }), async (a, c, s) => call(c, "POST", `/review/${enc(a.run_id)}`, { body: { answers: a.answers }, signal: s })),
-    // ---- literature review (an AIP procedure) -----------------------------------------------------
-    t("literature_review_start", "started literature review", "Research mode only. Start the recorded literature review procedure for a topic. Returns the first step for you to do.",
-      obj({ topic: str() }), async (a, c, s) => call(c, "POST", "/literature-review", { body: a, signal: s })),
-    t("literature_review_answer", "literature review step", "Research mode only. Answer the paused step of a literature review with exactly the keys its `answer_with` names; returns the next step, or the finished result.",
+    // ---- the other procedures (AIP) ----------------------------------------------------------------
+    t("procedure_start", "started procedure", "Start a recorded procedure. Research mode, with `topic`: literature_review, gap_to_opportunity, disagreement_check, method_comparison. Review mode, with the `paper_id` of a paper in the research: novelty_check, baseline_audit, citation_accuracy. Returns the first step for you to do.",
+      obj({ procedure: StringEnum(["literature_review", "gap_to_opportunity", "disagreement_check", "method_comparison", "novelty_check", "baseline_audit", "citation_accuracy"]), topic: opt(str()), paper_id: opt(str()) }),
+      async (a, c, s) => call(c, "POST", "/procedure", { body: a, signal: s })),
+    t("procedure_answer", "procedure step", "Answer the paused step of a procedure with exactly the keys its `answer_with` names; returns the next step, or the finished result.",
       obj({ run_id: str(), answers: unsafe({ type: "object", additionalProperties: true }) }), async (a, c, s) => call(c, "POST", `/review/${enc(a.run_id)}`, { body: { answers: a.answers }, signal: s })),
     t("highlight_text", "highlighted", "Highlight a passage in a paper's PDF and show it to the researcher in the PDF viewer. `quote` must be copied word for word from the PDF (use read_pdf). Add a short note saying why it matters.",
       obj({ paper_id: str(), quote: str(), note: opt(str()), page: opt(int({ minimum: 1 })) }),

@@ -1,0 +1,46 @@
+Procedure disagreement_check
+  "Check contested points of research questions by reading both sides."
+
+  Use_When "The researcher asks whether a disagreement between papers is real, in research mode."
+  Requires python 3.10
+
+Start "What to work on." {
+  topic: string "What the researcher asked about."
+  Next_Step plan
+}
+
+Task_Agent plan """Find contested points for this topic (list_questions, get_answer). Each line is `<point> | <paper id> vs <paper id>`. Answer `proposed_points`: one line each. Do nothing else yet.""" {
+  Read topic
+  Produce proposed_points: list
+  Next_Step approve
+}
+
+Task_Agent approve """This step is the researcher's, not yours: the app shows them your points as a card with buttons to
+accept or replan. Do not list them and do not answer this step. Say in one sentence that they are ready, then END
+YOUR TURN.""" {
+  Read proposed_points
+  Produce points: list
+  Next_Step each_item
+}
+
+For each_item Over points As point, At_Most 20, Collect finding Into findings {
+  Task_Agent examine """Read both papers (read_pdf). Answer `finding` as an object: {"point": str, "paper_a": id, "quote_a": words copied
+exactly from it, "paper_b": id, "quote_b": words copied exactly from it, "verdict": "real", "apparent" or "unclear",
+"note": why}. Then highlight_text each quote whose *_verified comes back true.""" {
+    Read topic, point
+    Produce finding: object
+    Continue
+  }
+
+  Next_Step report
+}
+
+Task_Agent report """Report each point with both quotes and your verdict. Mark a quote whose verified flag is false as "quote not found in the paper". Answer `report` with it, in Markdown, then show the whole of it to the researcher.""" {
+  Read topic, findings
+  Produce report: string
+  Next_Step end
+}
+
+End "The accepted points, what was found and the report." {
+  Read points, findings, report
+}
