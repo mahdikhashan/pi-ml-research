@@ -172,3 +172,29 @@ In the app (start-up and opening only; streaming, pages and PDF were not repeate
 | Start to usable, first launch (L opens first) | | | 437 s → 8.2 s |
 | Start to usable, later launches | | | 1.2–3.3 s → 1.6–1.8 s |
 | Open research with its chat | 0.25 s | 0.65 s | 4.3 s (unchanged: chat drawing) |
+
+## 7. Storage, search and graph for large researches
+
+The paper JSON files stay the source of truth. New: `library/catalog.sqlite` (citations, FTS5 full-text search),
+a per-research change journal, an approximate vector index, bounded graph responses and a cluster overview.
+
+| | Before | After |
+|---|---|---|
+| Index at 200 000: build | 198 s | 19 s |
+| Index at 200 000: similar papers | 481 ms | 62 ms |
+| Index at 200 000: neighbourhood | 39 ms | 7 ms |
+| Index at 200 000: add one paper (index only) | not measured (compared the whole graph) | 2 ms |
+| Index at 200 000: whole graph / cluster overview | 9.5 s, 190 MB | 0.47 s, 14 KB |
+| Saving after one paper | whole index (1 GB at 200 000) | a few journal rows; the snapshot every ~nodes/20 rows |
+| 2000 papers: add one paper | 266 ms | 18 ms |
+| Graph page at 500 / 2000 papers | 103 s / crash | 0.7 s / 1.3 s |
+| Full-text search, 200 000 records (catalog) | – | 15 ms rare word, 1.7 s when nearly all match |
+
+Checked: 18 000 random operation batches give the same deltas, visibility and neighbourhoods as the old index; at 50
+and 500 papers the graph, neighbourhood and search results are unchanged; after a restart, snapshot plus journal equal
+the state before it; approximate search found 100 % of the exact top 10 on 60 000 clustered vectors (real embeddings
+were not tested).
+
+Still open for 200 000 papers: a research was not opened end to end at that size; `state.json`, the ledger and the
+view files are still handled whole; the graph is served from the in-memory index (SQLite holds the catalog and the
+journal); the paper list loads 5 000 rows; chat rendering is unchanged.

@@ -2,6 +2,7 @@
 // (either the map OR the list, switched from the page's toggle), Categories (cards), Opportunities
 // (cards with trajectory actions). While a step is previewed (Lineage → Snapshot), the map and lists
 // show that step's snapshot, read-only; exiting the preview restores the live research.
+import { api, enc } from '../lib/api'
 import { byId } from '../lib/popout'
 import { ActionIcon, Badge, Button, Card, Group, ScrollArea, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
@@ -82,6 +83,20 @@ export function PapersPage() {
     return rows
   }, [filtered, bounds, points, selection])
 
+  // A very large research loads one page of papers; typing in the filter searches all of them on the server.
+  const truncated = !s.preview && s.papersTotal > Object.keys(s.papers).length
+  useEffect(() => {
+    const q = s.filter.text.trim()
+    const slug = s.slug
+    if (!truncated || !slug || q.length < 2) return
+    const wait = setTimeout(() => {
+      api.get<{ papers: PaperRow[] }>(`/api/r/${slug}/papers?q=${enc(q)}&limit=300`).then((r) => {
+        if (useStore.getState().slug === slug && r.papers.length) useStore.setState((st) => ({ papers: { ...st.papers, ...Object.fromEntries(r.papers.map((p) => [p.id, p])) } }))
+      }, () => undefined)
+    }, 250)
+    return () => clearTimeout(wait)
+  }, [truncated, s.slug, s.filter.text])
+
   const categories = useMemo(() => [...new Set(all.map((p) => p.category))].sort(), [all])
   const types = useMemo(() => [...new Set(all.map((p) => p.paper_type))].sort(), [all])
 
@@ -127,7 +142,7 @@ export function PapersPage() {
               <Select size="xs" placeholder="Category" clearable searchable data={categories} value={s.filter.category} onChange={(v) => s.set({ filter: { ...s.filter, category: v } })} />
               <Select size="xs" placeholder="Type" clearable data={types} value={s.filter.paper_type} onChange={(v) => s.set({ filter: { ...s.filter, paper_type: v } })} />
             </Group>
-            <Text size="xs" c="dimmed">{inView.length} papers</Text>
+            <Text size="xs" c="dimmed">{inView.length} papers{truncated ? ` · ${Object.keys(s.papers).length.toLocaleString()} of ${s.papersTotal.toLocaleString()} loaded, the filter searches all` : ''}</Text>
           </Stack>
           <ScrollArea style={{ flex: 1 }}>
             {inView.slice(0, 300).map((p) => (

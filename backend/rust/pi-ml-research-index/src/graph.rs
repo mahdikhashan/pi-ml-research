@@ -231,6 +231,197 @@ impl GraphStore {
         vis
     }
 
+    fn primary(&self, ni: NodeIndex) -> bool {
+        let n = self.node_at(ni);
+        let user = n.attrs.get("origin").and_then(|v| v.as_str()) == Some("user");
+        !n.removed && (n.kind == "paper" || n.kind == "question" || user)
+    }
+
+    /// Visible as itself or through a paper (passes 1 and 2 of `visible`).
+    fn second(&self, ni: NodeIndex) -> bool {
+        if self.primary(ni) {
+            return true;
+        }
+        let n = self.node_at(ni);
+        !n.removed && n.kind != "ref" && self.neighbors_any(ni).any(|m| self.node_at(m).kind == "paper" && self.primary(m))
+    }
+
+    /// The same answer as `visible().contains(&ni)`, looking only at the node's surroundings.
+    pub fn is_visible(&self, ni: NodeIndex) -> bool {
+        if self.second(ni) {
+            return true;
+        }
+        let n = self.node_at(ni);
+        !n.removed && n.kind == "ref" && self.neighbors_any(ni).any(|m| self.second(m))
+    }
+
+    pub fn id_visible(&self, id: &str) -> bool {
+        self.idx.get(id).is_some_and(|ni| self.is_visible(*ni))
+    }
+
+    /// Edges of one node, as stored.
+    fn incident(&self, ni: NodeIndex) -> impl Iterator<Item = (Edge, NodeIndex)> + '_ {
+        let out = self.g.edges_directed(ni, Direction::Outgoing).map(move |er| {
+            let e = Edge { src: self.node_at(ni).id.clone(), dst: self.node_at(er.target()).id.clone(), kind: er.weight().clone() };
+            (e, er.target())
+        });
+        let inc = self.g.edges_directed(ni, Direction::Incoming).map(move |er| {
+            let e = Edge { src: self.node_at(er.source()).id.clone(), dst: self.node_at(ni).id.clone(), kind: er.weight().clone() };
+            (e, er.source())
+        });
+        out.chain(inc)
+    }
+
+    /// Ids whose visibility an operation on `id` can change: itself, its neighbours, and the refs hanging
+    /// off those (a ref shows through an entity, which shows through a paper).
+    pub fn reach(&self, id: &str, into: &mut HashSet<String>) {
+        into.insert(id.to_string());
+        let Some(&ni) = self.idx.get(id) else { return };
+        for m in self.neighbors_any(ni) {
+            into.insert(self.node_at(m).id.clone());
+            if self.node_at(m).kind != "ref" {
+                for r in self.neighbors_any(m) {
+                    if self.node_at(r).kind == "ref" {
+                        into.insert(self.node_at(r).id.clone());
+                    }
+                }
+            }
+        }
+    }
+
+    /// What changed, looking only at `candidates` (everything whose visibility could have changed) and the
+    /// edges the operations named. `was` holds the candidates that were visible before.
+    pub fn local_diff(
+        &self,
+        candidates: &HashSet<String>,
+        was: &HashSet<String>,
+        inserted: &HashSet<Edge>,
+        dropped: &[Edge],
+        changed: &HashSet<String>,
+    ) -> Delta {
+        let now: HashSet<String> = candidates.iter().filter(|id| self.id_visible(id)).cloned().collect();
+        let seen_before = |id: &str| if candidates.contains(id) { was.contains(id) } else { self.id_visible(id) };
+        let seen_now = |id: &str| if candidates.contains(id) { now.contains(id) } else { self.id_visible(id) };
+        let mut d = Delta::default();
+        let mut added: Vec<&String> = now.difference(was).collect();
+        added.sort();
+        let mut removed: Vec<String> = was.difference(&now).cloned().collect();
+        removed.sort();
+
+        let mut ae: HashSet<Edge> = inserted
+            .iter()
+            .filter(|e| self.edge_set.contains(e) && seen_now(&e.src) && seen_now(&e.dst))
+            .cloned()
+            .collect();
+        for id in &added {
+            for (e, other) in self.incident(self.idx[*id]) {
+                if seen_now(&self.node_at(other).id) {
+                    ae.insert(e);
+                }
+            }
+        }
+        let mut re: HashSet<Edge> = dropped.iter().filter(|e| seen_before(&e.src) && seen_before(&e.dst)).cloned().collect();
+        for id in &removed {
+            for (e, other) in self.incident(self.idx[id]) {
+                if !inserted.contains(&e) && seen_before(&self.node_at(other).id) {
+                    re.insert(e);
+                }
+            }
+        }
+        // an edge dropped and put back in the same batch did not change
+        let same: Vec<Edge> = ae.intersection(&re).cloned().collect();
+        for e in same {
+            ae.remove(&e);
+            re.remove(&e);
+        }
+
+        d.added_nodes = added.into_iter().filter_map(|id| self.get(id).cloned()).collect();
+        d.removed_nodes = removed;
+        let mut ch: Vec<&String> = changed.iter().filter(|id| was.contains(*id) && now.contains(*id)).collect();
+        ch.sort();
+        d.changed_nodes = ch.into_iter().filter_map(|id| self.get(id).cloned()).collect();
+        d.added_edges = ae.into_iter().collect();
+        d.added_edges.sort();
+        d.removed_edges = re.into_iter().collect();
+        d.removed_edges.sort();
+        d
+    }
+
+    /// The most connected methods, datasets and tasks: what a very large graph is summarised by.
+    pub fn entities(&self, limit: usize) -> Vec<Node> {
+        let mut found: Vec<(usize, NodeIndex)> = self
+            .g
+            .node_indices()
+            .filter(|ni| !matches!(self.node_at(*ni).kind.as_str(), "paper" | "ref" | "question") && self.is_visible(*ni))
+            .map(|ni| (self.neighbors_any(ni).count(), ni))
+            .collect();
+        found.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| self.node_at(a.1).id.cmp(&self.node_at(b.1).id)));
+        found.into_iter().take(limit).map(|(_, ni)| self.node_at(ni).clone()).collect()
+    }
+
+    /// Clusters of papers: each paper joins its most widely used method. Returns the largest clusters as their
+    /// method nodes (with the paper count in `attrs.cluster`), and how strongly their papers cite each other.
+    pub fn overview(&self, limit: usize) -> (Vec<Node>, Vec<(Edge, usize)>, usize) {
+        let degree: HashMap<NodeIndex, usize> = self
+            .g
+            .node_indices()
+            .filter(|ni| self.node_at(*ni).kind == "method" && !self.node_at(*ni).removed)
+            .map(|ni| (ni, self.neighbors_any(ni).count()))
+            .collect();
+        let mut hub: HashMap<NodeIndex, NodeIndex> = HashMap::new();
+        let mut size: HashMap<NodeIndex, usize> = HashMap::new();
+        let mut papers = 0;
+        for p in self.g.node_indices() {
+            if self.node_at(p).kind != "paper" || self.node_at(p).removed {
+                continue;
+            }
+            papers += 1;
+            let best = self
+                .g
+                .neighbors_directed(p, Direction::Outgoing)
+                .filter_map(|m| degree.get(&m).map(|d| (*d, m)))
+                .max_by(|a, b| a.0.cmp(&b.0).then_with(|| self.node_at(b.1).id.cmp(&self.node_at(a.1).id)));
+            if let Some((_, m)) = best {
+                hub.insert(p, m);
+                *size.entry(m).or_default() += 1;
+            }
+        }
+        let mut top: Vec<(usize, NodeIndex)> = size.into_iter().map(|(m, n)| (n, m)).collect();
+        top.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| self.node_at(a.1).id.cmp(&self.node_at(b.1).id)));
+        top.truncate(limit);
+        let kept: HashSet<NodeIndex> = top.iter().map(|x| x.1).collect();
+        let mut weight: HashMap<(NodeIndex, NodeIndex), usize> = HashMap::new();
+        for (p, m) in &hub {
+            for er in self.g.edges_directed(*p, Direction::Outgoing) {
+                if er.weight() == "cites" {
+                    if let Some(o) = hub.get(&er.target()) {
+                        if o != m && kept.contains(o) && kept.contains(m) {
+                            *weight.entry((*m, *o)).or_default() += 1;
+                        }
+                    }
+                }
+            }
+        }
+        let nodes = top
+            .iter()
+            .map(|(n, m)| {
+                let mut node = self.node_at(*m).clone();
+                if !node.attrs.is_object() {
+                    node.attrs = serde_json::json!({});
+                }
+                node.attrs["cluster"] = serde_json::json!(n);
+                node
+            })
+            .collect();
+        let mut edges: Vec<(Edge, usize)> = weight
+            .into_iter()
+            .map(|((a, b), w)| (Edge { src: self.node_at(a).id.clone(), dst: self.node_at(b).id.clone(), kind: "related".into() }, w))
+            .collect();
+        edges.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        edges.truncate(limit * 2);
+        (nodes, edges, papers)
+    }
+
     pub fn visible_edges(&self, vis: &HashSet<NodeIndex>) -> HashSet<Edge> {
         self.edges
             .iter()
@@ -283,13 +474,14 @@ impl GraphStore {
         depth: usize,
         direction: &str,
         kinds: Option<&HashSet<String>>,
-    ) -> (Vec<Node>, Vec<Edge>) {
-        let vis = self.visible();
+        limit: usize,
+    ) -> (Vec<Node>, Vec<Edge>, bool) {
+        let mut full = false;
         let mut seen: HashSet<NodeIndex> = HashSet::new();
         let mut q: VecDeque<(NodeIndex, usize)> = VecDeque::new();
         for s in seeds {
             if let Some(ni) = self.idx.get(s) {
-                if vis.contains(ni) && seen.insert(*ni) {
+                if self.is_visible(*ni) && seen.insert(*ni) {
                     q.push_back((*ni, 0));
                 }
             }
@@ -315,12 +507,19 @@ impl GraphStore {
                 }
             }
             for m in next {
-                if vis.contains(&m) && seen.insert(m) {
-                    q.push_back((m, d + 1));
+                if seen.contains(&m) || !self.is_visible(m) {
+                    continue;
                 }
+                if seen.len() >= limit {
+                    full = true; // nearest first: what is left out is the furthest from the seeds
+                    continue;
+                }
+                seen.insert(m);
+                q.push_back((m, d + 1));
             }
         }
-        self.induced(&seen, kinds)
+        let (nodes, edges) = self.induced(&seen, kinds);
+        (nodes, edges, full)
     }
 
     /// Induced subgraph on a node set (visible edges only).
@@ -347,7 +546,6 @@ impl GraphStore {
     /// Shortest undirected lineage path between two nodes.
     pub fn path(&self, a: &str, b: &str) -> Option<Vec<String>> {
         let (sa, sb) = (*self.idx.get(a)?, *self.idx.get(b)?);
-        let vis = self.visible();
         let mut prev: HashMap<NodeIndex, NodeIndex> = HashMap::new();
         let mut q = VecDeque::from([sa]);
         let mut seen = HashSet::from([sa]);
@@ -363,7 +561,7 @@ impl GraphStore {
                 return Some(out);
             }
             for m in self.neighbors_any(n) {
-                if vis.contains(&m) && seen.insert(m) {
+                if !seen.contains(&m) && self.is_visible(m) && seen.insert(m) {
                     prev.insert(m, n);
                     q.push_back(m);
                 }

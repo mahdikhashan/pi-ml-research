@@ -79,7 +79,7 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
     t("list_papers", "list papers", "Every visible paper in the research, most recently added first: id, title, year, type, category, #methods, #datasets, added_at (ISO timestamp of when it entered this research).",
       obj({ limit: opt(int({ minimum: 1, maximum: 2000 })) }),
       async (a, c, s) => {
-        const rows = ((await get(c, "/papers", undefined, s)) as any).papers as any[];
+        const rows = ((await get(c, "/papers", { sort: "added", limit: a.limit ?? 200 }, s)) as any).papers as any[];
         rows.sort((x, y) => String(y.added_at ?? "").localeCompare(String(x.added_at ?? "")));
         return rows.slice(0, a.limit ?? 200).map((r) => ({ id: r.id, title: r.title, year: r.year, paper_type: r.paper_type, category: r.category, n_methods: r.n_methods, n_datasets: r.n_datasets, origin: r.origin, added_at: r.added_at ?? null }));
       }),
