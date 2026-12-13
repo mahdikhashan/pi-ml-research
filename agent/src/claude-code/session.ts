@@ -47,6 +47,10 @@ export interface SessionConfig {
 type InboxItem = { kind: "line"; data: any } | { kind: "call"; call: HeldCall } | { kind: "exit"; code: number | null; stderr: string };
 
 const SETTLE_MS = 300; // let parallel tool calls from one assistant message arrive together
+// A chat keeps its CLI process (about 150 MB) for the next message, but not for ever: after this long without one it
+// is ended, and the next message resumes the Claude session. Waiting on tools gets longer than a tool may run.
+const IDLE_MS = Number(process.env.PMR_CLAUDE_IDLE_MS) || 10 * 60_000;
+const TOOL_IDLE_MS = IDLE_MS * 3;
 
 class Inbox {
   private items: InboxItem[] = [];
@@ -136,6 +140,7 @@ export class ClaudeCodeSession {
   /** Held calls given to pi as tool calls, by tool call id, awaiting pi's results. */
   private awaitingPi = new Map<string, HeldCall>();
   private stderr = "";
+  private idle?: NodeJS.Timeout;
 
   constructor(readonly chatId: string, private config: SessionConfig) {
     this.bridge.onCall = (call) => this.inbox.push({ kind: "call", call });
@@ -212,7 +217,19 @@ export class ClaudeCodeSession {
     this.proc?.stdin.write(JSON.stringify(obj) + "\n");
   }
 
+  /** End the process if nothing more is asked of it for `ms`. */
+  private endWhenIdle(ms: number): void {
+    clearTimeout(this.idle);
+    this.idle = setTimeout(() => {
+      if (!this.proc) return;
+      this.log("ending the idle Claude Code process");
+      this.kill("idle");
+    }, ms);
+    this.idle.unref();
+  }
+
   kill(reason = "stopped"): void {
+    clearTimeout(this.idle);
     this.bridge.failAll(reason);
     this.awaitingPi.clear();
     if (this.proc && this.proc.exitCode === null) this.proc.kill("SIGTERM");
@@ -227,6 +244,7 @@ export class ClaudeCodeSession {
 
   private async turn(model: Model<Api>, context: TranscriptContext, options: SimpleStreamOptions | undefined, out: AssistantMessageEventStream): Promise<void> {
     const signal = options?.signal;
+    clearTimeout(this.idle);
     const msgs = context.messages;
     const { prompt, tools } = systemOf(msgs);
     this.bridge.tools = tools;
@@ -277,6 +295,7 @@ export class ClaudeCodeSession {
       await this.read(message, out, signal);
     } finally {
       signal?.removeEventListener("abort", onAbort);
+      this.endWhenIdle(message.stopReason === "toolUse" ? TOOL_IDLE_MS : IDLE_MS);
     }
   }
 
