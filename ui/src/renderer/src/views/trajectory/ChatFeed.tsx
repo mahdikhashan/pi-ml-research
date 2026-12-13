@@ -32,6 +32,7 @@ import { AddPapersDialog } from '../../components/Dialogs'
 import { JobCard } from '../../components/JobCard'
 import { ModelPickerButton } from '../../components/ModelPicker'
 import { PlanAsk, planOf } from './PlanAsk'
+import { useSlash } from './slash'
 import { StepBody } from './StepDetail'
 
 const TOOL_LABEL: Record<string, string> = {
@@ -191,6 +192,8 @@ export function ChatFeed() {
     }
   }
 
+  const slash = useSlash(draft, (c) => { s.set({ chatMode: c.mode }); setDraft(c.text) })
+
   const send = async () => {
     const text = draft.trim()
     if (!s.slug || (!text && !images.length)) return
@@ -330,14 +333,15 @@ export function ChatFeed() {
               ))}
             </Group>
           )}
-          <Textarea variant="unstyled" autosize minRows={2} maxRows={8} placeholder={s.chat.busy ? 'Add to the reply being written…' : 'Ask, or paste an image (⌘V)…'} value={draft}
+          {slash.menu}
+          <Textarea variant="unstyled" autosize minRows={2} maxRows={8} placeholder={s.chat.busy ? 'Add to the reply being written…' : 'Ask, type / for procedures, or paste an image (⌘V)…'} value={draft}
             style={{ padding: '8px 12px 0' }} className="composer-input"
             onChange={(e) => setDraft(e.currentTarget.value)}
             onPaste={(e) => {
               const files = [...e.clipboardData.files]
               if (files.some((f) => f.type.startsWith('image/'))) { e.preventDefault(); addImages(files) }
             }}
-            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
+            onKeyDown={(e) => { if (!slash.onKey(e) && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
           <Group justify="space-between" gap={4} px={6} py={6} wrap="nowrap">
             <Group gap={2} wrap="nowrap" style={{ minWidth: 0 }}>
               <Menu position="top-start" offset={6} shadow="md" radius="md" withinPortal>
