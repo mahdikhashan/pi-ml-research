@@ -3,7 +3,7 @@
 // external MCP clients). pi validates arguments against these schemas before `execute` runs.
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { StringEnum } from "@earendil-works/pi-ai";
-import { arr, int, obj, opt, str } from "@earendil-works/pi-schema";
+import { arr, bool, int, obj, opt, str } from "@earendil-works/pi-schema";
 
 export interface ResearchContext {
   api: string; // backend base URL, e.g. http://127.0.0.1:8765
@@ -165,6 +165,12 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
       async (a, c, s) => ui(c, { action: "show_lineage", ids: a.ids, depth: a.depth ?? 2, direction: a.direction ?? "up" }, s)),
     t("ui_filter", "filtered", "Filter the paper list and map. Empty arguments clear the filter.",
       obj({ text: opt(str()), category: opt(str()), paper_type: opt(str()) }), async (a, c, s) => ui(c, { action: "filter", ...a }, s)),
+    t("ui_show_map", "showed the map", "Show the paper map and change it: its layout, its filter, and highlight and zoom to papers. modal=true opens it over the chat to work on it together.",
+      obj({ ids: opt(arr(str())), map: opt(MAP), text: opt(str()), category: opt(str()), paper_type: opt(str()), modal: opt(bool()) }),
+      async (a, c, s) => ui(c, { action: "show_map", ...a }, s)),
+    t("ui_open_pdf", "opened PDF", "Open a paper's PDF for the researcher, at a page. read=true also runs the reading layer (figures, tables, formulas, citations, authors marked on the pages). modal=true opens it over the chat to work on it together.",
+      obj({ paper_id: str(), page: opt(int({ minimum: 1 })), read: opt(bool()), modal: opt(bool()) }),
+      async (a, c, s) => ui(c, { action: "open_pdf", id: a.paper_id, page: a.page, read: a.read, modal: a.modal }, s)),
     t("ui_highlight_gap", "highlighted gap", "Open the gap matrix and highlight one cell (method node id, dataset node id).",
       obj({ method: str(), dataset: str() }), async (a, c, s) => ui(c, { action: "highlight_gap", row: a.method, col: a.dataset }, s)),
     // ---- citations -----------------------------------------------------------------------------
@@ -181,6 +187,9 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
     // ---- PDFs and highlights ---------------------------------------------------------------------
     t("read_pdf", "read PDF page", "The text of one page of a paper's PDF, with the page count. Read it before highlighting, so you can quote exactly.",
       obj({ paper_id: str(), page: opt(int({ minimum: 1 })) }), async (a, c, s) => get(c, "/pdf/text", { paper: a.paper_id, page: a.page ?? 1 }, s)),
+    t("read_pdf_layout", "read PDF layout", "What the PDF reading layer finds on one page: figures, tables, formulas and algorithms with captions, citations, authors and notes.",
+      obj({ paper_id: str(), page: int({ minimum: 1 }) }),
+      async (a, c, s) => JSON.stringify(await get(c, "/pdf/ai/page", { paper: a.paper_id, page: a.page }, s), (k, v) => (k === "rect" || k === "rects" ? undefined : v))),
     t("highlight_text", "highlighted", "Highlight a passage in a paper's PDF and show it to the researcher in the PDF viewer. `quote` must be copied word for word from the PDF (use read_pdf). Add a short note saying why it matters.",
       obj({ paper_id: str(), quote: str(), note: opt(str()), page: opt(int({ minimum: 1 })) }),
       async (a, c, s) => {

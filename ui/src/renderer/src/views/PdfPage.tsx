@@ -14,7 +14,7 @@ interface Highlight { id: string; paper_id: string; page: number; quote: string;
 interface Doc { pages: { width: number; height: number }[]; highlights: Highlight[] }
 
 /** The open PDFs: a tab each, all kept loaded so switching keeps the place and what was found. */
-export function PdfPage() {
+export function PdfPage({ inModal = false }: { inModal?: boolean }) {
   const slug = useStore((s) => s.slug)
   const open = useStore((s) => s.pdfs)
   const active = useStore((s) => s.pdf?.paper)
@@ -45,12 +45,12 @@ export function PdfPage() {
           )
         })}
       </div>
-      {open.map((p) => <PdfView key={`${slug}:${p}`} paper={p} shown={p === active} />)}
+      {open.map((p) => <PdfView key={`${slug}:${p}`} paper={p} shown={p === active} inModal={inModal} />)}
     </div>
   )
 }
 
-function PdfView({ paper, shown }: { paper: string; shown: boolean }) {
+function PdfView({ paper, shown, inModal }: { paper: string; shown: boolean; inModal: boolean }) {
   const slug = useStore((s) => s.slug)
   const target = useStore((s) => (s.pdf?.paper === paper ? s.pdf : null))
   const rev = useStore((s) => s.highlightsRev)
@@ -59,6 +59,13 @@ function PdfView({ paper, shown }: { paper: string; shown: boolean }) {
   const [error, setError] = useState('')
   const pageRefs = useRef<(HTMLDivElement | null)[]>([])
   const ai = usePdfAi(slug, paper)
+  // the agent asked for this paper to be read
+  const ask = useStore((s) => (s.magicAsk && s.magicAsk.paper === paper && s.magicAsk.modal === inModal ? s.magicAsk : null))
+  useEffect(() => {
+    if (!ask) return
+    useStore.setState({ magicAsk: null })
+    if (!ai.busy && !ai.done) void ai.start()
+  }, [ask?.n])
   const [author, setAuthor] = useState<string | null>(null)
   const flash = useStore((s) => (s.pdfFlash?.paper === paper ? s.pdfFlash : null))
   const flashRef = useRef<HTMLDivElement>(null)

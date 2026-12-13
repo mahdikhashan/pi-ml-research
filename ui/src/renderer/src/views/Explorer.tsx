@@ -45,11 +45,13 @@ function matches(p: PaperRow, f: { text: string; category: string | null; paper_
   return true
 }
 
-export function PapersPage() {
+export function PapersPage({ inModal = false }: { inModal?: boolean }) {
   // only what this reads: a whole-store subscription re-rendered it on every update anywhere
   const s = useStore(useShallow((st) => ({ edges: st.edges, filter: st.filter, focused: st.focused, mapMode: st.mapMode, papers: st.papers, papersTotal: st.papersTotal, preview: st.preview, select: st.select, selection: st.selection, set: st.set, showLineage: st.showLineage, slug: st.slug })))
   const papers = usePapers()
   const [mode, setMode] = useViewMode('pmr.papersView')
+  const frame = useStore((st) => (st.mapFrame && st.mapFrame.modal === inModal ? st.mapFrame : null))
+  useEffect(() => { if (frame) setMode('map') }, [frame?.n])
   const [bounds, setBounds] = useState<Bounds | null>(null)
   const all = useMemo(() => Object.values(papers), [papers])
   const filtered = useMemo(() => all.filter((p) => matches(p, s.filter)), [all, s.filter])
@@ -135,6 +137,7 @@ export function PapersPage() {
           ) : (
             <ScatterMap points={points} selection={selection} focused={s.focused} labels={labels} links={links} names={names} fitKey={`${s.slug}|${s.mapMode}|${s.filter.category}|${s.filter.paper_type}|${s.preview ? 'preview' : 'live'}`}
               onBounds={setBounds}
+              frame={frame}
               onClick={(id, add) => (add ? s.select(selection.has(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id]) : s.set({ focused: id, selection: [id] }))}
               onBoxSelect={(ids) => s.select(ids)}
               renderHover={(id) => {

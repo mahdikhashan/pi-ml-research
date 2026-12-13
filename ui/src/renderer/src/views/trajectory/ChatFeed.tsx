@@ -35,7 +35,7 @@ import { StepBody } from './StepDetail'
 
 const TOOL_LABEL: Record<string, string> = {
   ui_select: 'selected on map', ui_focus: 'opened', ui_show_lineage: 'opened lineage', ui_set_view: 'switched view',
-  ui_filter: 'filtered', ui_highlight_gap: 'highlighted gap', search_papers: 'searched papers', get_paper: 'read paper',
+  ui_filter: 'filtered', ui_highlight_gap: 'highlighted gap', ui_show_map: 'showed the map', ui_open_pdf: 'opened PDF', read_pdf_layout: 'read PDF layout', search_papers: 'searched papers', get_paper: 'read paper',
   lineage: 'traced lineage', similar: 'found similar', gap_matrix: 'read gap matrix', get_question: 'read question',
   get_answer: 'read answer', add_papers: 'added papers', remove_node: 'removed', save_opportunity: 'saved opportunity',
   run_analysis: 'started analysis', list_papers: 'listed papers', list_questions: 'listed questions', recent_changes: 'read recent changes'

@@ -14,6 +14,8 @@ export interface Bounds { minX: number; maxX: number; minY: number; maxY: number
 interface Props {
   points: Point[]
   selection: Set<string>
+  /** Zoom to these points; `n` changes with each request. */
+  frame?: { ids: string[]; n: number } | null
   focused?: string | null
   /** Group names at their centres; the glow behind each group takes the colour of its dots. */
   labels?: { text: string; x: number; y: number }[]
@@ -32,7 +34,7 @@ interface Props {
 
 const CLICK_SLOP = 4 // px a press may move and still be a click
 
-export function ScatterMap({ points, selection, focused, labels, links, names, sized, renderHover, onClick, onBoxSelect, onBounds, fitKey }: Props) {
+export function ScatterMap({ points, selection, focused, labels, links, names, sized, renderHover, onClick, onBoxSelect, onBounds, fitKey, frame }: Props) {
   const { ref, width, height } = useElementSize()
   const theme = useTheme()
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -82,6 +84,16 @@ export function ScatterMap({ points, selection, focused, labels, links, names, s
     }
   }, [fitKey, points.length, width, height])
   useEffect(() => { if (focused) map.current?.centre(focused) }, [focused])
+  // zoom to what was asked for, once per request and after the fit above
+  const framed = useRef(0)
+  useEffect(() => {
+    if (!frame || framed.current === frame.n || !points.length || !width) return
+    framed.current = frame.n
+    const wanted = new Set(frame.ids)
+    const only = points.filter((p) => wanted.has(p.id))
+    if (only.length > 1) map.current?.fit(only)
+    else { map.current?.fit(); if (only.length) map.current?.centre(only[0].id) }
+  }, [frame, points, width, height])
 
   // wheel zooms about the cursor (a trackpad pinch arrives as a wheel with ctrlKey); listened to directly so the
   // page does not scroll

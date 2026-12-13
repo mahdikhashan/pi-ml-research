@@ -250,6 +250,29 @@ def ui_filter(text: str | None = None, category: str | None = None, paper_type: 
 
 
 @mcp.tool()
+def ui_show_map(ids: list[str] | None = None, map: Literal["topic", "problem", "method"] | None = None, text: str | None = None,
+                category: str | None = None, paper_type: str | None = None, modal: bool = False) -> dict:
+    """Show the paper map and change it: its layout, its filter, and highlight and zoom to papers. modal=true opens it over the chat to work on it together."""
+    return _ui({"action": "show_map", "ids": ids, "map": map, "text": text, "category": category, "paper_type": paper_type, "modal": modal})
+
+
+@mcp.tool()
+def ui_open_pdf(paper_id: str, page: int | None = None, read: bool = False, modal: bool = False) -> dict:
+    """Open a paper's PDF for the researcher, at a page. read=true also runs the reading layer (figures, tables, formulas, citations, authors marked on the pages). modal=true opens it over the chat to work on it together."""
+    return _ui({"action": "open_pdf", "id": paper_id, "page": page, "read": read, "modal": modal})
+
+
+@mcp.tool()
+def read_pdf_layout(paper_id: str, page: int) -> dict:
+    """What the PDF reading layer finds on one page: figures, tables, formulas and algorithms with captions, citations, authors and notes."""
+    def strip(v):
+        if isinstance(v, dict):
+            return {k: strip(x) for k, x in v.items() if k not in ("rect", "rects")}
+        return [strip(x) for x in v] if isinstance(v, list) else v
+    return strip(_get("/pdf/ai/page", paper=paper_id, page=page))
+
+
+@mcp.tool()
 def ui_highlight_gap(method: str, dataset: str) -> dict:
     """Open the gap matrix and highlight one cell (method node id, dataset node id)."""
     return _ui({"action": "highlight_gap", "row": method, "col": dataset})
