@@ -1,11 +1,10 @@
-// The review plan (an AIP procedure's `approve` step): the researcher accepts it, edits it or asks for a new one.
+// The review plan (an AIP procedure's `approve` step): the researcher accepts it or asks for a new one, with a note.
 // Only this card can accept a plan; the agent's own answer to that step is refused by the backend.
-import { ActionIcon, Button, Checkbox, Group, Paper, Stack, Text, TextInput } from '@mantine/core'
+import { Button, Group, List, Paper, Stack, Text, Textarea } from '@mantine/core'
 import { useState } from 'react'
 import { api } from '../../lib/api'
 import { useStore } from '../../lib/store'
 import type { ChatPart } from '../../lib/types'
-import { Icon } from '../../components/Icon'
 
 export interface Plan { run: string; checks: string[] }
 
@@ -37,22 +36,21 @@ export function PlanAsk({ plan, open, send }: {
   send: (text: string, extra?: Record<string, unknown>) => Promise<void>
 }) {
   const slug = useStore((s) => s.slug)
-  const [items, setItems] = useState(() => plan.checks.map((text, id) => ({ id, text, on: true })))
   const [state, setState] = useState(() => decided()[plan.run])
-  const [replan, setReplan] = useState<string | null>(null)
+  const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const asking = open && !state
-  const chosen = items.filter((c) => c.on && c.text.trim())
+  const added = note.trim()
   const decide = (what: string) => { remember(plan.run, what); setState(what) }
 
   const accept = async () => {
     setBusy(true); setError('')
     try {
-      const next = await api.post<{ error?: string; message?: string }>(`/api/r/${slug}/review/${plan.run}/plan`, { checks: chosen.map((c) => c.text) })
+      const next = await api.post<{ error?: string; message?: string }>(`/api/r/${slug}/review/${plan.run}/plan`, { checks: plan.checks })
       if (next.error) throw new Error(next.message || next.error)
       decide('accepted')
-      await send(`I accepted the review plan (${chosen.length} checks). Carry on.`, { review_step: next })
+      await send(`I accepted the review plan. Carry on.${added ? `\n\nMy note: ${added}` : ''}`, { review_step: next })
     } catch (e) {
       setError(String((e as Error)?.message ?? e).slice(0, 300))
     } finally {
@@ -61,40 +59,23 @@ export function PlanAsk({ plan, open, send }: {
   }
   const again = async () => {
     decide('replanned')
-    await send(`Plan the review again${replan?.trim() ? `: ${replan.trim()}` : '.'}`)
+    await send(`Plan the review again${added ? `: ${added}` : '.'}`)
   }
 
   return (
     <Paper withBorder radius="md" p="sm" mt={8}>
       <Stack gap={6}>
         <Text size="sm" fw={600}>Review plan{state ? ` · ${state}` : ''}</Text>
-        {items.map((c, i) => (
-          <Group key={c.id} gap={8} wrap="nowrap">
-            <Checkbox size="xs" checked={c.on} disabled={!asking} aria-label={`Check ${i + 1}`}
-              onChange={(e) => { const on = e.currentTarget.checked; setItems((all) => all.map((x) => (x.id === c.id ? { ...x, on } : x))) }} />
-            {asking ? (
-              <TextInput size="xs" style={{ flex: 1 }} value={c.text} title={c.text} aria-label={`Text of check ${i + 1}`}
-                onChange={(e) => { const text = e.currentTarget.value; setItems((all) => all.map((x) => (x.id === c.id ? { ...x, text } : x))) }} />
-            ) : <Text size="sm" td={c.on ? undefined : 'line-through'}>{c.text}</Text>}
-          </Group>
-        ))}
+        <List type="ordered" size="sm" spacing={4}>
+          {plan.checks.map((c, i) => <List.Item key={i}>{c}</List.Item>)}
+        </List>
         {asking && (
           <>
-            <Group gap={4}>
-              <Button size="compact-xs" variant="subtle" color="gray" leftSection={<Icon name="add" size={12} />}
-                onClick={() => setItems((all) => [...all, { id: all.length, text: '', on: true }])}>Add a check</Button>
-            </Group>
-            {replan !== null && (
-              <Group gap={4} wrap="nowrap">
-                <TextInput size="xs" style={{ flex: 1 }} autoFocus placeholder="What should the new plan do differently?" value={replan}
-                  onChange={(e) => setReplan(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') void again() }} aria-label="What to change" />
-                <Button size="xs" variant="default" onClick={() => void again()}>Send</Button>
-                <ActionIcon variant="subtle" color="gray" onClick={() => setReplan(null)} aria-label="Cancel replan"><Icon name="close" size={12} /></ActionIcon>
-              </Group>
-            )}
+            <Textarea size="xs" autosize minRows={2} maxRows={6} value={note} onChange={(e) => setNote(e.currentTarget.value)}
+              placeholder="Your input: something to take into account, or what a new plan should change" aria-label="Your input on the plan" />
             <Group gap="xs">
-              <Button size="xs" loading={busy} disabled={!chosen.length} onClick={() => void accept()}>Accept plan ({chosen.length})</Button>
-              <Button size="xs" variant="default" disabled={busy || replan !== null} onClick={() => setReplan('')}>Replan</Button>
+              <Button size="xs" loading={busy} disabled={!plan.checks.length} onClick={() => void accept()}>Accept plan</Button>
+              <Button size="xs" variant="default" disabled={busy} onClick={() => void again()}>Replan</Button>
             </Group>
           </>
         )}
