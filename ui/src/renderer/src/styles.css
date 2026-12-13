@@ -74,8 +74,9 @@ body { background: var(--pmr-bg); }
 }
 /* Inline action inside assistant prose ("… as an [opportunity]"): drafts the follow-up prompt. */
 .chat-inline-action {
-  display: inline-flex; align-items: center; gap: 4px; margin: 0 1px; padding: 0 7px 1px;
-  border: 1px solid color-mix(in srgb, var(--pmr-accent) 30%, transparent); border-radius: 999px;
+  display: inline-flex; align-items: center; gap: 4px; margin: 0 1px; padding: 0 7px 1px; text-align: left;
+  /* a fixed radius: a pill on one line, still a rounded box (not a circle) when a long title wraps */
+  border: 1px solid color-mix(in srgb, var(--pmr-accent) 30%, transparent); border-radius: 10px;
   background: color-mix(in srgb, var(--pmr-accent) 9%, transparent); color: var(--pmr-accent);
   font: inherit; font-size: .92em; line-height: 1.55; vertical-align: baseline; cursor: pointer;
 }
