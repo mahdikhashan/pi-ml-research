@@ -192,11 +192,13 @@ export function ChatFeed() {
   const send = async () => {
     const text = draft.trim()
     if (!s.slug || (!text && !images.length)) return
-    keep(draft)
-    if (s.chat.busy) { // steer the running reply; images wait for a message of their own
-      if (!text) return
-      s.set({ chat: { ...s.chat, draft: '' } })
-      if (!(await steerMessage(text))) useStore.setState((st) => ({ chat: { ...st.chat, draft: text } }))
+    if (s.chat.busy && !text) return // images wait for a message of their own
+    // Clear the box here: sending writes the draft to the store and empties it in the same tick, which React
+    // batches into no change, so the effect above would leave the text in the box.
+    setDraft('')
+    keep('')
+    if (s.chat.busy) { // steer the running reply
+      if (!(await steerMessage(text))) { setDraft(text); keep(text) }
       return
     }
     await postMessage(text, images)
