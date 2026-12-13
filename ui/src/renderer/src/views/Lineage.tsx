@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { askChat } from '../components/PaperDrawer'
 import { api, enc } from '../lib/api'
 import { EDGE_COLOR, KIND_COLOR } from '../lib/colors'
+import { useShallow } from 'zustand/react/shallow'
 import { ALL_KINDS, DEFAULT_BASIS, DEFAULT_KINDS, useStore } from '../lib/store'
 import { useIsDark } from '../lib/theme'
 import { BASES, BASIS_KINDS, basisOf } from '../lib/trajectory'
@@ -74,7 +75,8 @@ const OVERVIEW_OVER = 300
 const DRAW_LIMIT = 400
 
 export function GraphPage() {
-  const s = useStore()
+  // only what this reads: a whole-store subscription re-rendered it on every update anywhere
+  const s = useStore(useShallow((st) => ({ focus: st.focus, lineage: st.lineage, papers: st.papers, papersTotal: st.papersTotal, removeNode: st.removeNode, rev: st.rev, select: st.select, selection: st.selection, set: st.set, showLineage: st.showLineage, slug: st.slug })))
   const dark = useIsDark()
   const { seeds, depth, direction, kinds } = s.lineage
   const basis = s.lineage.basis ?? DEFAULT_BASIS

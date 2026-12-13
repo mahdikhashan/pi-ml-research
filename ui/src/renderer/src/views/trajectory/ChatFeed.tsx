@@ -5,7 +5,7 @@
 // review/research mode switch and the chat model picker, and the send button lives inside the box.
 import { copyText } from '../../lib/popout'
 import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, Select, Stack, Text, Textarea, Tooltip } from '@mantine/core'
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import rehypeKatex from 'rehype-katex'
 import remarkGfm from 'remark-gfm'
@@ -22,6 +22,7 @@ import { PaperChip } from '../../components/PaperChip'
 import { AskCard } from '../../components/AskCard'
 import { proposal } from '../../lib/proposals'
 import { ChatError, explain, firstLine } from '../../components/ChatError'
+import { useShallow } from 'zustand/react/shallow'
 import { needsAnalyse, useStore } from '../../lib/store'
 import { branchColors, KIND_ICON, relTime, shortId } from '../../lib/trajectory'
 import type { ChatMsg, ChatPart, Job, Step } from '../../lib/types'
@@ -84,18 +85,51 @@ const HOLD_MS = 1500
 // a formula KaTeX cannot parse stays readable as its source, in red, instead of breaking the reply
 const REHYPE: [typeof rehypeKatex, { throwOnError: boolean; strict: boolean }][] = [[rehypeKatex, { throwOnError: false, strict: false }]]
 
+/** What goes with the next message. Reads much of the store, so it is kept small and apart from the feed. */
+function ContextChip() {
+  useStore() // re-render on any change: the label is derived from many fields
+  return <Badge size="xs" variant="light" color="gray" tt="none" style={{ maxWidth: '100%' }}>context: {contextLabel(useStore.getState().uiContext())}</Badge>
+}
+
+function DropPick() {
+  const picked = useStore((st) => !!st.uiContext().selected_part)
+  return picked ? <CloseButton size="xs" aria-label="Drop the selected part from the context" onClick={() => useStore.setState({ pdfPick: null })} /> : null
+}
+
+const FIRST_SHOWN = 40
+const MORE_SHOWN = 40
+
 export function ChatFeed() {
-  const s = useStore()
+  // only what this reads: a whole-store subscription re-rendered it on every update anywhere
+  const s = useStore(useShallow((st) => ({ chat: st.chat, chatMode: st.chatMode, jobs: st.jobs, openSideChat: st.openSideChat, pending: st.pending, set: st.set, slug: st.slug, trajectory: st.trajectory, papers: st.papers })))
   const [images, setImages] = useState<{ path: string; url: string }[]>([])
   const [drag, setDrag] = useState(false)
   const [addPapers, setAddPapers] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const bottom = useFollowBottom(s.chat.id, s.chat.messages.filter((m) => m.role === 'user').length, [s.chat.messages, s.chat.busy, s.trajectory, s.jobs])
   const viewport = bottom.ref
-  const draft = s.chat.draft
+  // What is typed stays in this component and reaches the store after a pause (or on send): a store update
+  // re-renders everything that reads the store, which on every key press made typing lag.
+  const stored = s.chat.draft
+  const [draft, setTyped] = useState(stored)
+  const typed = useRef(stored)
+  const saveLater = useRef<number | undefined>(undefined)
+  useEffect(() => { // set elsewhere (a paper's "Ask", a sent message clearing it, another research)
+    if (stored !== typed.current) { window.clearTimeout(saveLater.current); typed.current = stored; setTyped(stored) }
+  }, [stored])
+  const keep = (d: string) => {
+    window.clearTimeout(saveLater.current)
+    if (useStore.getState().chat.draft !== d) useStore.setState((st) => ({ chat: { ...st.chat, draft: d } }))
+  }
+  useEffect(() => () => keep(typed.current), []) // nothing typed is lost when the feed goes away
   // The Analyse button at the end of the feed: new papers or changes since the last analysis, and none running.
   const canAnalyse = !!s.slug && needsAnalyse(s) && !Object.values(s.jobs).some((j) => (j.status === 'running' || j.status === 'queued') && j.kind.includes('analy'))
-  const setDraft = (d: string) => useStore.setState((st) => ({ chat: { ...st.chat, draft: d } }))
+  const setDraft = (d: string) => {
+    typed.current = d
+    setTyped(d)
+    window.clearTimeout(saveLater.current)
+    saveLater.current = window.setTimeout(() => keep(d), 400)
+  }
 
   // Merge the conversation and the timeline by timestamp. Messages carry their own time; older
   // steps/jobs stay above the chat and new ones land after the messages they follow. Steps and jobs
@@ -158,6 +192,7 @@ export function ChatFeed() {
   const send = async () => {
     const text = draft.trim()
     if (!s.slug || (!text && !images.length)) return
+    keep(draft)
     if (s.chat.busy) { // steer the running reply; images wait for a message of their own
       if (!text) return
       s.set({ chat: { ...s.chat, draft: '' } })
@@ -193,8 +228,37 @@ export function ChatFeed() {
     const r = sel.getRangeAt(0).getBoundingClientRect()
     setPick({ x: r.left + r.width / 2, y: r.top, text: text.slice(0, 4000), from: (msg.textContent ?? '').slice(0, 4000) })
   }
-  const ctx = s.uiContext()
-  const ctxLabel = contextLabel(ctx)
+  // A long conversation draws its newest items first; earlier ones are added as the reader scrolls up.
+  const [shown, setShown] = useState(FIRST_SHOWN)
+  useEffect(() => setShown(FIRST_SHOWN), [s.chat.id, s.slug])
+  // the newest `shown` messages, with the steps and jobs among them, but never more than 3 x `shown` items
+  const from = useMemo(() => {
+    let msgs = 0
+    for (let i = items.length - 1; i >= 0; i--) {
+      if (items[i].kind === 'msg' && ++msgs > shown) return i + 1
+      if (items.length - i > shown * 3) return i + 1
+    }
+    return 0
+  }, [items, shown])
+  const top = useRef<HTMLDivElement>(null)
+  const keepBottom = useRef<number | null>(null)
+  const earlier = () => {
+    const el = viewport.current
+    if (el) keepBottom.current = el.scrollHeight - el.scrollTop
+    setShown((n) => n + MORE_SHOWN)
+  }
+  useLayoutEffect(() => { // the items added above should not move what the reader is looking at
+    const el = viewport.current
+    if (el && keepBottom.current !== null) el.scrollTop = el.scrollHeight - keepBottom.current
+    keepBottom.current = null
+  }, [shown])
+  useEffect(() => {
+    const el = top.current
+    if (!el || !from) return
+    const seen = new IntersectionObserver((e) => { if (e.some((x) => x.isIntersecting)) earlier() }, { root: viewport.current, rootMargin: '600px 0px 0px 0px' })
+    seen.observe(el)
+    return () => seen.disconnect()
+  }, [from, items.length])
   const colors = useMemo(() => branchColors(s.trajectory), [s.trajectory])
 
   return (
@@ -217,7 +281,11 @@ export function ChatFeed() {
                 <br /><br />Try: <i>“Which gaps here are worth a paper?”</i>, <i>“Show me the lineage of the selected paper”</i>, <i>“Which of these methods were never tested on ImageNet?”</i>
               </Text>
             )}
-            {items.map((it, i) => {
+            {from > 0 && (
+              <div ref={top}><Button size="compact-xs" variant="subtle" color="gray" onClick={earlier}>Show earlier</Button></div>
+            )}
+            {items.slice(from).map((it, j) => {
+              const i = from + j
               const isLast = i === items.length - 1
               return it.kind === 'msg' ? (
                 <Message key={`m${i}`} m={it.msg} isLast={isLast && !s.chat.busy} nested={nested.get(it.mi)} colors={colors} />
@@ -240,9 +308,9 @@ export function ChatFeed() {
       <div className="feed-col" style={{ paddingTop: 0, paddingBottom: 12, flexShrink: 0 }}>
         <Group gap={6} mb={4} wrap="nowrap">
           <Tooltip label="Sent with your message so the chat knows what you're looking at">
-            <Badge size="xs" variant="light" color="gray" tt="none" style={{ maxWidth: '100%' }}>context: {ctxLabel}</Badge>
+            <ContextChip />
           </Tooltip>
-          {ctx.selected_part && <CloseButton size="xs" aria-label="Drop the selected part from the context" onClick={() => s.set({ pdfPick: null })} />}
+          <DropPick />
         </Group>
         <Queued chatId={s.chat.id} />
         <div className={`composer-box${drag ? ' drag' : ''}`}
@@ -361,20 +429,41 @@ function markdownComponents(onOpen: () => void, mentions: MentionIndex, target: 
   }
 }
 
-export function Message({ m, isLast = false, nested = [], colors = {} }: { m: ChatMsg; isLast?: boolean; nested?: FlowItem[]; colors?: Record<string, string> }) {
-  const s = useStore()
+/** A text part's Markdown, parsed again only when its text or its plugins change. */
+const Markdown = memo(function Markdown({ text, plugins, components }: { text: string; plugins: any; components: any }) {
+  return <ReactMarkdown remarkPlugins={plugins} rehypePlugins={REHYPE} components={components}>{withOpportunityAction(prepareMath(text))}</ReactMarkdown>
+})
+
+const NO_ITEMS: FlowItem[] = []
+const NO_COLORS: Record<string, string> = {}
+
+// Memoised: a message re-renders when it, the papers, or its place at the end of the thread change, not on every
+// keystroke or click elsewhere.
+export const Message = memo(function Message({ m, isLast = false, nested = NO_ITEMS, colors = NO_COLORS }: { m: ChatMsg; isLast?: boolean; nested?: FlowItem[]; colors?: Record<string, string> }) {
+  const target = useContext(ChatTarget)
+  const papers = useStore((st) => st.papers)
+  const openDialog = useStore((st) => st.openDialog)
+  const from = useStore((st) => st.selectedStep ?? st.trajectory?.tip)
+  // where this message stands in its thread: these change rarely, unlike the thread itself
+  const busy = useStore((st) => !!st[target]?.busy)
+  const isTail = useStore((st) => { const t = st[target]?.messages; return !!t && t[t.length - 1] === m })
+  const askedText = useStore((st) => {
+    const t = st[target]?.messages ?? []
+    if (!m.error || t[t.length - 1] !== m) return undefined
+    const q = [...t].reverse().find((x) => x.role === 'user')
+    return q && !q.images?.length ? q.text : undefined
+  })
+  const pdf = useStore((st) => (m.role === 'assistant' ? paperOfReply(m, st[target]?.messages ?? []) : undefined))
   const [copied, setCopied] = useState(false)
   const toolRefs = useMemo(
     () => (m.role === 'assistant' ? refsOfParts(m.parts?.length ? m.parts : (m.tools || []).map((t) => ({ kind: 'tool' as const, ...t }))) : []),
     [m.parts, m.tools, m.role]
   )
-  const named = useMemo(() => (m.role === 'assistant' && !m.pending ? idsInText(m.text).filter((id) => !s.papers[id] && !toolRefs.some((r) => r.id === id)) : []), [m.role, m.pending, m.text, s.papers, toolRefs])
+  const named = useMemo(() => (m.role === 'assistant' && !m.pending ? idsInText(m.text).filter((id) => !papers[id] && !toolRefs.some((r) => r.id === id)) : []), [m.role, m.pending, m.text, papers, toolRefs])
   const lookedUp = usePaperLookup(named)
-  const mentions = useMemo(() => mentionIndex(s.papers, [...toolRefs, ...lookedUp]), [s.papers, toolRefs, lookedUp])
+  const mentions = useMemo(() => mentionIndex(papers, [...toolRefs, ...lookedUp]), [papers, toolRefs, lookedUp])
   // Kept stable across renders: new component functions would remount every button and close an open menu.
   const partsRef = useRef<ChatPart[]>([])
-  const target = useContext(ChatTarget)
-  const pdf = m.role === 'assistant' ? paperOfReply(m, s[target]?.messages ?? []) : undefined
   const components = useMemo(() => markdownComponents(() => openOpportunity(partsRef.current), mentions, target, pdf), [mentions, target, pdf])
   const plugins = useMemo(() => [remarkGfm, remarkMath, remarkPaperMentions(mentions), ...(pdf ? [remarkPdfRefs] : [])], [mentions, pdf])
   const copy = async () => {
@@ -407,24 +496,22 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
   ]
   partsRef.current = parts
   // A failed last reply can be asked again (text only: a message with images is re-sent by hand).
-  const thread = s[target]?.messages ?? []
-  const asked = m.error && !s[target]?.busy && thread[thread.length - 1] === m ? [...thread].reverse().find((x) => x.role === 'user') : undefined
+
   // asked only while this is the last reply: once the conversation moves on, the question is moot
-  const lastReply = !m.pending && !s[target]?.busy && thread[thread.length - 1] === m
+  const lastReply = !m.pending && !busy && isTail
   const proposals = m.pending ? [] : parts.filter((p): p is Extract<ChatPart, { kind: 'tool' }> => p.kind === 'tool' && p.name.startsWith('propose_') && !!p.done && !p.is_error)
   const asks = lastReply
     ? parts.filter((p, i): p is Extract<ChatPart, { kind: 'tool' }> =>
         p.kind === 'tool' && p.name === 'mcp_turn_on' && !!p.output?.startsWith('Not turned on')
         && parts.findIndex((q) => q.kind === 'tool' && q.name === 'mcp_turn_on' && (q.input as { server?: string })?.server === (p.input as { server?: string })?.server) === i)
     : []
-  const retry = asked && !asked.images?.length ? () => void postMessage(asked.text, [], {}, true, target) : undefined
+  const retry = askedText !== undefined && !busy ? () => void postMessage(askedText, [], {}, true, target) : undefined
   // The turn's parts and the trajectory steps/jobs that ran during it, in the order they happened.
   type Row = { at: number; seq: number; part?: ChatPart; item?: FlowItem }
   const rows: Row[] = parts.map((part, idx) => ({ at: Date.parse(part.at || '') || 0, seq: idx, part }))
   nested.forEach((it, idx) => rows.push({ at: it.at, seq: 100000 + idx, item: it }))
   rows.sort((a, b) => sec(a.at) - sec(b.at) || a.seq - b.seq)
   const lastPart = parts[parts.length - 1]
-  const from = s.selectedStep ?? s.trajectory?.tip
   return (
     <div className="chat-msg assistant">
       {rows.map((r, i) => {
@@ -441,9 +528,7 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
         if (part.kind === 'steer') return <div key={`p${i}`} className="chat-user-row"><div className="chat-msg user">{part.text}</div></div>
         return (
           <div key={`p${i}`} className="chat-text">
-            <ReactMarkdown remarkPlugins={plugins} rehypePlugins={REHYPE} components={components}>
-              {withOpportunityAction(prepareMath(part.text))}
-            </ReactMarkdown>
+            <Markdown text={part.text} plugins={plugins} components={components} />
           </div>
         )
       })}
@@ -453,12 +538,12 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
       {isLast && !!m.text && !m.pending ? (
         <Group gap={2} mt={4} wrap="nowrap">
           <Tooltip label={copied ? 'Copied' : 'Copy'}><ActionIcon size="xs" variant="subtle" color="gray" onClick={copy} aria-label="Copy"><Icon name={copied ? 'check' : 'copy'} size={13} /></ActionIcon></Tooltip>
-          <Tooltip label="New branch from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => s.openDialog({ kind: 'branch', from })} aria-label="New branch"><Icon name="branch" size={13} /></ActionIcon></Tooltip>
-          <Tooltip label="Add a method from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => s.openDialog({ kind: 'method', from })} aria-label="Add a method"><Icon name="method" size={13} /></ActionIcon></Tooltip>
-          <Tooltip label="Add a dataset from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => s.openDialog({ kind: 'dataset', from })} aria-label="Add a dataset"><Icon name="dataset" size={13} /></ActionIcon></Tooltip>
-          <Tooltip label="Add an eval from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => s.openDialog({ kind: 'eval', from })} aria-label="Add an eval"><Icon name="eval" size={13} /></ActionIcon></Tooltip>
-          <Tooltip label="Ask a question from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => s.openDialog({ kind: 'question', from })} aria-label="Ask a question"><Icon name="question" size={13} /></ActionIcon></Tooltip>
-          <Tooltip label="Fork research from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => s.openDialog({ kind: 'fork', from })} aria-label="Fork research"><Icon name="fork" size={13} /></ActionIcon></Tooltip>
+          <Tooltip label="New branch from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => openDialog({ kind: 'branch', from })} aria-label="New branch"><Icon name="branch" size={13} /></ActionIcon></Tooltip>
+          <Tooltip label="Add a method from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => openDialog({ kind: 'method', from })} aria-label="Add a method"><Icon name="method" size={13} /></ActionIcon></Tooltip>
+          <Tooltip label="Add a dataset from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => openDialog({ kind: 'dataset', from })} aria-label="Add a dataset"><Icon name="dataset" size={13} /></ActionIcon></Tooltip>
+          <Tooltip label="Add an eval from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => openDialog({ kind: 'eval', from })} aria-label="Add an eval"><Icon name="eval" size={13} /></ActionIcon></Tooltip>
+          <Tooltip label="Ask a question from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => openDialog({ kind: 'question', from })} aria-label="Ask a question"><Icon name="question" size={13} /></ActionIcon></Tooltip>
+          <Tooltip label="Fork research from here"><ActionIcon size="xs" variant="subtle" color="gray" disabled={!from} onClick={() => openDialog({ kind: 'fork', from })} aria-label="Fork research"><Icon name="fork" size={13} /></ActionIcon></Tooltip>
           <div style={{ flex: 1 }} />
           {m.at && <Text size="xs" c="dimmed">{relTime(m.at)}</Text>}
         </Group>
@@ -472,7 +557,7 @@ export function Message({ m, isLast = false, nested = [], colors = {} }: { m: Ch
       )}
     </div>
   )
-}
+})
 
 /** The model's reasoning for one stretch of the turn: collapsed when done, open while it streams. */
 function ThinkingBlock({ text, live }: { text: string; live: boolean }) {

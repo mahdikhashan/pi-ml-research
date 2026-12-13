@@ -59,7 +59,11 @@ export function Trajectory() {
               { value: 'chat', label: <Tooltip label="Conversation" openDelay={300}><span className="seg-icon" aria-label="Conversation"><Icon name="chat" size={15} /></span></Tooltip> }
             ]} />
         </div>
-        {view === 'timeline' ? <StepList /> : <ChatFeed />}
+        {/* both stay mounted, so switching does not rebuild the whole conversation */}
+        <div className="center-views">
+          <div className={view === 'timeline' ? 'center-view' : 'center-view hidden'} aria-hidden={view !== 'timeline'}><StepList /></div>
+          <div className={view === 'timeline' ? 'center-view hidden' : 'center-view'} aria-hidden={view === 'timeline'}><ChatFeed /></div>
+        </div>
       </div>
     </div>
   )

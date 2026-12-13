@@ -198,3 +198,35 @@ were not tested).
 Still open for 200 000 papers: a research was not opened end to end at that size; `state.json`, the ledger and the
 view files are still handled whole; the graph is served from the in-memory index (SQLite holds the catalog and the
 journal); the paper list loads 5 000 rows; chat rendering is unchanged.
+
+## 8. Responsiveness: typing, tabs, views, map (issues #150, #151)
+
+Same machine. S/M/L/XL = 50 / 500 / 2 000 / 20 000 papers; chats of 20 / 100 / 400 / 400 messages. Key press and
+click times run from the input to the next painted frame. Map: 40 wheel steps and a drag, sent as real input.
+
+| | S before → after | M | L | XL (20 000) after |
+|---|---|---|---|---|
+| Key press to screen, p50 | 31 → 7 ms | 132 → 12 ms | 776 → 12 ms | 11 ms |
+| Side-panel tab click, median | 57 → 10 ms | 171 → 18 ms | 842 → 21 ms | 35 ms |
+| Timeline ↔ Conversation | 91 → 17 ms | 397 → 32 ms | 3 309 → 43 ms | 33 ms |
+| Map zoom and pan: longest freeze | 0 → 0 | 197 ms → 0 | 901 ms → 0 | 1 922 ms (on main) → 0 |
+| Open a research with its chat | 0.25 → 0.32 s | 0.67 → 0.35 s | 3.6 → 0.56 s | 7.0 → 1.27 s |
+
+Causes and changes:
+1. **Twelve components subscribed to the whole store**, so every update anywhere (each key press, each streamed
+   chunk, a tab click) re-rendered all of them, the chat with every message included. Each now selects only the
+   fields it reads (`useShallow`); the context label, which depends on much of the store, is its own small component.
+2. **Each key press was a store update.** The composer keeps what is typed and saves it to the store after a pause,
+   on send, and when it goes away.
+3. **Every message re-rendered and re-parsed its Markdown** on any change. Messages are memoised and read only their
+   own place in the thread; Markdown is parsed again only when its text changes.
+4. **Switching Timeline ↔ Conversation rebuilt the conversation.** Both stay mounted; the hidden one keeps its scroll.
+5. **The whole conversation was drawn at once.** The chat draws the newest 40 messages (at most 120 items) and adds
+   earlier ones as you scroll up; off-screen messages skip layout (`content-visibility`).
+6. **The map reported its visible area on every frame**, so the paper list refiltered and redrew each frame. The map
+   is now a single 2D canvas (`lib/mapCanvas.ts`, design after learnharness's knowledge graph, our own code): dots
+   and citation lines are built once per data change, groups glow from a small blurred bitmap, names fade in with
+   zoom without overlapping, the camera never touches React state, and the area is reported once the map is still.
+
+Open: `deck.gl` is no longer used but still a dependency; a chat whose messages are all older than its timeline
+steps shows steps first (seen only in generated data).

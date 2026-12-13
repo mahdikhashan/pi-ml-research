@@ -2,11 +2,13 @@
 // research (it never starts by itself): a row with a trigger button, or its progress while it runs.
 import { ActionIcon, Indicator, Loader, Menu, Text, Tooltip } from '@mantine/core'
 import { api } from '../lib/api'
+import { useShallow } from 'zustand/react/shallow'
 import { needsAnalyse, useStore } from '../lib/store'
 import { Icon } from './Icon'
 
 export function AnalyseInbox() {
-  const s = useStore()
+  // only what this reads: a whole-store subscription re-rendered it on every update anywhere
+  const s = useStore(useShallow((st) => ({ jobs: st.jobs, openPage: st.openPage, researches: st.researches, slug: st.slug, trajectory: st.trajectory, papers: st.papers })))
   const research = s.researches.find((r) => r.slug === s.slug)
   const running = Object.values(s.jobs).find((j) => j.research === s.slug && j.kind === 'analyze' && (j.status === 'running' || j.status === 'queued'))
   const pending = !!s.slug && needsAnalyse(s) && !running

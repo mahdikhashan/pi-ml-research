@@ -1,29 +1,28 @@
-// A zoomable 2D scatter map (deck.gl, orthographic). Used for the paper map and the question map.
-// Scales to the ~9k NeurIPS points; reports the visible bounds so the list beside it can follow.
-import { OrthographicView, type OrthographicViewState } from '@deck.gl/core'
-import { ScatterplotLayer, TextLayer } from '@deck.gl/layers'
-import DeckGL from '@deck.gl/react'
+// A zoomable 2D map of papers or questions, drawn by lib/mapCanvas.ts. Zooming and panning stay inside the canvas
+// (no React state changes); the list beside it hears about the visible area once the map is still.
 import { ActionIcon, Group, Tooltip } from '@mantine/core'
 import { useElementSize } from '@mantine/hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { categoryColor, hexToRgb } from '../lib/colors'
+import { MapCanvas, type MapPoint } from '../lib/mapCanvas'
 import { useIsDark } from '../lib/theme'
 import { Icon } from './Icon'
 
-export interface Point {
-  id: string
-  x: number
-  y: number
-  color: [number, number, number, number]
-  radius: number
-  strong?: boolean
-}
+export type Point = MapPoint
 export interface Bounds { minX: number; maxX: number; minY: number; maxY: number }
 
 interface Props {
   points: Point[]
   selection: Set<string>
   focused?: string | null
+  /** Group names at their centres; the glow behind each group takes the colour of its dots. */
   labels?: { text: string; x: number; y: number }[]
+  /** Pairs of point ids drawn as faint lines (citations). */
+  links?: [string, string][]
+  /** Names shown beside dots once zoomed in. */
+  names?: Map<string, string>
+  /** Dots drawn at their own radius. */
+  sized?: boolean
   renderHover: (id: string) => React.ReactNode
   onClick: (id: string, additive: boolean) => void
   onBoxSelect?: (ids: string[]) => void
@@ -31,126 +30,128 @@ interface Props {
   fitKey?: string
 }
 
-export function ScatterMap({ points, selection, focused, labels, renderHover, onClick, onBoxSelect, onBounds, fitKey }: Props) {
+const CLICK_SLOP = 4 // px a press may move and still be a click
+
+export function ScatterMap({ points, selection, focused, labels, links, names, sized, renderHover, onClick, onBoxSelect, onBounds, fitKey }: Props) {
   const { ref, width, height } = useElementSize()
   const dark = useIsDark()
-  const deckRef = useRef<any>(null)
-  const [view, setView] = useState<OrthographicViewState>({ target: [0, 0, 0], zoom: 0 })
-  const [hover, setHover] = useState<{ id: string; x: number; y: number } | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const map = useRef<MapCanvas | null>(null)
+  const [hover, setHover] = useState<string | null>(null)
+  const card = useRef<HTMLDivElement>(null)
   const [boxMode, setBoxMode] = useState(false)
   const [box, setBox] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   const fitted = useRef<string | null>(null)
+  const latest = useRef({ onBounds, onClick, points })
+  latest.current = { onBounds, onClick, points }
 
-  const fit = () => {
-    if (!points.length || !width || !height) return
-    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
-    for (const p of points) {
-      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y)
+  useEffect(() => {
+    const m = new MapCanvas(canvasRef.current!)
+    map.current = m
+    // the visible area, once the camera has been still for a moment
+    let still = 0
+    m.onCamera = (c) => {
+      window.clearTimeout(still)
+      still = window.setTimeout(() => {
+        const r = canvasRef.current?.getBoundingClientRect()
+        if (!r || !latest.current.onBounds) return
+        const [ax, ay] = m.toWorld(0, 0), [bx, by] = m.toWorld(r.width, r.height)
+        latest.current.onBounds({ minX: Math.min(ax, bx), maxX: Math.max(ax, bx), minY: Math.min(ay, by), maxY: Math.max(ay, by) })
+      }, 180)
+      void c
     }
-    const w = Math.max(maxX - minX, 1e-3), h = Math.max(maxY - minY, 1e-3)
-    const zoom = Math.log2(Math.min(width / w, height / h) * 0.82)
-    setView({ target: [(minX + maxX) / 2, (minY + maxY) / 2, 0], zoom: Math.min(zoom, 8) })
-  }
+    return () => { window.clearTimeout(still); m.destroy(); map.current = null }
+  }, [])
 
+  // region names, biggest group first (a name that would overlap a bigger one is left out)
+  const regions = useMemo(() => {
+    const size = new Map<string, number>()
+    for (const p of points) { const k = p.color.join(','); size.set(k, (size.get(k) ?? 0) + 1) }
+    return (labels ?? []).map((l) => ({ ...l, color: hexToRgb(categoryColor(l.text)) }))
+      .sort((a, b) => (size.get(b.color.slice(0, 3).join(',') + ',230') ?? 0) - (size.get(a.color.slice(0, 3).join(',') + ',230') ?? 0))
+  }, [labels, points])
+  useEffect(() => { map.current?.setData({ points, links: links ?? [], regions, names, sized }) }, [points, links, regions, names, sized])
+  useEffect(() => { map.current?.setTheme(dark) }, [dark])
+  useEffect(() => { map.current?.setMarks(selection, focused ?? null) }, [selection, focused])
+  useEffect(() => { if (width && height) map.current?.resize(width, height) }, [width, height])
   useEffect(() => {
     const key = `${fitKey}|${points.length > 0}|${width > 0}`
     if (fitted.current !== key && points.length && width) {
       fitted.current = key
-      fit()
+      map.current?.fit()
     }
   }, [fitKey, points.length, width, height])
+  useEffect(() => { if (focused) map.current?.centre(focused) }, [focused])
 
+  // wheel zooms about the cursor (a trackpad pinch arrives as a wheel with ctrlKey); listened to directly so the
+  // page does not scroll
   useEffect(() => {
-    if (!onBounds || !width || !height) return
-    const s = 2 ** (view.zoom as number)
-    const [cx, cy] = view.target as number[]
-    onBounds({ minX: cx - width / 2 / s, maxX: cx + width / 2 / s, minY: cy - height / 2 / s, maxY: cy + height / 2 / s })
-  }, [view, width, height])
+    const el = canvasRef.current!
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      const step = e.ctrlKey ? e.deltaY * 2.5 : e.deltaMode === 1 ? e.deltaY * 40 : e.deltaY
+      map.current?.zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-120, Math.min(120, step)) * 0.004))
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [])
 
-  useEffect(() => {
-    if (!focused) return
-    const p = points.find((q) => q.id === focused)
-    if (p) setView((v) => ({ ...v, target: [p.x, p.y, 0], zoom: Math.max(v.zoom as number, 3) }))
-  }, [focused])
-
-  const sorted = useMemo(() => [...points].sort((a, b) => Number(!!a.strong) - Number(!!b.strong)), [points])
-  const layers = [
-    new ScatterplotLayer<Point>({
-      id: 'points',
-      data: sorted,
-      getPosition: (d) => [d.x, d.y],
-      getFillColor: (d) => d.color,
-      getRadius: (d) => (selection.has(d.id) || d.id === focused ? d.radius * 1.6 : d.radius),
-      radiusUnits: 'pixels',
-      stroked: true,
-      getLineColor: (d) => (d.id === focused ? [232, 89, 12, 255] : selection.has(d.id) ? [76, 110, 245, 255] : d.strong ? (dark ? [222, 226, 230, 200] : [33, 37, 41, 200]) : [0, 0, 0, 0]),
-      getLineWidth: (d) => (d.id === focused || selection.has(d.id) ? 2.5 : d.strong ? 1.2 : 0),
-      lineWidthUnits: 'pixels',
-      pickable: true,
-      autoHighlight: true,
-      highlightColor: dark ? [255, 255, 255, 70] : [255, 255, 255, 120],
-      updateTriggers: { getRadius: [selection, focused], getLineColor: [selection, focused, dark], getLineWidth: [selection, focused] }
-    }),
-    labels && labels.length <= 40
-      ? new TextLayer({
-          id: 'labels', data: labels, getPosition: (d: any) => [d.x, d.y], getText: (d: any) => d.text, getSize: 12,
-          getColor: dark ? [206, 212, 218, 220] : [73, 80, 87, 200], fontWeight: 600, background: true,
-          getBackgroundColor: dark ? [26, 26, 26, 170] : [248, 249, 250, 170], updateTriggers: { getColor: [dark], getBackgroundColor: [dark] },
-          backgroundPadding: [3, 1], characterSet: 'auto', fontFamily: '-apple-system, Helvetica, Arial'
-        })
-      : null
-  ]
-
-  const toWorld = (x: number, y: number): [number, number] => {
-    const vp = deckRef.current?.deck?.getViewports()?.[0]
-    return vp ? (vp.unproject([x, y]) as [number, number]) : [0, 0]
+  const press = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  const local = (e: React.PointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top] as const }
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const [x, y] = local(e)
+    e.currentTarget.setPointerCapture(e.pointerId)
+    if (boxMode) return setBox({ x0: x, y0: y, x1: x, y1: y })
+    press.current = { x, y, moved: false }
+  }
+  const onPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const [x, y] = local(e)
+    if (box) return setBox({ ...box, x1: x, y1: y })
+    const p = press.current
+    if (p && e.buttons) {
+      if (!p.moved && Math.hypot(x - p.x, y - p.y) < CLICK_SLOP) return
+      p.moved = true
+      map.current?.panBy(e.movementX, e.movementY)
+      return
+    }
+    const id = map.current?.pick(x, y) ?? null
+    map.current?.setHover(id)
+    if (id !== hover) setHover(id)
+    if (card.current) card.current.style.transform = `translate(${Math.min(x + 12, width - 330)}px, ${Math.min(y + 12, height - 120)}px)`
+  }
+  const onPointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const [x, y] = local(e)
+    if (box && map.current) {
+      const [ax, ay] = map.current.toWorld(Math.min(box.x0, box.x1), Math.min(box.y0, box.y1))
+      const [bx, by] = map.current.toWorld(Math.max(box.x0, box.x1), Math.max(box.y0, box.y1))
+      onBoxSelect?.(points.filter((p) => p.x >= ax && p.x <= bx && p.y >= ay && p.y <= by).map((p) => p.id))
+      setBox(null); setBoxMode(false)
+      return
+    }
+    const p = press.current
+    press.current = null
+    if (p && !p.moved) {
+      const id = map.current?.pick(x, y)
+      if (id) latest.current.onClick(id, e.metaKey || e.shiftKey)
+    }
   }
 
   return (
-    <div ref={ref} style={{ position: 'absolute', inset: 0 }}>
-      {width > 0 && (
-        <DeckGL
-          ref={deckRef}
-          width={width}
-          height={height}
-          views={new OrthographicView({ id: 'map', flipY: true })}
-          viewState={view}
-          onViewStateChange={({ viewState }) => setView(viewState as OrthographicViewState)}
-          controller={{ dragPan: !boxMode, scrollZoom: { speed: 0.02, smooth: true }, doubleClickZoom: true }}
-          layers={layers}
-          getCursor={({ isHovering }) => (boxMode ? 'crosshair' : isHovering ? 'pointer' : 'grab')}
-          onHover={(info) => setHover(info.object ? { id: (info.object as Point).id, x: info.x, y: info.y } : null)}
-          onClick={(info, ev) => {
-            if (info.object) onClick((info.object as Point).id, !!(ev?.srcEvent as MouseEvent)?.metaKey || !!(ev?.srcEvent as MouseEvent)?.shiftKey)
-          }}
-        />
-      )}
-      {boxMode && (
-        <div style={{ position: 'absolute', inset: 0, cursor: 'crosshair', zIndex: 3 }}
-          onPointerDown={(e) => { const r = e.currentTarget.getBoundingClientRect(); setBox({ x0: e.clientX - r.left, y0: e.clientY - r.top, x1: e.clientX - r.left, y1: e.clientY - r.top }) }}
-          onPointerMove={(e) => { if (!box) return; const r = e.currentTarget.getBoundingClientRect(); setBox({ ...box, x1: e.clientX - r.left, y1: e.clientY - r.top }) }}
-          onPointerUp={() => {
-            if (box && onBoxSelect) {
-              const [ax, ay] = toWorld(Math.min(box.x0, box.x1), Math.min(box.y0, box.y1))
-              const [bx, by] = toWorld(Math.max(box.x0, box.x1), Math.max(box.y0, box.y1))
-              const [x0, x1, y0, y1] = [Math.min(ax, bx), Math.max(ax, bx), Math.min(ay, by), Math.max(ay, by)]
-              onBoxSelect(points.filter((p) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1).map((p) => p.id))
-            }
-            setBox(null); setBoxMode(false)
-          }}>
-          {box && <div style={{ position: 'absolute', left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0), border: '1px dashed #4c6ef5', background: 'rgba(76,110,245,.08)' }} />}
-        </div>
-      )}
-      {hover && !boxMode && (
-        <div className="hover-card" style={{ left: Math.min(hover.x + 12, width - 330), top: Math.min(hover.y + 12, height - 120) }}>{renderHover(hover.id)}</div>
-      )}
+    <div ref={ref} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
+      <canvas ref={canvasRef} aria-label="Map" style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor: boxMode ? 'crosshair' : hover ? 'pointer' : 'grab' }}
+        onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+        onPointerLeave={() => { if (!press.current) { map.current?.setHover(null); setHover(null) } }}
+        onDoubleClick={(e) => { const [x, y] = local(e as unknown as React.PointerEvent); map.current?.zoomAt(x, y, 2) }} />
+      {box && <div style={{ position: 'absolute', pointerEvents: 'none', left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0), border: '1px dashed #4c6ef5', background: 'rgba(76,110,245,.08)' }} />}
+      <div ref={card} className="hover-card" style={{ left: 0, top: 0, display: hover && !boxMode ? undefined : 'none' }}>{hover && renderHover(hover)}</div>
       <Group gap={4} style={{ position: 'absolute', right: 8, bottom: 8, zIndex: 4 }}>
         {onBoxSelect && (
           <Tooltip label="Box select (then ask the chat or open the lineage)">
             <ActionIcon variant={boxMode ? 'filled' : 'default'} onClick={() => setBoxMode(!boxMode)} aria-label="Box select"><Icon name="boxSelect" /></ActionIcon>
           </Tooltip>
         )}
-        <Tooltip label="Fit all"><ActionIcon variant="default" onClick={fit} aria-label="Fit"><Icon name="fit" /></ActionIcon></Tooltip>
+        <Tooltip label="Fit all"><ActionIcon variant="default" onClick={() => map.current?.fit()} aria-label="Fit"><Icon name="fit" /></ActionIcon></Tooltip>
       </Group>
     </div>
   )

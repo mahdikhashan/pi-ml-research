@@ -3,6 +3,7 @@ import { cite } from '../views/CitationsPage'
 import { Anchor, Badge, Button, Divider, Drawer, Group, Loader, ScrollArea, SegmentedControl, Stack, Table, Text, Title } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import { api, enc } from '../lib/api'
+import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../lib/store'
 import { Icon } from './Icon'
 
@@ -12,7 +13,8 @@ export function askChat(text: string) {
 }
 
 export function PaperDrawer() {
-  const s = useStore()
+  // only what this reads: a whole-store subscription re-rendered it on every update anywhere
+  const s = useStore(useShallow((st) => ({ focused: st.focused, nodes: st.nodes, openPdf: st.openPdf, papers: st.papers, removeNode: st.removeNode, rev: st.rev, set: st.set, showLineage: st.showLineage, slug: st.slug })))
   const id = s.focused
   const [p, setP] = useState<any>(null)
   const [similar, setSimilar] = useState<any[]>([])

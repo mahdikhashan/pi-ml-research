@@ -1,7 +1,7 @@
 // Appearance (Settings → Appearance): Black, White or System, on top of Mantine's color scheme.
 // The choice is kept in localStorage by Mantine's color scheme manager and mirrored to the main process
 // (native title bar, window background). CSS reads it through [data-mantine-color-scheme] (styles.css);
-// canvas code (deck.gl, React Flow) reads useIsDark().
+// canvas code (the maps, React Flow) reads useIsDark().
 import { localStorageColorSchemeManager, useComputedColorScheme, useMantineColorScheme } from '@mantine/core'
 import { useEffect } from 'react'
 

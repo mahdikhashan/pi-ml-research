@@ -10,6 +10,7 @@ import { Annotations } from '../components/Annotations'
 import { ScatterMap, type Bounds, type Point } from '../components/ScatterMap'
 import { Icon } from '../components/Icon'
 import { categoryColor, hexToRgb } from '../lib/colors'
+import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../lib/store'
 import { shortId } from '../lib/trajectory'
 import type { PaperRow } from '../lib/types'
@@ -45,7 +46,8 @@ function matches(p: PaperRow, f: { text: string; category: string | null; paper_
 }
 
 export function PapersPage() {
-  const s = useStore()
+  // only what this reads: a whole-store subscription re-rendered it on every update anywhere
+  const s = useStore(useShallow((st) => ({ edges: st.edges, filter: st.filter, focused: st.focused, mapMode: st.mapMode, papers: st.papers, papersTotal: st.papersTotal, preview: st.preview, select: st.select, selection: st.selection, set: st.set, showLineage: st.showLineage, slug: st.slug })))
   const papers = usePapers()
   const [mode, setMode] = useViewMode('pmr.papersView')
   const [bounds, setBounds] = useState<Bounds | null>(null)
@@ -71,6 +73,13 @@ export function PapersPage() {
     }
     return [...acc.entries()].filter(([, a]) => a.n >= 2 || points.length < 30).map(([text, a]) => ({ text, x: a.x / a.n, y: a.y / a.n }))
   }, [points])
+
+  // citations among the papers on the map, and their titles for when you zoom in
+  const links = useMemo(() => {
+    const on = new Set(points.map((p) => p.id))
+    return s.edges.filter((e) => e.kind === 'cites' && on.has(e.src) && on.has(e.dst)).map((e): [string, string] => [e.src, e.dst])
+  }, [s.edges, points])
+  const names = useMemo(() => new Map(points.map((p) => [p.id, papers[p.id]?.title ?? p.id])), [points, papers])
 
   const inView = useMemo(() => {
     const ptsById = new Map(points.map((p) => [p.id, p]))
@@ -124,7 +133,7 @@ export function PapersPage() {
               <Text c="dimmed" size="sm">{all.length ? 'No papers match the filter.' : 'No papers yet — use Add papers.'}</Text>
             </Stack>
           ) : (
-            <ScatterMap points={points} selection={selection} focused={s.focused} labels={labels} fitKey={`${s.slug}|${s.mapMode}|${s.filter.category}|${s.filter.paper_type}|${s.preview ? 'preview' : 'live'}`}
+            <ScatterMap points={points} selection={selection} focused={s.focused} labels={labels} links={links} names={names} fitKey={`${s.slug}|${s.mapMode}|${s.filter.category}|${s.filter.paper_type}|${s.preview ? 'preview' : 'live'}`}
               onBounds={setBounds}
               onClick={(id, add) => (add ? s.select(selection.has(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id]) : s.set({ focused: id, selection: [id] }))}
               onBoxSelect={(ids) => s.select(ids)}
@@ -167,14 +176,17 @@ export function PapersPage() {
 const STATUS_COLOR: Record<string, string> = { verified: '#12b886', partially_verified: '#fab005', no_consensus: '#fa5252' }
 
 export function QuestionsPage() {
-  const s = useStore()
+  // only what this reads: a whole-store subscription re-rendered it on every update anywhere
+  const s = useStore(useShallow((st) => ({ focusedQuestion: st.focusedQuestion, preview: st.preview, questions: st.questions, set: st.set, slug: st.slug })))
   const [mode, setMode] = useViewMode('pmr.questionsView')
   const [sort, setSort] = useState<'most' | 'checked'>('most')
   const selection = useMemo(() => new Set(s.focusedQuestion ? [s.focusedQuestion] : []), [s.focusedQuestion])
-  const points: Point[] = s.questions.map((q) => ({
+  // kept between renders: a new array would make the map rebuild everything it draws
+  const points: Point[] = useMemo(() => s.questions.map((q) => ({
     id: q.id, x: q.map[0], y: q.map[1], radius: 4 + Math.sqrt(q.n_papers) * 3,
     color: hexToRgb(STATUS_COLOR[q.status || ''] || '#adb5bd', q.origin === 'corpus' ? 150 : 230), strong: q.origin === 'analysis'
-  }))
+  })), [s.questions])
+  const names = useMemo(() => new Map(s.questions.map((q) => [q.id, q.label])), [s.questions])
   const rows = [...s.questions].sort((a, b) => (sort === 'checked' ? Number(b.answered) - Number(a.answered) : 0) || b.n_papers - a.n_papers)
   if (s.preview) {
     return (
@@ -198,7 +210,7 @@ export function QuestionsPage() {
       {mode === 'map' ? (
         <div className="map-pane" style={{ flex: 1, borderRight: 0 }}>
           {points.length ? (
-            <ScatterMap points={points} selection={selection} fitKey={`${s.slug}|q`} onClick={(id) => s.set({ focusedQuestion: id })}
+            <ScatterMap points={points} selection={selection} names={names} sized fitKey={`${s.slug}|q`} onClick={(id) => s.set({ focusedQuestion: id })}
               renderHover={(id) => { const q = s.questions.find((x) => x.id === id); return q ? (<><Text size="xs" fw={600}>{q.label}</Text><Text size="xs" c="dimmed">{q.n_papers} papers · {q.status || 'unanswered'}</Text><Text size="xs" lineClamp={3}>{q.question}</Text></>) : id }} />
           ) : (
             <Stack align="center" justify="center" h="100%" gap={4} p="md">
@@ -227,7 +239,8 @@ export function QuestionsPage() {
 }
 
 export function CategoriesPage() {
-  const s = useStore()
+  // only what this reads: a whole-store subscription re-rendered it on every update anywhere
+  const s = useStore(useShallow((st) => ({ filter: st.filter, openPage: st.openPage, set: st.set, papers: st.papers, preview: st.preview })))
   const papers = usePapers()
   const cats = useMemo(() => {
     const m = new Map<string, PaperRow[]>()
@@ -253,7 +266,8 @@ export function CategoriesPage() {
 const KIND_LABEL: Record<string, string> = { combine: 'Combine', transfer: 'Transfer', fix_limitation: 'Fix a limitation', new_benchmark: 'New benchmark', formalize: 'Formalize', resolve_conflict: 'Resolve a conflict' }
 
 export function OpportunitiesPage() {
-  const s = useStore()
+  // only what this reads: a whole-store subscription re-rendered it on every update anywhere
+  const s = useStore(useShallow((st) => ({ highlightedOpportunity: st.highlightedOpportunity, openDialog: st.openDialog, openPage: st.openPage, opportunities: st.opportunities, papers: st.papers, preview: st.preview, selectedStep: st.selectedStep, set: st.set, trajectory: st.trajectory })))
   const hl = s.highlightedOpportunity
   // The chat's inline "opportunity" chip jumps here and flashes the card it refers to.
   useEffect(() => {
