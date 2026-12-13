@@ -56,7 +56,7 @@ def _ui(command: dict) -> dict:
 def list_papers(limit: int = 200) -> list[dict]:
     """Every visible paper in the research, most recently added first: id, title, year, type, category,
     #methods, #datasets, added_at (ISO timestamp of when it entered this research)."""
-    rows = _get("/papers")["papers"]
+    rows = _get("/papers", sort="added", limit=limit)["papers"]
     rows.sort(key=lambda r: r.get("added_at") or "", reverse=True)
     keep = ("id", "title", "year", "paper_type", "category", "n_methods", "n_datasets", "origin", "added_at")
     return [{k: r.get(k) for k in keep} for r in rows[:limit]]

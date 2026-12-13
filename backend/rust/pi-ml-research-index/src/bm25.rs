@@ -57,7 +57,7 @@ impl Bm25 {
         }
     }
 
-    pub fn search(&self, query: &str, k: usize, allow: Option<&HashSet<String>>) -> Vec<(String, f32)> {
+    pub fn search(&self, query: &str, k: usize, allow: &dyn Fn(&str) -> bool) -> Vec<(String, f32)> {
         let n = self.docs.len() as f32;
         if n == 0.0 {
             return vec![];
@@ -73,10 +73,8 @@ impl Bm25 {
             let df = post.len() as f32;
             let idf = (1.0 + (n - df + 0.5) / (df + 0.5)).ln();
             for id in post {
-                if let Some(a) = allow {
-                    if !a.contains(id) {
-                        continue;
-                    }
+                if !allow(id) {
+                    continue;
                 }
                 let f = self.docs[id][&t] as f32;
                 let len = self.lens[id] as f32;

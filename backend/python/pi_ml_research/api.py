@@ -341,9 +341,15 @@ def research(slug: str) -> dict:
 
 
 @app.get("/api/r/{slug}/papers")
-def papers(slug: str, ids: str | None = None) -> dict:
+def papers(slug: str, ids: str | None = None, q: str | None = None, offset: int = 0, limit: int | None = None,
+           sort: str | None = None) -> dict:
+    """The papers named by `ids`, else one page of the visible ones (at most PAGE), optionally matching `q`."""
     ws = ws_or_404(slug)
-    return {"rev": ws.index.rev, "papers": ws.paper_rows(ids.split(",") if ids else None)}
+    if ids:
+        return {"rev": ws.index.rev, "papers": ws.paper_rows(ids.split(","))}
+    page, total = ws.page(q, max(0, offset), min(max(1, limit or PAGE), PAGE), sort)
+    found = {r["id"]: r for r in ws.paper_rows(ids=page)}
+    return {"rev": ws.index.rev, "papers": [found[i] for i in page if i in found], "total": total, "offset": offset}
 
 
 @app.get("/api/r/{slug}/papers/{pid:path}")
@@ -404,9 +410,26 @@ def delete_from_library(pid: str) -> dict:
     return {"ok": True}
 
 
+# The most one response carries. A graph larger than this is never sent whole: screens ask for neighbourhoods
+# (/subgraph) or clusters (/overview).
+GRAPH_NODES = 5000
+PAGE = 5000
+
+
 @app.get("/api/r/{slug}/graph")
 def graph(slug: str) -> dict:
-    return json.loads(ws_or_404(slug).index.snapshot())
+    """The whole graph when it is small; else only its most connected methods, datasets and tasks."""
+    ws = ws_or_404(slug)
+    nodes, edges = ws.index.size()
+    if nodes <= GRAPH_NODES:
+        return json.loads(ws.index.snapshot())
+    return {"rev": ws.index.rev, "nodes": json.loads(ws.index.entities(1500)), "edges": [], "truncated": True,
+            "total_nodes": nodes, "total_edges": edges}
+
+
+@app.get("/api/r/{slug}/overview")
+def overview(slug: str, limit: int = 60) -> dict:
+    return ws_or_404(slug).overview(max(5, min(limit, 200)))
 
 
 @app.get("/api/r/{slug}/node/{node_id:path}")
@@ -426,10 +449,10 @@ def changes(slug: str, limit: int = 30, kind: str | None = None) -> dict:
 
 
 @app.get("/api/r/{slug}/subgraph")
-def subgraph(slug: str, seeds: str, depth: int = 2, direction: str = "both", kinds: str | None = None) -> dict:
+def subgraph(slug: str, seeds: str, depth: int = 2, direction: str = "both", kinds: str | None = None, limit: int = 1500) -> dict:
     ws = ws_or_404(slug)
     ks = kinds.split(",") if kinds else LINEAGE_KINDS
-    return json.loads(ws.index.subgraph([s for s in seeds.split(",") if s], depth, direction, ks))
+    return json.loads(ws.index.subgraph([s for s in seeds.split(",") if s], depth, direction, ks, max(1, min(limit, GRAPH_NODES))))
 
 
 @app.get("/api/r/{slug}/path")

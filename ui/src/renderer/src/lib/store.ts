@@ -60,6 +60,8 @@ interface State {
   highlightGap: { row: string; col: string } | null
   /** Opportunity to flash on the Opportunities page (set by the chat's inline "opportunity" chip). */
   highlightedOpportunity: string | null
+  /** Papers in the research; more than `papers` holds when it is very large (one page is loaded). */
+  papersTotal: number
   chat: { id: string | null; messages: ChatMsg[]; busy: boolean; draft: string; mcp?: Record<string, string> }
   /** The side chat shown in the right panel (selected text of a reply, asked about apart from the main chat). */
   side: { id: string | null; quote: string; from?: string; messages: ChatMsg[]; busy: boolean } | null
@@ -158,6 +160,7 @@ export const useStore = create<State>((set, get) => ({
   researches: [],
   slug: localStorage.getItem('pmr.slug'),
   papers: {},
+  papersTotal: 0,
   nodes: {},
   edges: [],
   rev: 0,
@@ -248,7 +251,7 @@ export const useStore = create<State>((set, get) => ({
     const slug = get().slug
     if (!slug) return
     const q = ids && ids.length ? `?ids=${enc(ids.join(','))}` : ''
-    const r = await api.get<{ papers: PaperRow[] }>(`/api/r/${slug}/papers${q}`)
+    const r = await api.get<{ papers: PaperRow[]; total?: number }>(`/api/r/${slug}/papers${q}`)
     if (get().slug !== slug) return
     if (ids && ids.length) {
       const papers = { ...get().papers }
@@ -259,7 +262,7 @@ export const useStore = create<State>((set, get) => ({
       const count = new Map<string, number>()
       for (const p of r.papers) { papers[p.id] = p; count.set(p.category, (count.get(p.category) || 0) + 1) }
       setCategoryOrder([...count.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c))
-      set({ papers })
+      set({ papers, papersTotal: r.total ?? r.papers.length })
     }
   },
 

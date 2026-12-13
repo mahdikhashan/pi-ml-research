@@ -67,6 +67,12 @@ function layout(nodes: GNode[], edges: LEdge[], seeds: Set<string>,
   return { nodes: rfNodes, edges: rfEdges }
 }
 
+/** Above this many papers the Graph page starts from clusters. */
+const OVERVIEW_OVER = 300
+
+/** The most nodes asked for and drawn: layout and drawing run on the UI thread. */
+const DRAW_LIMIT = 400
+
 export function GraphPage() {
   const s = useStore()
   const dark = useIsDark()
@@ -77,12 +83,16 @@ export function GraphPage() {
   const [menu, setMenu] = useState<{ x: number; y: number; node: GNode } | null>(null)
   const [sharedOnly, setSharedOnly] = useState(true)
   const extracted = useMemo(() => Object.values(s.papers).filter((p) => p.origin === 'extracted').map((p) => p.id), [s.papers])
-  const effectiveSeeds = seeds.length ? seeds : extracted.slice(0, 60)
+  // A very large research is not drawn paper by paper: until seeds are chosen, it shows clusters.
+  const large = s.papersTotal > OVERVIEW_OVER
+  const overview = large && !seeds.length
+  const effectiveSeeds = seeds.length ? seeds : overview ? [] : extracted.slice(0, 60)
 
   useEffect(() => {
+    if (s.slug && overview) { api.get<{ nodes: GNode[]; edges: GEdge[] }>(`/api/r/${s.slug}/overview`).then(setSub); return }
     if (!s.slug || !effectiveSeeds.length) return setSub(null)
-    api.get<{ nodes: GNode[]; edges: GEdge[] }>(`/api/r/${s.slug}/subgraph?seeds=${enc(effectiveSeeds.join(','))}&depth=${depth}&direction=${direction}&kinds=${kinds.join(',')}`).then(setSub)
-  }, [s.slug, s.rev, effectiveSeeds.join(','), depth, direction, kinds.join(',')])
+    api.get<{ nodes: GNode[]; edges: GEdge[] }>(`/api/r/${s.slug}/subgraph?seeds=${enc(effectiveSeeds.join(','))}&depth=${depth}&direction=${direction}&kinds=${kinds.join(',')}&limit=${DRAW_LIMIT}`).then(setSub)
+  }, [s.slug, s.rev, overview, effectiveSeeds.join(','), depth, direction, kinds.join(',')])
 
   // Similarity links (basis "similarity") come from the index's nearest neighbours, computed on demand.
   const [similar, setSimilar] = useState<SimilarLink[]>([])
@@ -103,6 +113,7 @@ export function GraphPage() {
   // separate from the layout so the path-highlight logic below runs on exactly the same edges.
   const topo = useMemo(() => {
     if (!sub) return null
+    if (overview) return { nodes: sub.nodes, edges: sub.edges, capped: 0, hidden: 0 }
     const ids0 = new Set(sub.nodes.map((n) => n.id))
     const allEdges: LEdge[] = sub.edges.filter((e) => { const b = basisOf(e.kind); return !b || basis.includes(b) })
       .concat(basis.includes('similarity') ? similar.filter((l) => ids0.has(l.src) && ids0.has(l.dst)).map((l) => ({ src: l.src, dst: l.dst, kind: 'similar_to', score: l.score })) : [])
@@ -125,12 +136,13 @@ export function GraphPage() {
     }
     const beforeCap = nodes.length
     if (nodes.length > MAX_NODES) {
+      // papers come first, but even they are capped: a few thousand of them froze or crashed the window
       const keep = new Set([...seedSet, ...nodes.filter((n) => n.kind === 'paper').map((n) => n.id)])
-      nodes = nodes.filter((n) => keep.has(n.id)).concat(nodes.filter((n) => !keep.has(n.id)).slice(0, Math.max(0, MAX_NODES - keep.size)))
+      nodes = nodes.filter((n) => keep.has(n.id)).concat(nodes.filter((n) => !keep.has(n.id)).slice(0, Math.max(0, MAX_NODES - keep.size))).slice(0, DRAW_LIMIT)
     }
     const ids = new Set(nodes.map((n) => n.id))
     return { nodes, edges: allEdges.filter((e) => ids.has(e.src) && ids.has(e.dst)), capped: beforeCap - nodes.length, hidden }
-  }, [sub, seedSet, sharedOnly, basis.join(','), similar])
+  }, [sub, seedSet, sharedOnly, basis.join(','), similar, overview])
 
   // A paper's path set: the paper plus everything that leads to it (ancestors) and everything it
   // leads to (descendants) — through papers, methods, datasets, tasks and refs along the visible
@@ -179,12 +191,14 @@ export function GraphPage() {
       <div className="lineage-graph">
         <Stack gap={6} p="xs" style={{ position: 'absolute', zIndex: 5, top: 0, left: 0, right: 0, background: 'var(--pmr-overlay)', borderBottom: '1px solid var(--pmr-border)' }}>
           <Group gap={8} wrap="wrap">
-            <Text size="xs" fw={600}>{seeds.length ? `Seeds: ${seeds.length}` : `All your papers (${Math.min(extracted.length, 60)})`}</Text>
+            <Text size="xs" fw={600}>{seeds.length ? `Seeds: ${seeds.length}` : overview ? 'Overview' : `All your papers (${Math.min(extracted.length, 60)})`}</Text>
             {seeds.length > 0 && <Button size="compact-xs" variant="subtle" onClick={() => setL({ seeds: [] })}>Use all</Button>}
             <SegmentedControl size="xs" value={direction} onChange={(v) => setL({ direction: v as any })}
               data={[{ value: 'up', label: 'Ancestors' }, { value: 'down', label: 'Descendants' }, { value: 'both', label: 'Both' }]} />
             <Group gap={4} w={150}><Text size="xs">Depth</Text><Slider style={{ flex: 1 }} size="xs" min={1} max={4} step={1} value={depth} onChange={(v) => setL({ depth: v })} /></Group>
             <Chip size="xs" checked={sharedOnly} onChange={setSharedOnly} disabled={effectiveSeeds.length < 2}>Shared only</Chip>
+            {overview && <Text size="xs" c="dimmed">Clusters of {s.papersTotal.toLocaleString()} papers by method. Click one to open it.</Text>}
+            {large && !overview && <Button size="compact-xs" variant="light" onClick={() => setL({ seeds: [] })}>Back to clusters</Button>}
             {graph && <Text size="xs" c="dimmed">{graph.nodes.length} nodes{graph.hidden ? ` · ${graph.hidden} used by one paper hidden` : ''}{graph.capped ? ` · ${graph.capped} more (reduce depth)` : ''}</Text>}
             {highlight && <Text size="xs" c="dimmed">{highlight.nodes.size} on paths — click background to clear</Text>}
           </Group>
@@ -214,6 +228,7 @@ export function GraphPage() {
               const node = (n.data as any).node as GNode
               // A paper click selects everything on its paths (highlight + chat context); it does
               // not open the paper — the paper opens from the right-click menu.
+              if (overview) return setL({ seeds: [node.id], depth: 1, direction: 'both' })
               s.select(node.kind === 'paper' ? [...expandPaths([node.id]).nodes] : [node.id])
             }}
             onNodeDoubleClick={(_, n) => setL({ seeds: [...new Set([...effectiveSeeds, n.id])] })}

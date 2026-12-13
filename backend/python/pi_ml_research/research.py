@@ -26,7 +26,7 @@ from pathlib import Path
 import pi_ml_research_index
 import numpy as np
 
-from . import library, trajectory
+from . import journal, library, trajectory
 from .live import bus
 from .paths import researches_dir, safe_name, slugify
 from .schema import DATASET_ROLE_EDGE, METHOD_ROLE_EDGE, Answer, Opportunity, Paper, Question, Research
@@ -35,6 +35,7 @@ from .sources import neurips_corpus
 log = logging.getLogger(__name__)
 # Bump when what goes into the index changes (_paper_ops, the vectors), so saved ones are rebuilt.
 INDEX_LAYOUT = 1
+REBUILD_BATCH = 100_000  # operations handed to the index at once
 
 MAPS = {"topic": "paper", "problem": "problem", "method": "method_text"}  # map name -> vector field
 LINEAGE_KINDS = ["introduces", "uses", "extends", "compares", "originates_in", "evaluates_on", "cites"]
@@ -139,8 +140,7 @@ class Workspace:
             tmp = self.dir / "state.json.tmp"
             tmp.write_text(json.dumps(st))
             tmp.replace(self.dir / "state.json")
-            self.index.save(str(self.dir / "index" / "index.bin"))
-            (self.dir / "index" / "meta.json").write_text(json.dumps({"layout": INDEX_LAYOUT, "corpus": self._corpus_files(), "records": self._indexed}))
+            self._save_index()
             self.index_rev = self.index.rev
 
     def save_analysis(self) -> None:
@@ -160,23 +160,52 @@ class Workspace:
         return [f.stat().st_mtime_ns if f.exists() else 0 for f in files]
 
     def _open_index(self):
-        """The saved index if it still describes this research, else one rebuilt from the records and saved."""
+        """The saved index if it still describes this research, else one rebuilt from the records and saved.
+        Saved means a snapshot plus the changes journalled since it was written."""
         snap = self.dir / "index" / "index.bin"
         self._indexed: dict[str, int] = {}  # paper id -> version of its record that was indexed
+        self._pending: list[tuple] = []  # changes since the last save
+        self._snapshot_due = False
         if snap.exists() and (snap.parent / "meta.json").exists():  # without it, saved by an older version
             try:
                 meta = json.loads((snap.parent / "meta.json").read_text(encoding="utf-8"))
-                stale = meta["layout"] != INDEX_LAYOUT or meta.get("corpus") != self._corpus_files() or any(library.record_stamp(p) != t for p, t in meta["records"].items())
-                if not stale:
+                if meta["layout"] == INDEX_LAYOUT and meta.get("corpus") == self._corpus_files():
                     idx = pi_ml_research_index.Index.load(str(snap))
-                    if idx.rev == self.index_rev:
-                        self._indexed = meta["records"]
+                    records = meta["records"]
+                    for kind, key, data in journal.read(snap.parent):
+                        if kind == "ops":
+                            idx.apply(data.decode())
+                        elif kind == "vector":
+                            field, pid = key.split("\0", 1)
+                            idx.set_vector(field, pid, np.frombuffer(data, dtype=np.float32).tolist())
+                        else:
+                            records[key] = int(data)
+                    if idx.rev == self.index_rev and all(library.record_stamp(p) == t for p, t in records.items()):
+                        self._indexed = records
                         return idx
             except (OSError, KeyError, ValueError) as e:
                 log.warning("index of %s could not be loaded, rebuilding: %s", self.slug, e)
         self.index = self.rebuild_index()
         self.save_state()
         return self.index
+
+    def _save_index(self) -> None:
+        """Journal what changed; write the whole index when it was rebuilt or the journal has grown long."""
+        folder = self.dir / "index"
+        nodes = self.index.size()[0]
+        if not self._snapshot_due and (folder / "index.bin").exists() and journal.length(folder) < max(200, nodes // 20):
+            journal.append(folder, self._pending)
+        else:
+            self.index.save(str(folder / "index.bin"))
+            (folder / "meta.json").write_text(json.dumps({"layout": INDEX_LAYOUT, "corpus": self._corpus_files(), "records": self._indexed}))
+            journal.clear(folder)
+            self._snapshot_due = False
+        self._pending = []
+
+    def _vector(self, field: str, key: str, vec: np.ndarray) -> None:
+        self.index.set_vector(field, key, vec.tolist())
+        if not self._snapshot_due:
+            self._pending.append(("vector", f"{field}\0{key}", np.asarray(vec, dtype=np.float32).tobytes()))
 
     def rebuild_index(self):
         """Rebuild the Rust index from the ledger-derived state and the library. The revision keeps
@@ -190,6 +219,7 @@ class Workspace:
         batch: list[dict] = []
         members = set(self.papers)
         self._indexed = {}
+        self._snapshot_due, self._pending = True, []  # a rebuilt index is written whole, not journalled
         for pid in self.papers:
             if corpus and pid in neurips_corpus.papers():
                 continue
@@ -200,6 +230,9 @@ class Workspace:
             batch += self._paper_ops(p, members)
             self._set_paper_vectors(p)
             self._set_entity_vectors(p)
+            if len(batch) >= REBUILD_BATCH:  # keeps the memory of a very large rebuild bounded
+                self.index.apply(json.dumps(self._stamp(batch)))
+                batch = []
         batch += self._question_ops()
         for m in self.methods.values():
             batch += self._user_method_ops(m)
@@ -209,6 +242,7 @@ class Workspace:
             batch += self._user_eval_ops(e)
         batch += [{"op": "remove_node", "id": i} for i in self.removed]
         self.index.apply(json.dumps(self._stamp(batch)))
+        self._snapshot_due = True
         if last_rev >= self.index.rev:
             self.index.rev = last_rev + 1
         return self.index
@@ -463,7 +497,7 @@ class Workspace:
             return
         for field in MAPS.values():
             if field in emb:
-                self.index.set_vector(field, p.id, emb[field].tolist())
+                self._vector(field, p.id, emb[field])
 
     def _set_entity_vectors(self, p: Paper) -> None:
         emb = library.load_embeddings(p.id)
@@ -475,7 +509,7 @@ class Workspace:
                 continue
             for i, it in enumerate(items):
                 if i < len(mat):
-                    self.index.set_vector("entity", self.canon(mk(it.key)), mat[i].tolist())
+                    self._vector("entity", self.canon(mk(it.key)), mat[i])
 
     def _question_ops(self) -> list[dict]:
         ops = []
@@ -595,7 +629,9 @@ class Workspace:
     # ---- mutations ----------------------------------------------------------------------------
 
     def apply(self, ops: list[dict]) -> dict:
-        delta = json.loads(self.index.apply(json.dumps(ops)))
+        payload = json.dumps(ops)
+        delta = json.loads(self.index.apply(payload))
+        self._pending.append(("ops", "", payload.encode()))
         if delta["added_nodes"] or delta["removed_nodes"] or delta["added_edges"] or delta["removed_edges"] or delta["changed_nodes"]:
             bus.publish({"type": "delta", "research": self.slug, "delta": delta})
         return delta
@@ -615,6 +651,7 @@ class Workspace:
                 self._ledger({"type": "node_restored", "id": p.id})
             self.removed.discard(p.id)
             self._indexed[p.id] = library.record_stamp(p.id)
+            self._pending.append(("record", p.id, str(self._indexed[p.id]).encode()))
             self._set_paper_vectors(p)
             self._set_entity_vectors(p)
             delta = self.apply(self._stamp(self._paper_ops(p)) + [{"op": "restore_node", "id": p.id}])
@@ -771,6 +808,28 @@ class Workspace:
         if "question_ids" in ov:
             upd["question_ids"] = sorted(set(p.question_ids) | set(ov["question_ids"]))
         return p.model_copy(update=upd) if upd else p
+
+    def page(self, q: str | None, offset: int, limit: int, sort: str | None = None) -> tuple[list[str], int]:
+        """(ids, total) of one page of the visible papers, all of them or those matching `q`, best match first."""
+        visible = self.visible_papers()
+        if q and q.strip():
+            members = set(visible)
+            visible = [i for i in library.search(q) if i in members]
+        if sort == "added":  # most recently added first
+            ts = self._timestamp_map()
+            visible = sorted(visible, key=lambda i: ts.get(i, {}).get("added_at") or "", reverse=True)
+        return visible[offset:offset + limit], len(visible)
+
+    def overview(self, limit: int = 60) -> dict:
+        """Clusters of papers (cached until the graph changes)."""
+        key = (self.index.rev, limit)
+        cached = getattr(self, "_overview", None)
+        if not cached or cached[0] != key:
+            out = json.loads(self.index.overview(limit))
+            for n in out["nodes"]:
+                n["label"] = f'{n["label"]} · {n["attrs"]["cluster"]:,} papers'
+            self._overview = (key, out)
+        return self._overview[1]
 
     def paper_rows(self, only: list[str] | None = None, ids: list[str] | None = None) -> list[dict]:
         """Rows for the visible papers (or for `ids`, e.g. the papers of a snapshot)."""
