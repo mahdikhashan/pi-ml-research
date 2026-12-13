@@ -201,7 +201,12 @@ def answer(ws: Workspace, run_id: str, answers: dict) -> dict:
         answers = {**answers, "finding": _check_finding(ws, run_id, answers["finding"])}
     if "section" in answers:
         _check_keys(ws, str(answers["section"]))
-    return _resume(ws, run_id, answers)
+    out = _resume(ws, run_id, answers)
+    for key in ("report", "section", "review"):  # the finished write-up is part of the research (and its GitHub copy)
+        if isinstance(answers.get(key), str) and not out.get("error"):
+            (ws.dir / "reports").mkdir(exist_ok=True)
+            (ws.dir / "reports" / f"{run_id}.md").write_text(answers[key], encoding="utf-8")
+    return out
 
 
 def approve(ws: Workspace, run_id: str, key: str, items: list[str]) -> dict:

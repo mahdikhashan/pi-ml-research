@@ -32,12 +32,13 @@ import { AddPapersDialog } from '../../components/Dialogs'
 import { JobCard } from '../../components/JobCard'
 import { ModelPickerButton } from '../../components/ModelPicker'
 import { PlanAsk, planOf } from './PlanAsk'
+import { GithubAsk, syncOf } from './GithubAsk'
 import { commandsIn, Marked, mentionsIn, useSlash } from './slash'
 import { StepBody } from './StepDetail'
 
 const TOOL_LABEL: Record<string, string> = {
   ui_select: 'selected on map', ui_focus: 'opened', ui_show_lineage: 'opened lineage', ui_set_view: 'switched view',
-  ui_filter: 'filtered', ui_highlight_gap: 'highlighted gap', ui_show_map: 'showed the map', ui_open_pdf: 'opened PDF', read_pdf_layout: 'read PDF layout', paper_review_start: 'started review', paper_review_answer: 'review step', procedure_start: 'started procedure', procedure_answer: 'procedure step', create_branch: 'created branch', checkout_branch: 'switched branch', write_code: 'wrote code', list_code: 'listed code', search_papers: 'searched papers', get_paper: 'read paper',
+  ui_filter: 'filtered', ui_highlight_gap: 'highlighted gap', ui_show_map: 'showed the map', ui_open_pdf: 'opened PDF', read_pdf_layout: 'read PDF layout', paper_review_start: 'started review', paper_review_answer: 'review step', procedure_start: 'started procedure', procedure_answer: 'procedure step', create_branch: 'created branch', checkout_branch: 'switched branch', github_sync_preview: 'prepared GitHub sync', write_code: 'wrote code', list_code: 'listed code', search_papers: 'searched papers', get_paper: 'read paper',
   lineage: 'traced lineage', similar: 'found similar', gap_matrix: 'read gap matrix', get_question: 'read question',
   get_answer: 'read answer', add_papers: 'added papers', remove_node: 'removed', save_opportunity: 'saved opportunity',
   run_analysis: 'started analysis', list_papers: 'listed papers', list_questions: 'listed questions', recent_changes: 'read recent changes'
@@ -519,6 +520,7 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
         && parts.findIndex((q) => q.kind === 'tool' && q.name === 'mcp_turn_on' && (q.input as { server?: string })?.server === (p.input as { server?: string })?.server) === i)
     : []
   const plan = m.pending ? null : planOf(parts)
+  const sync = m.pending ? null : syncOf(parts)
   const retry = askedText !== undefined && !busy ? () => void postMessage(askedText, [], {}, true, target) : undefined
   // The turn's parts and the trajectory steps/jobs that ran during it, in the order they happened.
   type Row = { at: number; seq: number; part?: ChatPart; item?: FlowItem }
@@ -548,6 +550,7 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
       })}
       {m.error && <ChatError message={m.error} onRetry={retry} />}
       {plan && <PlanAsk key={plan.call} plan={plan} open={lastReply} send={(text, extra) => postMessage(text, [], extra, true, target)} />}
+      {sync && <GithubAsk key={sync.call} sync={sync} open={lastReply} />}
       {asks.map((call, i) => <McpAsk key={call.id} call={call} first={i === 0} />)}
       {proposals.map((call) => <ProposalAsk key={call.id} call={call} open={lastReply} first={!asks.length && call === proposals.find((p) => !answered()[p.id])} />)}
       {isLast && !!m.text && !m.pending ? (

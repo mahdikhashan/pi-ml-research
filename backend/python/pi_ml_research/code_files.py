@@ -23,6 +23,14 @@ def check_path(path: str) -> str:
     return str(p)
 
 
+def check_managed(path: str) -> str:
+    """A path from a repository's manifest: it must stay inside the clone."""
+    p = PurePosixPath(path)
+    if p.is_absolute() or any(x in ("..", ".git") for x in p.parts) or not p.parts:
+        raise ValueError(f"Bad path in the repository's manifest: {path}")
+    return str(p)
+
+
 def files(ws: Workspace, branch: str) -> dict[str, dict]:
     """path -> the newest version of each file on the branch."""
     t = ws.traj

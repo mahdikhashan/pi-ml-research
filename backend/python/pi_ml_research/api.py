@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, File, Response, Header, HTTPException, Upl
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import api_keys, citations, code_files, highlights, library, prompting, review, trajectory, user_env, pdf_ai
+from . import api_keys, citations, code_files, github_sync, highlights, library, prompting, review, trajectory, user_env, pdf_ai
 from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
 from .jobs import jobs
 from .live import bus
@@ -994,6 +994,23 @@ def list_code(slug: str, branch: str | None = None) -> dict:
     try:
         return {"branch": name, "files": list(code_files.files(ws, name).values())}
     except KeyError as e:
+        raise _pdf_error(e)
+
+
+@app.get("/api/r/{slug}/github")
+def github_preview(slug: str) -> dict:
+    try:
+        return github_sync.preview(ws_or_404(slug))
+    except ValueError as e:
+        raise _pdf_error(e)
+
+
+@app.post("/api/r/{slug}/github/sync")
+def github_push(slug: str) -> dict:
+    """Only the app's Push button calls this; the chat has no tool for it."""
+    try:
+        return github_sync.sync(ws_or_404(slug))
+    except ValueError as e:
         raise _pdf_error(e)
 
 
