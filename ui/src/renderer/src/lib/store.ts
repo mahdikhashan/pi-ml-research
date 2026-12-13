@@ -52,6 +52,12 @@ interface State {
   opportunities: Opportunity[]
   jobs: Record<string, Job>
   mapMode: MapName
+  /** The map or PDF shown over the chat (the agent's ui_show_map / ui_open_pdf with modal). */
+  workbench: 'map' | 'pdf' | null
+  /** Papers the agent asked the map to zoom to. */
+  mapFrame: { ids: string[]; modal: boolean; n: number } | null
+  /** A PDF the agent asked to have read (the viewer's magic button). */
+  magicAsk: { paper: string; modal: boolean; n: number } | null
   filter: Filter
   selection: string[]
   focused: string | null
@@ -122,7 +128,7 @@ interface State {
   /** Images and a message start handed to the chat box from elsewhere (a figure picked in the PDF). */
   pending: { images: { path: string; url: string }[]; draft: string } | null
   attachToChat: (images: { path: string; url: string }[], draft: string) => void
-  openPdf: (paper: string, page?: number, highlight?: string) => void
+  openPdf: (paper: string, page?: number, highlight?: string, inModal?: boolean) => void
   select: (ids: string[]) => void
   focus: (id: string | null) => void
   showLineage: (ids: string[], depth?: number, direction?: Direction) => void
@@ -168,6 +174,9 @@ export const useStore = create<State>((set, get) => ({
   opportunities: [],
   jobs: {},
   mapMode: 'topic',
+  workbench: null,
+  mapFrame: null,
+  magicAsk: null,
   filter: { text: '', category: null, paper_type: null },
   selection: [],
   focused: null,
@@ -314,14 +323,15 @@ export const useStore = create<State>((set, get) => ({
   highlightsRev: 0,
   pending: null,
   attachToChat: (images, draft) => set({ pending: { images, draft }, centerView: 'chat' }),
-  openPdf: (paper, page, highlight) => {
+  openPdf: (paper, page, highlight, inModal) => {
     set((st) => {
       const pdfs = st.pdfs.includes(paper) ? st.pdfs : [...st.pdfs, paper]
       localStorage.setItem(`pmr.pdfs.${st.slug}`, JSON.stringify(pdfs))
       // opening a paper is choosing it: what was selected elsewhere no longer speaks for the chat
       return { pdf: { paper, page, highlight }, pdfs, highlightsRev: st.highlightsRev + 1, focused: null, selection: [] }
     })
-    get().openPage('pdf')
+    if (inModal) set({ workbench: 'pdf' })
+    else get().openPage('pdf')
   },
   handleEvent: (e) => {
     const s = get()
@@ -463,7 +473,7 @@ export const useStore = create<State>((set, get) => ({
     const s = get()
     const label = (id: string) => s.papers[id]?.title || s.nodes[id]?.label || id
     // the paper on screen, when the PDF page is the one being looked at
-    const reading = (s.activePage === 'pdf' || s.popped.includes('pdf')) && s.pdf ? { id: s.pdf.paper, title: s.pdfContexts[s.pdf.paper]?.title ?? label(s.pdf.paper) } : undefined
+    const reading = (s.activePage === 'pdf' || s.popped.includes('pdf') || s.workbench === 'pdf') && s.pdf ? { id: s.pdf.paper, title: s.pdfContexts[s.pdf.paper]?.title ?? label(s.pdf.paper) } : undefined
     const picked = reading && s.pdfPick?.paper === reading.id ? { kind: s.pdfPick.kind, page: s.pdfPick.page, label: s.pdfPick.label, text: s.pdfPick.text } : undefined
     const explorerPage = ['papers', 'questions', 'categories', 'opportunities'].includes(s.activePage ?? '') ? s.activePage : undefined
     return {
@@ -474,7 +484,8 @@ export const useStore = create<State>((set, get) => ({
       active_pdf: reading,
       selected_part: picked,
       explorer_tab: explorerPage ?? undefined,
-      map: s.activePage === 'papers' ? s.mapMode : undefined,
+      map: s.activePage === 'papers' || s.workbench === 'map' ? s.mapMode : undefined,
+      modal: s.workbench ?? undefined,
       selection: s.selection.slice(0, 40).map((id) => ({ id, label: label(id) })),
       focused: s.focused ? { id: s.focused, label: label(s.focused) } : undefined,
       question: s.focusedQuestion || undefined,
@@ -554,8 +565,23 @@ function runUiCommand(c: any): void {
       if (c.map) s.set({ mapMode: c.map })
       break
     case 'open_pdf':
-      s.openPdf(String(c.id), c.page, c.highlight)
+      s.openPdf(String(c.id), c.page ?? undefined, c.highlight, !!c.modal)
+      if (c.read) s.set({ magicAsk: { paper: String(c.id), modal: !!c.modal, n: Date.now() } })
       break
+    case 'show_map': {
+      // the map, not the list, whichever was last used
+      localStorage.setItem('pmr.papersView', 'map')
+      const filtered = c.text || c.category || c.paper_type
+      s.set({
+        ...(c.map ? { mapMode: c.map } : {}),
+        ...(filtered ? { filter: { text: c.text || '', category: c.category || null, paper_type: c.paper_type || null } } : {}),
+        ...(c.ids ? { selection: c.ids, focused: null } : {}),
+        mapFrame: { ids: c.ids || [], modal: !!c.modal, n: Date.now() }
+      })
+      if (c.modal) s.set({ workbench: 'map' })
+      else s.openPage('papers')
+      break
+    }
     case 'focus':
       if (String(c.id).startsWith('q:') || s.questions.find((q) => q.id === c.id)) {
         s.openPage('questions')

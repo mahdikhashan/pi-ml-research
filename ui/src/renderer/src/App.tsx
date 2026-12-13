@@ -14,6 +14,7 @@ import { Trajectory } from './views/trajectory/Trajectory'
 import { TrajectoryDialogs } from './views/trajectory/Dialogs'
 import { TrajContextMenu } from './views/trajectory/ContextMenu'
 import { Welcome } from './views/Welcome'
+import { Workbench } from './views/Workbench'
 
 const theme = createTheme({
   primaryColor: 'indigo',
@@ -131,7 +132,8 @@ function Shell() {
             )}
           </>
         )}
-        <PaperDrawer />
+        <Workbench />
+      <PaperDrawer />
         <Popouts />
         <TrajectoryDialogs dlg={dlg} onClose={() => useStore.getState().set({ dlg: null })} />
         <TrajContextMenu />
