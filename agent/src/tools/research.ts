@@ -38,7 +38,7 @@ function tool(name: string, label: string, description: string, parameters: obje
     label,
     description,
     parameters,
-    executionMode: name.startsWith("ui_") || ["add_papers", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight", "paper_review_start", "paper_review_answer", "procedure_start", "procedure_answer"].includes(name) ? "sequential" : "parallel",
+    executionMode: name.startsWith("ui_") || ["add_papers", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight", "paper_review_start", "paper_review_answer", "procedure_start", "procedure_answer", "write_code", "create_branch", "checkout_branch"].includes(name) ? "sequential" : "parallel",
     async execute(_id, params, signal): Promise<AgentToolResult<any>> {
       const result = await run(params ?? {}, getCtx(), signal);
       let text = typeof result === "string" ? result : JSON.stringify(result);
@@ -191,9 +191,9 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
       obj({ paper_id: str(), page: int({ minimum: 1 }) }),
       async (a, c, s) => JSON.stringify(await get(c, "/pdf/ai/page", { paper: a.paper_id, page: a.page }, s), (k, v) => (k === "rect" || k === "rects" ? undefined : v))),
     // ---- paper review (an AIP procedure) ----------------------------------------------------------
-    t("paper_review_start", "started review", "Review mode only. Start the recorded review procedure for a paper of this research (it must have been added). Returns the first step for you to do.",
+    t("paper_review_start", "started review", "Review mode, or a /review command. Start the recorded review procedure for a paper of this research (it must have been added). Returns the first step for you to do.",
       obj({ paper_id: str() }), async (a, c, s) => call(c, "POST", "/review", { body: a, signal: s })),
-    t("paper_review_answer", "review step", "Review mode only. Answer the paused step of a review with exactly the keys its `answer_with` names; returns the next step, or the finished result.",
+    t("paper_review_answer", "review step", "Answer the paused step of a review with exactly the keys its `answer_with` names; returns the next step, or the finished result.",
       obj({ run_id: str(), answers: unsafe({ type: "object", additionalProperties: true }) }), async (a, c, s) => call(c, "POST", `/review/${enc(a.run_id)}`, { body: { answers: a.answers }, signal: s })),
     // ---- the other procedures (AIP) ----------------------------------------------------------------
     t("procedure_start", "started procedure", "Start a recorded procedure. Research mode, with `topic`: literature_review, gap_to_opportunity, disagreement_check, method_comparison. Review mode, with the `paper_id` of a paper in the research: novelty_check, baseline_audit, citation_accuracy. Returns the first step for you to do.",
@@ -201,6 +201,14 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
       async (a, c, s) => call(c, "POST", "/procedure", { body: a, signal: s })),
     t("procedure_answer", "procedure step", "Answer the paused step of a procedure with exactly the keys its `answer_with` names; returns the next step, or the finished result.",
       obj({ run_id: str(), answers: unsafe({ type: "object", additionalProperties: true }) }), async (a, c, s) => call(c, "POST", `/review/${enc(a.run_id)}`, { body: { answers: a.answers }, signal: s })),
+    t("create_branch", "created branch", "Start a new research branch (no spaces in the name) from the current step and check it out.",
+      obj({ name: str(), title: opt(str()) }), async (a, c, s) => call(c, "POST", "/branches", { body: { ...a, checkout: true }, signal: s })),
+    t("checkout_branch", "switched branch", "Switch the research to another branch.",
+      obj({ branch: str() }), async (a, c, s) => call(c, "POST", "/checkout", { body: a, signal: s })),
+    t("write_code", "wrote code", "Write a code file (.py, .md, .txt, .toml) into the checked-out research branch (not main). The app never runs it.",
+      obj({ path: str(), content: str(), paper_id: opt(str()), note: opt(str()) }), async (a, c, s) => call(c, "POST", "/code", { body: a, signal: s })),
+    t("list_code", "listed code", "The code files of a research branch (default: the checked-out one), with their contents.",
+      obj({ branch: opt(str()) }), async (a, c, s) => get(c, "/code", { branch: a.branch }, s)),
     t("highlight_text", "highlighted", "Highlight a passage in a paper's PDF and show it to the researcher in the PDF viewer. `quote` must be copied word for word from the PDF (use read_pdf). Add a short note saying why it matters.",
       obj({ paper_id: str(), quote: str(), note: opt(str()), page: opt(int({ minimum: 1 })) }),
       async (a, c, s) => {

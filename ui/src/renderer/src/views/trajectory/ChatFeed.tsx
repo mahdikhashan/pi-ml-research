@@ -32,12 +32,12 @@ import { AddPapersDialog } from '../../components/Dialogs'
 import { JobCard } from '../../components/JobCard'
 import { ModelPickerButton } from '../../components/ModelPicker'
 import { PlanAsk, planOf } from './PlanAsk'
-import { commandOf, useSlash, WithCommand } from './slash'
+import { commandsIn, Marked, mentionsIn, useSlash } from './slash'
 import { StepBody } from './StepDetail'
 
 const TOOL_LABEL: Record<string, string> = {
   ui_select: 'selected on map', ui_focus: 'opened', ui_show_lineage: 'opened lineage', ui_set_view: 'switched view',
-  ui_filter: 'filtered', ui_highlight_gap: 'highlighted gap', ui_show_map: 'showed the map', ui_open_pdf: 'opened PDF', read_pdf_layout: 'read PDF layout', paper_review_start: 'started review', paper_review_answer: 'review step', procedure_start: 'started procedure', procedure_answer: 'procedure step', search_papers: 'searched papers', get_paper: 'read paper',
+  ui_filter: 'filtered', ui_highlight_gap: 'highlighted gap', ui_show_map: 'showed the map', ui_open_pdf: 'opened PDF', read_pdf_layout: 'read PDF layout', paper_review_start: 'started review', paper_review_answer: 'review step', procedure_start: 'started procedure', procedure_answer: 'procedure step', create_branch: 'created branch', checkout_branch: 'switched branch', write_code: 'wrote code', list_code: 'listed code', search_papers: 'searched papers', get_paper: 'read paper',
   lineage: 'traced lineage', similar: 'found similar', gap_matrix: 'read gap matrix', get_question: 'read question',
   get_answer: 'read answer', add_papers: 'added papers', remove_node: 'removed', save_opportunity: 'saved opportunity',
   run_analysis: 'started analysis', list_papers: 'listed papers', list_questions: 'listed questions', recent_changes: 'read recent changes'
@@ -192,7 +192,7 @@ export function ChatFeed() {
     }
   }
 
-  const slash = useSlash(draft, (c) => { s.set({ chatMode: c.mode }); setDraft(`/${c.name} `) })
+  const slash = useSlash(draft, s.papers, (next, c) => { if (c?.mode) s.set({ chatMode: c.mode }); setDraft(next) })
 
   const send = async () => {
     const text = draft.trim()
@@ -202,8 +202,8 @@ export function ChatFeed() {
     // batches into no change, so the effect above would leave the text in the box.
     setDraft('')
     keep('')
-    const command = commandOf(text) // typed out rather than picked from the menu
-    if (command) s.set({ chatMode: command.mode })
+    const mode = commandsIn(text).find((c) => c.mode)?.mode // the first command's, also when typed out
+    if (mode) s.set({ chatMode: mode })
     if (s.chat.busy) { // steer the running reply
       if (!(await steerMessage(text))) { setDraft(text); keep(text) }
       return
@@ -337,9 +337,9 @@ export function ChatFeed() {
           )}
           {slash.menu}
           <div style={{ position: 'relative' }}>
-          <Textarea variant="unstyled" autosize minRows={2} maxRows={8} placeholder={s.chat.busy ? 'Add to the reply being written…' : 'Ask, type / for procedures, or paste an image (⌘V)…'} value={draft}
-            style={{ padding: '8px 12px 0' }} className="composer-input" onScroll={slash.onScroll}
-            onChange={(e) => setDraft(e.currentTarget.value)}
+          <Textarea variant="unstyled" autosize minRows={2} maxRows={8} placeholder={s.chat.busy ? 'Add to the reply being written…' : 'Ask, / for commands, @ for papers, or paste an image (⌘V)…'} value={draft}
+            style={{ padding: '8px 12px 0' }} className="composer-input" onScroll={slash.onScroll} onSelect={slash.onSelect}
+            onChange={(e) => { slash.onSelect(e); setDraft(e.currentTarget.value) }}
             onPaste={(e) => {
               const files = [...e.clipboardData.files]
               if (files.some((f) => f.type.startsWith('image/'))) { e.preventDefault(); addImages(files) }
@@ -488,7 +488,7 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
     return (
       <div className="chat-user-row">
         <div className="chat-msg user">
-          <WithCommand text={m.text} />
+          <Marked text={m.text} papers={papers} />
           {!!m.images?.length && (
             <Group gap={4} mt={4}>{m.images.map((u) => <img key={u} className="thumb" src={imgSrc(u)} />)}</Group>
           )}
@@ -539,7 +539,7 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
           return <ThinkingBlock key={`p${i}`} text={part.text} live={!!m.pending && part === lastPart} />
         }
         if (part.kind === 'tool') return <ToolRow key={`p${i}`} t={part} />
-        if (part.kind === 'steer') return <div key={`p${i}`} className="chat-user-row"><div className="chat-msg user"><WithCommand text={part.text} /></div></div>
+        if (part.kind === 'steer') return <div key={`p${i}`} className="chat-user-row"><div className="chat-msg user"><Marked text={part.text} papers={papers} /></div></div>
         return (
           <div key={`p${i}`} className="chat-text">
             <Markdown text={part.text} plugins={plugins} components={components} />
@@ -605,7 +605,8 @@ export async function postMessage(text: string, images: { url: string; path: str
   const side = target === 'side' ? s.side! : null
   // the first message of a side chat carries the selection it is about
   const first = side && !side.messages.length ? { side_chat: { selected_text: side.quote, from_message: side.from } } : {}
-  const context = withPdfFacts({ ...s.uiContext(), ...first, ...extra }, chat.messages, s.pdfContexts)
+  const mentions = mentionsIn(text, s.papers)
+  const context = withPdfFacts({ ...s.uiContext(), ...first, ...extra, ...(mentions.length ? { mentions } : {}) }, chat.messages, s.pdfContexts)
   if (context.selected_part) useStore.setState({ pdfPick: null }) // a pick is for one message
   const at = new Date().toISOString()
   const user: ChatMsg = { role: 'user', text, at, images: images.map((i) => i.url), context }
