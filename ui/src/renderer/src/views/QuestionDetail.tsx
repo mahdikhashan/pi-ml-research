@@ -4,11 +4,13 @@ import { useEffect, useState } from 'react'
 import { Annotations } from '../components/Annotations'
 import { askChat } from '../components/PaperDrawer'
 import { api } from '../lib/api'
+import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../lib/store'
 import { Icon } from '../components/Icon'
 
 export function QuestionDetail({ qid, onBack }: { qid: string; onBack: () => void }) {
-  const s = useStore()
+  // only what this reads: a whole-store subscription re-rendered it on every update anywhere
+  const s = useStore(useShallow((st) => ({ openPage: st.openPage, papers: st.papers, questions: st.questions, set: st.set, showLineage: st.showLineage, slug: st.slug })))
   const [d, setD] = useState<any>(null)
   useEffect(() => { setD(null); if (s.slug) api.get(`/api/r/${s.slug}/questions/${qid}`).then(setD).catch(() => setD({ error: true })) }, [qid, s.slug, s.questions])
   const P = ({ id }: { id: string }) => <Anchor size="xs" onClick={() => { s.openPage('papers'); s.set({ focused: id, selection: [id] }) }}>{d?.papers?.[id] || s.papers[id]?.title || id}</Anchor>

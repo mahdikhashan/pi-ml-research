@@ -1,5 +1,6 @@
 import { ActionIcon, Button, Menu, Select, Tooltip } from '@mantine/core'
 import { useEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../lib/store'
 import { restartToUpdate, useUpdates } from '../lib/updates'
 import { AddPapersDialog, NewResearchDialog } from './Dialogs'
@@ -8,7 +9,8 @@ import { AnalyseInbox } from './AnalyseInbox'
 import { Icon } from './Icon'
 
 export function TopBar() {
-  const s = useStore()
+  // only what this reads: a whole-store subscription re-rendered it on every update anywhere
+  const s = useStore(useShallow((st) => ({ openDialog: st.openDialog, openResearch: st.openResearch, pagesPinned: st.pagesPinned, railPinned: st.railPinned, researches: st.researches, selectedStep: st.selectedStep, set: st.set, settingsOpen: st.settingsOpen, settingsSection: st.settingsSection, slug: st.slug, trajectory: st.trajectory })))
   const [dlg, setDlg] = useState<'new' | 'papers' | null>(null)
   const updateReady = useUpdates((u) => u.state?.status === 'ready')
   const update = useUpdates((u) => u.state)

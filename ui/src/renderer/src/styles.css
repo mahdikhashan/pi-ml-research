@@ -411,3 +411,9 @@ body.popout { margin: 0; overflow: hidden; }
 .popout-name { font-weight: 600; white-space: nowrap; }
 .popout-research { color: var(--pmr-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .popout-page { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--pmr-surface); }
+/* Timeline and conversation stay mounted; the one not shown is hidden but keeps its scroll position. */
+.center-views { flex: 1 1 0; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.center-view { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.center-view.hidden { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
+/* Long conversations: messages out of view are not laid out or painted (their size is remembered once seen). */
+.feed-items > .chat-msg, .feed-items > .chat-user-row { content-visibility: auto; contain-intrinsic-size: auto 160px; }

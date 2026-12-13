@@ -3,13 +3,15 @@
 import { Badge, Group, ScrollArea, SegmentedControl, Text, Tooltip } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import { api, enc } from '../lib/api'
+import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../lib/store'
 import { askChat } from './PaperDrawer'
 
 interface Cov { rows: { id: string; label: string; total: number }[]; cols: { id: string; label: string; total: number }[]; cells: { row: string; col: string; count: number; papers: string[] }[] }
 
 export function GapMatrix({ paperIds }: { paperIds: string[] | null }) {
-  const s = useStore()
+  // only what this reads: a whole-store subscription re-rendered it on every update anywhere
+  const s = useStore(useShallow((st) => ({ highlightGap: st.highlightGap, rev: st.rev, select: st.select, slug: st.slug })))
   const [rowKind, setRowKind] = useState<'method' | 'task'>('method')
   const [colKind, setColKind] = useState<'dataset' | 'task'>('dataset')
   const [cov, setCov] = useState<Cov | null>(null)
