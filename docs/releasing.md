@@ -1,5 +1,16 @@
 # Releasing
 
+## Channels
+
+| Branch | Channel | Release |
+|---|---|---|
+| `dev` | canary | `vX.Y.Z-canary.N`, a GitHub prerelease; its `latest-mac.yml` also replaces the one on the `canary` release |
+| `main` | stable | `vX.Y.Z`, marked latest |
+
+Feature branches merge into `dev`. To promote, open a pull request from `dev` to `main` and merge it with a merge commit. A canary's version is the next stable version plus the workflow run number. Apps choose a channel in Settings → General; canary also takes a newer stable release, and switching to stable never downgrades.
+
+## Stable releases
+
 Every merge to `main` builds the macOS app (Apple Silicon, unsigned) and publishes a GitHub Release, if there is anything new since the last release. There are no manual steps: **to cut a release, merge to `main`.**
 
 **Docs-only changes do not build or release.** A push to `main`, a pull request or a branch push whose files are all under `docs/`, root `*.md` files (`README.md`, `AGENTS.md`, `CLAUDE.md`) or `.github/ISSUE_TEMPLATE/` runs neither the release nor the CI checks (`paths-ignore` in both workflows). The docs commits are released with the next change that touches anything else and appear in its notes. The shipped prompts (`backend/python/pi_ml_research/prompts/*.md`) are app content, not docs: changing them still releases. To release a docs-only change anyway, run the *Release* workflow by hand.

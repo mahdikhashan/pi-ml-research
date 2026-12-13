@@ -12,7 +12,7 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev] # main: stable releases; dev: canary prereleases
     paths-ignore:
       # A push that changes only documentation builds and releases nothing. Its commits are not lost:
       # the next release (the next push that touches anything else) includes them in its notes.
@@ -28,9 +28,9 @@ on:
         required: false
         default: ""
 
-# One release at a time, in push order; never cancel a release half-way.
+# One release at a time per channel, in push order; never cancel a release half-way.
 concurrency:
-  group: release
+  group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
 permissions:
@@ -64,7 +64,11 @@ jobs:
         env:
           RELEASE_AS: ${{ inputs.release_as }}
         run: |
-          json="$(node scripts/release/next-version.mjs --json)"
+          if [ "$GITHUB_REF_NAME" = dev ]; then
+            json="$(node scripts/release/next-version.mjs --json --canary "$GITHUB_RUN_NUMBER")"
+          else
+            json="$(node scripts/release/next-version.mjs --json)"
+          fi
           echo "$json"
           version="$(node -p "JSON.parse(process.argv[1]).version ?? ''" "$json")"
           if [ -z "$version" ]; then
@@ -172,7 +176,15 @@ jobs:
             "release/pi-ml-research-$VERSION-arm64-mac.zip" \
             release/latest-mac.yml \
             release/release-notes.md
-          gh release edit "$tag" --draft=false --latest
+          if [ "$GITHUB_REF_NAME" = dev ]; then
+            gh release edit "$tag" --draft=false --prerelease --latest=false
+            # the canary channel reads its feed from one fixed place: the prerelease tagged "canary"
+            gh release view canary >/dev/null 2>&1 || gh release create canary --prerelease --latest=false \
+              --target "$GITHUB_SHA" --title "Canary feed" --notes "The update feed of the canary channel. Builds are the v*-canary.* releases."
+            gh release upload canary release/latest-mac.yml --clobber
+          else
+            gh release edit "$tag" --draft=false --latest
+          fi
           echo "::notice::Published $tag: $(gh release view "$tag" --json url --jq .url)"
 
   # Linux and Windows installers, added to the release the job above published. They are extras: the

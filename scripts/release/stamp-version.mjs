@@ -10,8 +10,9 @@ import { fileURLToPath } from "node:url";
 import { SEMVER } from "./lib.mjs";
 
 const version = process.argv[2];
-if (!version || !SEMVER.test(version)) {
-  console.error("usage: stamp-version.mjs X.Y.Z");
+const canary = /^(.*)-canary\.(\d+)$/.exec(version ?? "");
+if (!version || !SEMVER.test(canary ? canary[1] : version)) {
+  console.error("usage: stamp-version.mjs X.Y.Z[-canary.N]");
   process.exit(2);
 }
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -32,7 +33,8 @@ for (let i = 0; i < lines.length; i++) {
   const header = /^\s*\[([^\]]+)\]\s*$/.exec(lines[i]);
   if (header) table = header[1].trim();
   else if (table === "project" && /^version\s*=/.test(lines[i])) {
-    lines[i] = `version = "${version}"`;
+    // Python spells a prerelease differently (PEP 440)
+    lines[i] = `version = "${canary ? `${canary[1]}.dev${canary[2]}` : version}"`;
     stamped = true;
     break;
   }

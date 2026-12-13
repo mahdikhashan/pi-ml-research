@@ -6,6 +6,8 @@
 import { execFileSync } from "node:child_process";
 
 const SEMVER_TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+/** A version that can be built: stable, or a canary of one. */
+export const BUILD_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-canary\.\d+)?$/;
 export const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 // type(scope)!: subject
 const HEADER = /^(?<type>[a-zA-Z]+)(?:\((?<scope>[^)]*)\))?(?<bang>!)?:\s*(?<subject>.+)$/;
@@ -30,9 +32,12 @@ function compareVersions(a, b) {
   return 0;
 }
 
-/** Highest `vX.Y.Z` tag reachable from `ref`, or null. */
-export function lastTag(ref = "HEAD", cwd) {
-  const tags = git(["tag", "--merged", ref, "--list", "v*"], cwd)
+/**
+ * Highest `vX.Y.Z` tag reachable from `ref`, or null. `anywhere` looks at every stable tag: the canary channel
+ * (the `dev` branch) counts from the last stable release even though its merge commit is on `main` only.
+ */
+export function lastTag(ref = "HEAD", cwd, anywhere = false) {
+  const tags = git(["tag", ...(anywhere ? [] : ["--merged", ref]), "--list", "v*"], cwd)
     .split("\n")
     .map((t) => t.trim())
     .filter((t) => SEMVER_TAG.test(t));
@@ -100,8 +105,8 @@ export function applyBump(previous, bump) {
  * The next release from the state of the repository.
  * Returns {version, previous, bump, commits}; version is null when there is nothing to release.
  */
-export function nextRelease({ ref = "HEAD", cwd, releaseAs } = {}) {
-  const tag = lastTag(ref, cwd);
+export function nextRelease({ ref = "HEAD", cwd, releaseAs, canary } = {}) {
+  const tag = lastTag(ref, cwd, canary !== undefined);
   const previous = tag ? tag.slice(1) : null;
   const commits = commitsSince(tag, ref, cwd);
   let bump = bumpFor(commits, previous);
@@ -116,6 +121,8 @@ export function nextRelease({ ref = "HEAD", cwd, releaseAs } = {}) {
     version = releaseAs;
     bump = "manual";
   }
+  // a canary is a prerelease of the next stable version; the build number keeps canaries in order
+  if (canary !== undefined && version) version = `${version}-canary.${canary}`;
   return { version, previous, bump, commits: commits.filter((c) => !isNoise(c)).length };
 }
 

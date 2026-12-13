@@ -22,6 +22,8 @@ const run = promisify(execFile)
 export const REPO = 'mahdikhashan/pi-ml-research'
 export const APP_BUNDLE = 'pi-ml-research.app'
 const GITHUB_FEED = `https://github.com/${REPO}/releases/latest/download/latest-mac.yml`
+// the newest canary's feed, on a prerelease named `canary` that release.yml overwrites (docs/releasing.md)
+const CANARY_FEED = `https://github.com/${REPO}/releases/download/canary/latest-mac.yml`
 const HOUR = 3600_000
 const DAY = 24 * HOUR
 const STARTUP_DELAY = 10_000
@@ -29,8 +31,12 @@ const STALL_TIMEOUT = 60_000
 
 export type UpdateStatus = 'idle' | 'disabled' | 'checking' | 'available' | 'downloading' | 'ready' | 'up-to-date' | 'error'
 
+export type Channel = 'stable' | 'canary'
+export const isCanary = (version: string) => /-canary\./.test(version)
+
 export interface UpdateState {
   status: UpdateStatus
+  channel: Channel
   current: string
   latest?: string
   progress?: number // 0..100 while downloading
@@ -96,7 +102,18 @@ export function compareVersions(a: string, b: string): number {
   if (x.pre === y.pre) return 0
   if (!x.pre) return 1 // 1.0.0 > 1.0.0-beta
   if (!y.pre) return -1
-  return x.pre < y.pre ? -1 : 1
+  // semver: dot-separated identifiers, numbers compared as numbers (canary.10 is newer than canary.9)
+  const a2 = x.pre.split('.')
+  const b2 = y.pre.split('.')
+  for (let i = 0; i < Math.max(a2.length, b2.length); i++) {
+    const [p, q] = [a2[i], b2[i]]
+    if (p === q) continue
+    if (p === undefined || q === undefined) return p === undefined ? -1 : 1
+    const [m, n] = [Number(p), Number(q)]
+    if (!Number.isNaN(m) && !Number.isNaN(n)) return m < n ? -1 : 1
+    return p < q ? -1 : 1
+  }
+  return 0
 }
 
 export interface FeedFile {
@@ -260,6 +277,7 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 interface Settings {
   auto: boolean
+  channel?: Channel
   lastCheck?: number
   lastSeenVersion?: string
 }
@@ -310,8 +328,11 @@ export class Updater {
     } catch {
       /* first run */
     }
+    // a canary install starts on the canary channel
+    this.settings.channel ??= isCanary(o.current) ? 'canary' : 'stable'
     this.state = {
       status: o.enabled ? 'idle' : 'disabled',
+      channel: this.settings.channel,
       current: o.current,
       auto: this.settings.auto,
       lastCheck: this.settings.lastCheck,
@@ -367,6 +388,20 @@ export class Updater {
     return this.getState()
   }
 
+  /** Switching never downgrades: a canary on Stable waits for a newer stable release. */
+  async setChannel(channel: Channel): Promise<UpdateState> {
+    if ((channel !== 'stable' && channel !== 'canary') || channel === this.settings.channel) return this.getState()
+    this.settings.channel = channel
+    await this.saveSettings()
+    this.set({ channel })
+    if (channel === 'stable' && this.ready && isCanary(this.ready.version)) {
+      this.ready = null // prepared for the other channel: not to be installed on quit
+      this.set({ status: 'idle', latest: undefined, summary: undefined, releaseNotesUrl: this.releaseUrl(this.o.current) })
+    }
+    if (this.o.enabled) void this.check()
+    return this.getState()
+  }
+
   /** Check the feed; download, verify and extract a newer version. Resolves when done. */
   async check(): Promise<UpdateState> {
     if (!this.o.enabled || this.busy || this.installing) return this.getState()
@@ -374,7 +409,8 @@ export class Updater {
     const keep = this.ready ? { latest: this.ready.version } : {}
     this.set({ status: 'checking', error: undefined, progress: undefined, ...keep })
     try {
-      const feed = parseFeed(await this.readText(this.feedUrl()))
+      const channel = this.settings.channel
+      const feed = await this.latestFeed()
       this.settings.lastCheck = Date.now()
       await this.saveSettings()
       this.set({ lastCheck: this.settings.lastCheck })
@@ -402,6 +438,10 @@ export class Updater {
         prepared = await this.prepare(feed)
       }
       const notes = (await this.fetchNotes(v)) ?? (await this.cachedNotes(v))
+      if (channel !== this.settings.channel && isCanary(v)) { // switched to Stable while this downloaded
+        this.set({ status: 'idle', latest: undefined, progress: undefined })
+        return this.getState()
+      }
       this.ready = prepared
       await this.cleanup(v).catch((e) => this.log(`cleanup: ${errMsg(e)}`))
       this.set({ status: 'ready', progress: undefined, summary: summarizeNotes(notes) ?? undefined })
@@ -490,9 +530,16 @@ export class Updater {
     return s.endsWith('.yml') ? s.slice(0, s.lastIndexOf('/')) : s.replace(/\/+$/, '')
   }
 
-  private feedUrl(): string {
+  /** The newest release of the channel. Canary also takes a stable release that is newer than its last canary. */
+  private async latestFeed(): Promise<Feed> {
     const base = this.feedBase()
-    return base === null ? GITHUB_FEED : `${base}/latest-mac.yml`
+    const stable = async () => parseFeed(await this.readText(base === null ? GITHUB_FEED : `${base}/latest-mac.yml`))
+    if (this.settings.channel !== 'canary') return stable()
+    const canary = async () => parseFeed(await this.readText(base === null ? CANARY_FEED : `${base}/latest-mac-canary.yml`))
+    const [s, c] = await Promise.allSettled([stable(), canary()])
+    const found = [s, c].flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))
+    if (!found.length) throw (s as PromiseRejectedResult).reason
+    return found.sort((a, b) => compareVersions(b.version, a.version))[0]
   }
 
   /** URL (or local path) of a release asset. A custom feed holds its assets next to latest-mac.yml. */
@@ -643,7 +690,7 @@ export class Updater {
     } catch {
       return null
     }
-    const newer = names.filter((n) => /^\d+\.\d+\.\d+/.test(n) && compareVersions(n, this.o.current) > 0)
+    const newer = names.filter((n) => /^\d+\.\d+\.\d+/.test(n) && compareVersions(n, this.o.current) > 0 && (this.settings.channel === 'canary' || !isCanary(n)))
     newer.sort((a, b) => compareVersions(b, a))
     for (const v of newer) {
       const p = await this.loadPrepared(v)
@@ -743,6 +790,7 @@ export function registerUpdaterIpc(ipcMain: IpcMain, u: Updater): void {
   })
   ipcMain.handle('updates:restart', () => u.restart())
   ipcMain.handle('updates:set-auto', (_e, on: boolean) => u.setAuto(!!on))
+  ipcMain.handle('updates:set-channel', (_e, channel: Channel) => u.setChannel(channel))
   ipcMain.handle('updates:whats-new', () => u.whatsNew())
   ipcMain.handle('updates:notes', () => u.pendingNotes())
 }

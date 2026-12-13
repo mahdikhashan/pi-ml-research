@@ -19,12 +19,12 @@
 import { createHash } from "node:crypto";
 import { createReadStream, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
-import { argValue, SEMVER } from "./lib.mjs";
+import { argValue, BUILD_VERSION } from "./lib.mjs";
 
 const argv = process.argv.slice(2);
 const version = argValue(argv, "--version");
 const zip = argValue(argv, "--zip");
-if (!version || !SEMVER.test(version) || !zip) {
+if (!version || !BUILD_VERSION.test(version) || !zip) {
   console.error("usage: latest-mac.mjs --version X.Y.Z --zip <file.zip> [--out latest-mac.yml] [--release-date ISO]");
   process.exit(2);
 }

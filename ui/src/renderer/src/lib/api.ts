@@ -11,6 +11,7 @@ export interface UpdatesBridge {
   /** Installs the ready update and relaunches; false if it cannot (the state then holds the error). */
   restart: () => Promise<boolean>
   setAuto: (on: boolean) => Promise<UpdateState>
+  setChannel: (channel: 'stable' | 'canary') => Promise<UpdateState>
   /** Release notes of the running version, once, after an update; else null. */
   whatsNew: () => Promise<WhatsNew | null>
   /** Release notes of the prepared ("ready") update; null when none is prepared. */
