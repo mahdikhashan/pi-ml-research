@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('pmr', {
     check: () => ipcRenderer.invoke('updates:check'),
     restart: () => ipcRenderer.invoke('updates:restart'),
     setAuto: (on: boolean) => ipcRenderer.invoke('updates:set-auto', on),
+    setChannel: (channel: 'stable' | 'canary') => ipcRenderer.invoke('updates:set-channel', channel),
     whatsNew: () => ipcRenderer.invoke('updates:whats-new'),
     notes: () => ipcRenderer.invoke('updates:notes'),
     onState: (cb: (s: unknown) => void) => {

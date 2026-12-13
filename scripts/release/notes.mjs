@@ -15,7 +15,8 @@ import { argValue, commitsSince, isNoise, lastTag } from "./lib.mjs";
 const argv = process.argv.slice(2);
 const cwd = argValue(argv, "--cwd");
 const to = argValue(argv, "--to") ?? "HEAD";
-const from = argValue(argv, "--from") ?? lastTag(to, cwd);
+// a canary's notes are everything since the last stable release, wherever its tag is
+const from = argValue(argv, "--from") ?? lastTag(to, cwd, (process.env.VERSION ?? "").includes("-canary."));
 
 const groups = [
   { title: "Features", match: (c) => c.type === "feat", items: [] },
