@@ -14,12 +14,35 @@ use petgraph::Direction;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
+/// `attrs` is free-form JSON, which the binary snapshot (bincode) can write but cannot read back, so there it
+/// is stored as text. In JSON (what Python sees) it stays an object.
+mod json_attrs {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use serde_json::Value;
+
+    pub fn serialize<S: Serializer>(v: &Value, s: S) -> Result<S::Ok, S::Error> {
+        if s.is_human_readable() {
+            v.serialize(s)
+        } else {
+            s.serialize_str(&v.to_string())
+        }
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Value, D::Error> {
+        if d.is_human_readable() {
+            Value::deserialize(d)
+        } else {
+            serde_json::from_str(&String::deserialize(d)?).map_err(serde::de::Error::custom)
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Node {
     pub id: String,
     pub kind: String,
     pub label: String,
-    #[serde(default)]
+    #[serde(default, with = "json_attrs")]
     pub attrs: serde_json::Value,
     #[serde(default)]
     pub removed: bool,

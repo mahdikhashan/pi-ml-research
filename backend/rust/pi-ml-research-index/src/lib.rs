@@ -34,6 +34,9 @@ enum Op {
     RemoveText { id: String },
 }
 
+/// Starts every snapshot file: a file written in another layout is refused, not misread.
+const MAGIC: &[u8] = b"PMRIDX2\n";
+
 #[derive(Default, Serialize, Deserialize)]
 struct State {
     rev: u64,
@@ -87,14 +90,16 @@ impl Index {
     #[staticmethod]
     fn load(path: &str) -> PyResult<Self> {
         let bytes = std::fs::read(path).map_err(|e| PyIOError::new_err(e.to_string()))?;
-        let mut s: State = bincode::deserialize(&bytes).map_err(to_py_err)?;
+        let body = bytes.strip_prefix(MAGIC).ok_or_else(|| PyValueError::new_err("snapshot from another version of the index"))?;
+        let mut s: State = bincode::deserialize(body).map_err(to_py_err)?;
         s.graph.rebuild();
         s.vectors.rebuild();
         Ok(Index { s })
     }
 
     fn save(&self, path: &str) -> PyResult<()> {
-        let bytes = bincode::serialize(&self.s).map_err(to_py_err)?;
+        let mut bytes = MAGIC.to_vec();
+        bincode::serialize_into(&mut bytes, &self.s).map_err(to_py_err)?;
         let tmp = format!("{path}.tmp");
         std::fs::write(&tmp, bytes).map_err(|e| PyIOError::new_err(e.to_string()))?;
         std::fs::rename(&tmp, path).map_err(|e| PyIOError::new_err(e.to_string()))
