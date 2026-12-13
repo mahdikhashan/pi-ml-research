@@ -426,3 +426,8 @@ body.popout { margin: 0; overflow: hidden; }
 .chat-msg h1, .chat-msg h2, .chat-msg h3, .chat-msg h4 { font-weight: var(--pmr-heading-weight, 700); }
 code, pre { font-variant-ligatures: var(--pmr-ligatures, none); }
 .react-flow { --xy-background-color: var(--pmr-bg); --xy-node-background-color: var(--pmr-surface); --xy-node-color: var(--mantine-color-text); }
+
+/* a "/command" in the chat: over the input's first characters, and at the start of a sent message */
+.composer-input textarea { line-height: 20px; }
+.slash-mark { position: absolute; left: 12px; top: 8px; line-height: 20px; font-size: var(--input-fz, var(--mantine-font-size-sm)); font-family: var(--mantine-font-family); pointer-events: none; white-space: pre; border-radius: 4px; color: var(--mantine-primary-color-filled); background: var(--mantine-primary-color-light); box-shadow: 0 0 0 2px var(--mantine-primary-color-light); }
+.slash-command { color: var(--mantine-primary-color-filled); background: var(--mantine-primary-color-light); border-radius: 4px; padding: 1px 4px; font-weight: 600; }

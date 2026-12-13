@@ -32,7 +32,7 @@ import { AddPapersDialog } from '../../components/Dialogs'
 import { JobCard } from '../../components/JobCard'
 import { ModelPickerButton } from '../../components/ModelPicker'
 import { PlanAsk, planOf } from './PlanAsk'
-import { useSlash } from './slash'
+import { commandOf, useSlash, WithCommand } from './slash'
 import { StepBody } from './StepDetail'
 
 const TOOL_LABEL: Record<string, string> = {
@@ -192,7 +192,7 @@ export function ChatFeed() {
     }
   }
 
-  const slash = useSlash(draft, (c) => { s.set({ chatMode: c.mode }); setDraft(c.text) })
+  const slash = useSlash(draft, (c) => { s.set({ chatMode: c.mode }); setDraft(`/${c.name} `) })
 
   const send = async () => {
     const text = draft.trim()
@@ -202,6 +202,8 @@ export function ChatFeed() {
     // batches into no change, so the effect above would leave the text in the box.
     setDraft('')
     keep('')
+    const command = commandOf(text) // typed out rather than picked from the menu
+    if (command) s.set({ chatMode: command.mode })
     if (s.chat.busy) { // steer the running reply
       if (!(await steerMessage(text))) { setDraft(text); keep(text) }
       return
@@ -334,14 +336,17 @@ export function ChatFeed() {
             </Group>
           )}
           {slash.menu}
+          <div style={{ position: 'relative' }}>
           <Textarea variant="unstyled" autosize minRows={2} maxRows={8} placeholder={s.chat.busy ? 'Add to the reply being written…' : 'Ask, type / for procedures, or paste an image (⌘V)…'} value={draft}
-            style={{ padding: '8px 12px 0' }} className="composer-input"
+            style={{ padding: '8px 12px 0' }} className="composer-input" onScroll={slash.onScroll}
             onChange={(e) => setDraft(e.currentTarget.value)}
             onPaste={(e) => {
               const files = [...e.clipboardData.files]
               if (files.some((f) => f.type.startsWith('image/'))) { e.preventDefault(); addImages(files) }
             }}
             onKeyDown={(e) => { if (!slash.onKey(e) && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }} />
+            {slash.mark}
+          </div>
           <Group justify="space-between" gap={4} px={6} py={6} wrap="nowrap">
             <Group gap={2} wrap="nowrap" style={{ minWidth: 0 }}>
               <Menu position="top-start" offset={6} shadow="md" radius="md" withinPortal>
@@ -483,7 +488,7 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
     return (
       <div className="chat-user-row">
         <div className="chat-msg user">
-          {m.text}
+          <WithCommand text={m.text} />
           {!!m.images?.length && (
             <Group gap={4} mt={4}>{m.images.map((u) => <img key={u} className="thumb" src={imgSrc(u)} />)}</Group>
           )}
@@ -534,7 +539,7 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
           return <ThinkingBlock key={`p${i}`} text={part.text} live={!!m.pending && part === lastPart} />
         }
         if (part.kind === 'tool') return <ToolRow key={`p${i}`} t={part} />
-        if (part.kind === 'steer') return <div key={`p${i}`} className="chat-user-row"><div className="chat-msg user">{part.text}</div></div>
+        if (part.kind === 'steer') return <div key={`p${i}`} className="chat-user-row"><div className="chat-msg user"><WithCommand text={part.text} /></div></div>
         return (
           <div key={`p${i}`} className="chat-text">
             <Markdown text={part.text} plugins={plugins} components={components} />
