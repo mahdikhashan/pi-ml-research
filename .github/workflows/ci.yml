@@ -10,7 +10,7 @@ on:
       - "*.md" # README.md, AGENTS.md, CLAUDE.md at the repository root
       - ".github/ISSUE_TEMPLATE/**"
   push:
-    branches-ignore: [main]
+    branches-ignore: [main, dev] # released by release.yml
     paths-ignore:
       - "docs/**"
       - "*.md"

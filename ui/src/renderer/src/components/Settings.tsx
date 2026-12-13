@@ -1,6 +1,6 @@
 // Settings modal: Providers, Agent (models, pipeline, system prompts), General (version, updates, data),
 // MCP servers, Tools and Appearance. Pages live in components/settings/.
-import { Anchor, Button, Code, Group, Modal, NavLink, Progress, ScrollArea, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { Anchor, Button, Code, Group, Modal, NavLink, Progress, ScrollArea, Stack, Switch, Text, TextInput, SegmentedControl } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import { api, type TelemetryState } from '../lib/api'
 import { reportProblem } from '../lib/telemetry'
@@ -87,6 +87,12 @@ function GeneralPanel() {
                 <Button size="xs" variant="default" loading={busy} onClick={() => bridge.check()}>Check for updates</Button>
                 <Anchor size="sm" ml={4} onClick={() => openExternal(u.releaseNotesUrl)}>Release notes</Anchor>
               </Group>
+              <div style={{ marginTop: 'var(--mantine-spacing-sm)' }}>
+                <Text size="sm">Channel</Text>
+                <SegmentedControl size="xs" mt={4} value={u.channel} onChange={(v) => void bridge.setChannel(v as 'stable' | 'canary')} aria-label="Update channel"
+                  data={[{ value: 'stable', label: 'Stable' }, { value: 'canary', label: 'Canary' }]} />
+                <Text size="xs" c="dimmed" mt={4}>{u.channel === 'canary' ? 'Early builds of what is coming next; they can break.' : 'Released versions. Coming from Canary, you stay on your build until a newer stable release.'}</Text>
+              </div>
               <Switch mt="sm" checked={u.auto} onChange={(e) => bridge.setAuto(e.currentTarget.checked)} label="Automatic updates"
                 description="Check at startup and every 24 hours. Turning this off does not stop updates already in progress or ready to install." />
             </>
