@@ -4,7 +4,7 @@ import { useAppearance, type Appearance } from '../../lib/theme'
 import { PageTitle } from './common'
 import { Icon } from '../Icon'
 
-const DOTS = ['#4c6ef5', '#12b886', '#f08c00', '#e8590c']
+const DOTS = ['#ad7061', '#5f9180', '#c29a55', '#647f9c']
 const OPTIONS: { value: Appearance; label: string; mode: string }[] = [
   { value: 'dark', label: 'Black', mode: 'Dark' },
   { value: 'light', label: 'White', mode: 'Light' },
@@ -13,9 +13,9 @@ const OPTIONS: { value: Appearance; label: string; mode: string }[] = [
 
 function Preview({ dark, compact }: { dark: boolean; compact?: boolean }) {
   return (
-    <div className="theme-preview" style={{ background: dark ? '#1a1a1a' : '#ffffff', color: dark ? '#e9ecef' : '#212529', border: `1px solid ${dark ? '#333' : '#e9ecef'}` }}>
-      <span className="aa">Aa<i style={{ color: dark ? '#748ffc' : '#4c6ef5' }}>ai</i></span>
-      {!compact && <span className="dots"><span style={{ background: dark ? '#424242' : '#e9ecef' }} />{DOTS.map((c) => <span key={c} style={{ background: c }} />)}</span>}
+    <div className="theme-preview" style={{ background: dark ? '#171e24' : '#fdfcfb', color: dark ? '#dcdbdc' : '#171e24', border: `1px solid ${dark ? '#2d353f' : '#e3e1e1'}` }}>
+      <span className="aa">Aa<i style={{ color: dark ? '#cf9282' : '#ad7061' }}>ai</i></span>
+      {!compact && <span className="dots"><span style={{ background: dark ? '#353e48' : '#e3e1e1' }} />{DOTS.map((c) => <span key={c} style={{ background: c }} />)}</span>}
     </div>
   )
 }

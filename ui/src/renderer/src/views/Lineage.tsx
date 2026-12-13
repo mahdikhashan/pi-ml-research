@@ -33,7 +33,7 @@ function layout(nodes: GNode[], edges: LEdge[], seeds: Set<string>,
   const rfNodes: Node[] = nodes.map((n) => {
     const p = g.node(n.id)
     const [w, h] = SIZE[n.kind] || [160, 30]
-    const c = KIND_COLOR[n.kind] || '#868e96'
+    const c = KIND_COLOR[n.kind] || '#8a8d94'
     const seed = seeds.has(n.id)
     const dim = !!highlight && !highlight.nodes.has(n.id)
     const onPath = !!highlight?.nodes.has(n.id)
@@ -53,14 +53,14 @@ function layout(nodes: GNode[], edges: LEdge[], seeds: Set<string>,
   })
   const rfEdges: Edge[] = edges.map((e) => {
     const sim = e.kind === 'similar_to'
-    const color = sim ? 'var(--pmr-muted)' : EDGE_COLOR[e.kind] || '#adb5bd'
+    const color = sim ? 'var(--pmr-muted)' : EDGE_COLOR[e.kind] || '#bdbcbf'
     const id = `${e.src}|${e.kind}|${e.dst}`
     const onPath = !!highlight?.edges.has(id)
     const dim = !!highlight && !onPath
     return {
       id, source: e.src, target: e.dst,
       label: sim ? `similar ${e.score != null ? e.score.toFixed(2) : ''}` : e.kind === 'uses' || e.kind === 'originates_in' ? undefined : e.kind.replace('_', ' '),
-      labelStyle: { fontSize: 9, fill: '#868e96' }, labelBgStyle: { fill: 'var(--pmr-surface)', fillOpacity: 0.8 },
+      labelStyle: { fontSize: 9, fill: '#8a8d94' }, labelBgStyle: { fill: 'var(--pmr-surface)', fillOpacity: 0.8 },
       style: { stroke: color, strokeWidth: onPath ? 2.6 : e.kind === 'extends' ? 2 : 1.1, strokeDasharray: sim ? '6 4' : e.kind === 'compares' ? '4 3' : undefined, opacity: dim ? 0.15 : 1 },
       markerEnd: sim ? undefined : { type: MarkerType.ArrowClosed, width: 12, height: 12, color }
     }
@@ -236,7 +236,7 @@ export function GraphPage() {
             onNodeDoubleClick={(_, n) => setL({ seeds: [...new Set([...effectiveSeeds, n.id])] })}
             onNodeContextMenu={(e, n) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, node: (n.data as any).node }) }}
             onPaneClick={() => { setMenu(null); s.select([]) }}>
-            <Background gap={24} color={dark ? '#333' : '#e9ecef'} />
+            <Background gap={24} color={dark ? '#2d353f' : '#e3e1e1'} />
             <Controls showInteractive={false} position="bottom-left" />
           </ReactFlow>
         )}

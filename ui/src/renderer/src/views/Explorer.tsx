@@ -173,7 +173,7 @@ export function PapersPage() {
   )
 }
 
-const STATUS_COLOR: Record<string, string> = { verified: '#12b886', partially_verified: '#fab005', no_consensus: '#fa5252' }
+const STATUS_COLOR: Record<string, string> = { verified: '#5f9180', partially_verified: '#c29a55', no_consensus: '#b94b55' }
 
 export function QuestionsPage() {
   // only what this reads: a whole-store subscription re-rendered it on every update anywhere
@@ -184,7 +184,7 @@ export function QuestionsPage() {
   // kept between renders: a new array would make the map rebuild everything it draws
   const points: Point[] = useMemo(() => s.questions.map((q) => ({
     id: q.id, x: q.map[0], y: q.map[1], radius: 4 + Math.sqrt(q.n_papers) * 3,
-    color: hexToRgb(STATUS_COLOR[q.status || ''] || '#adb5bd', q.origin === 'corpus' ? 150 : 230), strong: q.origin === 'analysis'
+    color: hexToRgb(STATUS_COLOR[q.status || ''] || '#bdbcbf', q.origin === 'corpus' ? 150 : 230), strong: q.origin === 'analysis'
   })), [s.questions])
   const names = useMemo(() => new Map(s.questions.map((q) => [q.id, q.label])), [s.questions])
   const rows = [...s.questions].sort((a, b) => (sort === 'checked' ? Number(b.answered) - Number(a.answered) : 0) || b.n_papers - a.n_papers)

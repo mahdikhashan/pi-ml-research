@@ -2,14 +2,14 @@
 @font-face { font-family: 'Inter'; font-style: normal; font-weight: 100 900; font-display: swap; src: url('./assets/fonts/inter-latin-wght-normal.woff2') format('woff2-variations'); }
 /* Colours follow the Mantine color scheme (Settings → Appearance): light values here, dark below. */
 :root, [data-mantine-color-scheme='light'] {
-  --pmr-border: #e9ecef; --pmr-muted: #868e96; --pmr-bg: #f8f9fa; --pmr-surface: #fff; --pmr-hover: #f1f3f5;
-  --pmr-selected: #edf2ff; --pmr-code-bg: #f8f9fa; --pmr-text-2: #495057; --pmr-faint: #f1f3f5; --pmr-evidence: #dbe4ff;
-  --pmr-tint: #f4f6ff; --pmr-overlay: rgba(255, 255, 255, .92); --pmr-shadow: rgba(0, 0, 0, .08); --pmr-accent: #4c6ef5;
+  --pmr-border: #e3e1e1; --pmr-muted: #7d8088; --pmr-bg: #f6f4f3; --pmr-surface: #fdfcfb; --pmr-hover: #eeedec;
+  --pmr-selected: #f3e3de; --pmr-code-bg: #f6f4f3; --pmr-text-2: #4a525c; --pmr-faint: #eeedec; --pmr-evidence: #eed3cb;
+  --pmr-tint: #f8efec; --pmr-overlay: rgba(253, 252, 251, .92); --pmr-shadow: rgba(23, 30, 36, .1); --pmr-accent: #ad7061;
 }
 [data-mantine-color-scheme='dark'] {
-  --pmr-border: #373737; --pmr-muted: #828282; --pmr-bg: #1a1a1a; --pmr-surface: #242424; --pmr-hover: #2e2e2e;
-  --pmr-selected: rgba(76, 110, 245, .22); --pmr-code-bg: #1f1f1f; --pmr-text-2: #b8b8b8; --pmr-faint: #2e2e2e; --pmr-evidence: #364fc7;
-  --pmr-tint: #262a3a; --pmr-overlay: rgba(36, 36, 36, .92); --pmr-shadow: rgba(0, 0, 0, .45); --pmr-accent: #748ffc;
+  --pmr-border: #2d353f; --pmr-muted: #8a8d94; --pmr-bg: #11171c; --pmr-surface: #171e24; --pmr-hover: #232c35;
+  --pmr-selected: rgba(207, 146, 130, .2); --pmr-code-bg: #141a20; --pmr-text-2: #bbbabd; --pmr-faint: #232c35; --pmr-evidence: #76483f;
+  --pmr-tint: #262426; --pmr-overlay: rgba(23, 30, 36, .92); --pmr-shadow: rgba(0, 0, 0, .45); --pmr-accent: #cf9282;
 }
 html, body, #root { height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--pmr-bg); }
@@ -130,7 +130,7 @@ body { background: var(--pmr-bg); }
 .matrix th.col { writing-mode: vertical-rl; transform: rotate(180deg); padding: 4px 2px; max-height: 140px; overflow: hidden; text-overflow: ellipsis; }
 .matrix td { width: 22px; height: 22px; text-align: center; border: 1px solid var(--pmr-faint); cursor: pointer; }
 .matrix td.gap { outline: 1px dashed var(--pmr-accent); outline-offset: -3px; }
-.matrix td.hl { outline: 2px solid #e8590c; outline-offset: -2px; }
+.matrix td.hl { outline: 2px solid #c07c52; outline-offset: -2px; }
 .ctx-menu { position: fixed; z-index: 1000; background: var(--pmr-surface); border: 1px solid var(--pmr-border); border-radius: 6px; box-shadow: 0 6px 18px var(--pmr-shadow); padding: 4px; min-width: 190px; }
 .ctx-menu button { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--mantine-color-text); padding: 6px 10px; font-size: 13px; border-radius: 4px; cursor: pointer; }
 .ctx-menu button:hover { background: var(--pmr-hover); }
@@ -160,7 +160,7 @@ body { background: var(--pmr-bg); }
 .release-notes :first-child { margin-top: 0; }
 .release-notes ul { padding-left: 20px; margin: 4px 0 10px; }
 .release-notes p { margin: 0 0 8px; }
-.release-notes code { font-size: 12px; background: #f1f3f5; padding: 1px 4px; border-radius: 3px; }
+.release-notes code { font-size: 12px; background: #eeedec; padding: 1px 4px; border-radius: 3px; }
 /* Update bar (UpdateBar.tsx): the window's first row, in the title-bar area next to the traffic lights.
    #root stacks it, the top bar and .shell as a column, so the extra row never overflows the window. */
 #root { display: flex; flex-direction: column; }
@@ -320,9 +320,9 @@ body { background: var(--pmr-bg); }
 .pdf-zoom { position: absolute; left: 14px; bottom: 16px; z-index: 6; padding: 3px 9px; border: 1px solid var(--pmr-border); border-radius: 999px; background: var(--mantine-color-body); font-size: 12px; box-shadow: 0 2px 8px rgba(0, 0, 0, .12); }
 .pdf-page { position: relative; width: 100%; background: #fff; border: 1px solid var(--pmr-border); }
 .pdf-page img { display: block; width: 100%; height: 100%; }
-.pdf-highlight { position: absolute; background: #ffd43b; opacity: .42; mix-blend-mode: multiply; border-radius: 2px; }
+.pdf-highlight { position: absolute; background: #e0bd7a; opacity: .42; mix-blend-mode: multiply; border-radius: 2px; }
 .pdf-highlight.current { opacity: .7; }
-.pdf-mark { background: color-mix(in srgb, #ffd43b 38%, transparent); }
+.pdf-mark { background: color-mix(in srgb, #e0bd7a 38%, transparent); }
 .chat-inline-pdf { display: inline-flex; align-items: center; gap: 3px; margin: 0 2px; padding: 0 6px 1px; border: 1px solid var(--pmr-border); border-radius: 999px;
   background: transparent; color: var(--pmr-muted); font: inherit; font-size: .8em; line-height: 1.6; vertical-align: baseline; text-decoration: none; cursor: pointer; }
 .chat-inline-pdf:hover { background: var(--pmr-hover); color: var(--mantine-color-text); }
@@ -350,35 +350,35 @@ html.not-mac .topbar, html.not-mac .update-bar { padding-left: 12px; }
 /* The interactive PDF layer (components/PdfAi.tsx). Pages are white in both themes, so these colours are fixed. */
 .pdf-magic { position: absolute; right: 18px; bottom: 16px; display: flex; align-items: center; gap: 8px; z-index: 6; }
 .pdf-magic-status { background: var(--pmr-surface); border: 1px solid var(--pmr-border); border-radius: 999px; padding: 3px 10px; box-shadow: 0 2px 8px var(--pmr-shadow); max-width: 260px; }
-.pdf-magic-btn { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, #4c6ef5, #9c36b5); box-shadow: 0 4px 14px rgba(120, 60, 200, .45); }
+.pdf-magic-btn { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, #ad7061, #7d749f); box-shadow: 0 4px 14px rgba(143, 100, 110, .45); }
 .pdf-magic-btn:hover { filter: brightness(1.08); }
 .pdf-magic-btn.busy { background-size: 200% 200%; animation: pmr-magic 1.4s linear infinite; }
 @keyframes pmr-magic { 0% { filter: hue-rotate(0deg); } 50% { filter: hue-rotate(45deg) brightness(1.15); } 100% { filter: hue-rotate(0deg); } }
 /* while the paper is being read, a shimmer sweeps the whole viewer (the button stays above it) */
 .pdf-viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
 .pdf-viewer.reading::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 5;
-  background: linear-gradient(105deg, transparent 30%, rgba(124, 93, 250, .14) 43%, rgba(77, 171, 247, .24) 50%, rgba(124, 93, 250, .14) 57%, transparent 70%);
+  background: linear-gradient(105deg, transparent 30%, rgba(143, 115, 150, .14) 43%, rgba(207, 146, 130, .24) 50%, rgba(143, 115, 150, .14) 57%, transparent 70%);
   background-size: 260% 100%; animation: pmr-shimmer 1.5s linear infinite; }
 @keyframes pmr-shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
 @media (prefers-reduced-motion: reduce) { .pdf-viewer.reading::after, .pdf-magic-btn.busy { animation: none; } }
 .pdf-ai { position: absolute; border: 0; padding: 0; margin: 0; background: transparent; display: block; }
-.pdf-ai.code { background: rgba(250, 82, 82, .22); border-bottom: 2px solid #e03131; cursor: pointer; z-index: 3; }
-.pdf-ai.question { background: rgba(151, 117, 250, .24); border-radius: 2px; }
-.pdf-ai.contribution { background: rgba(64, 192, 87, .22); border-radius: 2px; }
-.pdf-ai.cite { cursor: pointer; border-bottom: 1.5px solid #1c7ed6; z-index: 3; }
-.pdf-ai.cite:hover { background: rgba(28, 126, 214, .18); }
-.pdf-ai.author { cursor: pointer; border-bottom: 1.5px dotted #7048e8; z-index: 3; }
-.pdf-ai.author:hover { background: rgba(112, 72, 232, .16); }
+.pdf-ai.code { background: rgba(185, 75, 85, .22); border-bottom: 2px solid #b94b55; cursor: pointer; z-index: 3; }
+.pdf-ai.question { background: rgba(143, 115, 150, .24); border-radius: 2px; }
+.pdf-ai.contribution { background: rgba(113, 150, 114, .24); border-radius: 2px; }
+.pdf-ai.cite { cursor: pointer; border-bottom: 1.5px solid #647f9c; z-index: 3; }
+.pdf-ai.cite:hover { background: rgba(100, 127, 156, .18); }
+.pdf-ai.author { cursor: pointer; border-bottom: 1.5px dotted #8f7396; z-index: 3; }
+.pdf-ai.author:hover { background: rgba(143, 115, 150, .16); }
 .pdf-ai.region { border: 1.5px solid; border-radius: 4px; z-index: 2; }
-.pdf-ai.region.figure { border-color: #1c7ed6; } .pdf-ai.region.table { border-color: #0ca678; }
-.pdf-ai.region.formula { border-color: #ae3ec9; } .pdf-ai.region.algorithm { border-color: #e8590c; }
-.pdf-ai.region:hover { background: rgba(77, 171, 247, .08); }
-.pdf-ai-ask { position: absolute; bottom: 100%; right: -1.5px; display: none; align-items: center; gap: 4px; border: 0; border-radius: 6px 6px 0 0; padding: 2px 7px; font-size: 11px; color: #fff; background: #4c6ef5; cursor: pointer; white-space: nowrap; }
+.pdf-ai.region.figure { border-color: #647f9c; } .pdf-ai.region.table { border-color: #5f9180; }
+.pdf-ai.region.formula { border-color: #7d749f; } .pdf-ai.region.algorithm { border-color: #c07c52; }
+.pdf-ai.region:hover { background: rgba(100, 127, 156, .08); }
+.pdf-ai-ask { position: absolute; bottom: 100%; right: -1.5px; display: none; align-items: center; gap: 4px; border: 0; border-radius: 6px 6px 0 0; padding: 2px 7px; font-size: 11px; color: #fff; background: #ad7061; cursor: pointer; white-space: nowrap; }
 .pdf-ai.region:hover .pdf-ai-ask, .pdf-ai.region:focus-within .pdf-ai-ask { display: inline-flex; }
 .graph-edge { stroke: var(--pmr-muted); stroke-width: 1.2; } .graph-edge.faint { opacity: .35; }
 .graph-node { cursor: pointer; } .graph-node text { font-size: 10px; fill: var(--mantine-color-text); }
 .graph-node.paper rect { fill: var(--pmr-hover); stroke: var(--pmr-accent); } .graph-node.co circle { fill: var(--pmr-muted); }
-.graph-self { fill: #7048e8; } .graph-self-label { font-size: 12px; font-weight: 600; fill: var(--mantine-color-text); }
+.graph-self { fill: #8f7396; } .graph-self-label { font-size: 12px; font-weight: 600; fill: var(--mantine-color-text); }
 /* Maths in chat replies (KaTeX): a wide formula scrolls inside the message instead of stretching it. */
 .chat-msg .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; margin: 8px 0; }
 .chat-msg .katex { font-size: 1.05em; }
@@ -393,12 +393,12 @@ html.not-mac .topbar, html.not-mac .update-bar { padding-left: 12px; }
 .pdf-page { container-type: inline-size; }
 .pdf-text { position: absolute; inset: 0; overflow: hidden; z-index: 1; }
 .pdf-text span { position: absolute; display: block; white-space: pre; overflow: hidden; color: transparent; line-height: 1; cursor: text; user-select: text; }
-.pdf-text span::selection { background: rgba(77, 171, 247, .35); }
+.pdf-text span::selection { background: rgba(207, 146, 130, .35); }
 .pdf-ai.question, .pdf-ai.contribution, .pdf-highlight { pointer-events: none; }
 /* A reference to the paper in a reply, and the place it points to blinking in the PDF. */
 .chat-pdf-ref { border: 0; padding: 0; background: none; font: inherit; color: var(--pmr-accent); text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
 .chat-pdf-ref:hover { text-decoration-style: solid; }
-.pdf-flash { position: absolute; z-index: 4; pointer-events: none; border: 2px solid #f08c00; border-radius: 4px; background: rgba(255, 212, 59, .32); animation: pmr-flash .7s ease-in-out 4 both; }
+.pdf-flash { position: absolute; z-index: 4; pointer-events: none; border: 2px solid #c29a55; border-radius: 4px; background: rgba(224, 189, 122, .32); animation: pmr-flash .7s ease-in-out 4 both; }
 @keyframes pmr-flash { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
 .author-paper { display: block; width: 100%; text-align: left; padding: 2px 6px; border-radius: 6px; }
 .author-paper:hover, .author-paper[aria-expanded="true"] { background: var(--pmr-hover); }

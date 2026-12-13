@@ -100,7 +100,7 @@ function StepList() {
     // newest, the vertical mirror of that, so flip the row order and mirror each row's halves: top gets
     // the old bottom segments and vice versa, with each segment's ends swapped.
     const flip = (s: LaneSeg): LaneSeg => ({ from: s.to, to: s.from, color: s.color })
-    const l = layoutLanes(newestFirst(t.steps).map((s) => ({ id: s.id, parents: s.parents.filter((p) => byId.has(p)), color: colors[s.branch] ?? '#868e96' })),
+    const l = layoutLanes(newestFirst(t.steps).map((s) => ({ id: s.id, parents: s.parents.filter((p) => byId.has(p)), color: colors[s.branch] ?? '#8a8d94' })),
       (id) => colors[byId.get(id)?.branch ?? ''])
     return { rows: l.rows.map((r) => ({ ...r, top: r.bottom.map(flip), bottom: r.top.map(flip) })).reverse(), lanes: l.lanes }
   }, [t, colors])

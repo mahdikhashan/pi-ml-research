@@ -16,7 +16,7 @@ export const KIND_LABEL: Record<string, string> = {
 }
 export const BRANCH_ICON: Record<string, IconName> = { main: 'branch', question: 'question', method: 'method', dataset: 'dataset', eval: 'eval', branch: 'branch' }
 
-const PALETTE = ['#4c6ef5', '#12b886', '#f08c00', '#e64980', '#15aabf', '#7950f2', '#82c91e', '#fd7e14', '#228be6', '#be4bdb']
+const PALETTE = ['#ad7061', '#5f9180', '#c29a55', '#b96f82', '#5a8f9c', '#7d749f', '#8c9a5f', '#c07c52', '#647f9c', '#8f7396']
 
 /** Branch name → colour; main first, then the order the backend lists them in. */
 export function branchColors(t: Trajectory | null): Record<string, string> {

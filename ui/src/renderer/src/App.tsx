@@ -3,6 +3,7 @@ import { Notifications, notifications } from '@mantine/notifications'
 import { useEffect, useState } from 'react'
 import { PaperDrawer } from './components/PaperDrawer'
 import { TopBar } from './components/TopBar'
+import { MANTINE_COLORS } from './lib/palette'
 import { UpdateBar } from './components/UpdateBar'
 import { WhatsNewModal } from './components/Updates'
 import { connectWs, initApi } from './lib/api'
@@ -16,7 +17,11 @@ import { TrajContextMenu } from './views/trajectory/ContextMenu'
 import { Welcome } from './views/Welcome'
 
 const theme = createTheme({
-  primaryColor: 'indigo',
+  primaryColor: 'indigo', // clay: lib/palette.ts
+  colors: MANTINE_COLORS,
+  primaryShade: { light: 7, dark: 7 },
+  white: '#fdfcfb',
+  black: '#171e24',
   defaultRadius: 'sm',
   fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
   // Every modal in the app shares the model picker's look: centered, rounded, dimmed backdrop, pop-in.

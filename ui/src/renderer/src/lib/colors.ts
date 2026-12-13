@@ -1,14 +1,15 @@
-// One accent (indigo) on a neutral palette; muted categorical colours for categories and node kinds.
-export const ACCENT = '#4c6ef5'
+// One accent (clay) on the slate-and-silver palette of lib/palette.ts; muted categorical colours for categories and
+// node kinds.
+export const ACCENT = '#ad7061'
 export const KIND_COLOR: Record<string, string> = {
-  paper: '#4c6ef5', method: '#12b886', dataset: '#f08c00', task: '#ae3ec9', question: '#e8590c', ref: '#adb5bd'
+  paper: '#647f9c', method: '#5f9180', dataset: '#c29a55', task: '#8f7396', question: '#c07c52', ref: '#bdbcbf'
 }
 export const EDGE_COLOR: Record<string, string> = {
-  introduces: '#12b886', uses: '#868e96', extends: '#4c6ef5', compares: '#ced4da', originates_in: '#495057',
-  evaluates_on: '#f08c00', cites: '#91a7ff', addresses: '#d0bfff', asks: '#ffa94d', similar_to: '#dee2e6'
+  introduces: '#5f9180', uses: '#8a8d94', extends: '#647f9c', compares: '#d4d2d3', originates_in: '#5c636d',
+  evaluates_on: '#c29a55', cites: '#93a7bd', addresses: '#bcabc0', asks: '#dcaa9c', similar_to: '#e3e1e1'
 }
-const CAT = ['#5c7cfa', '#20c997', '#fab005', '#e64980', '#15aabf', '#82c91e', '#fd7e14', '#7950f2', '#40c057', '#228be6',
-  '#f06595', '#94d82d', '#ff922b', '#be4bdb', '#38d9a9', '#ffd43b', '#4dabf7', '#a9e34b', '#ff8787', '#9775fa']
+const CAT = ['#6f8fb3', '#6fa597', '#d2a868', '#c2748a', '#5f9aa8', '#96a66b', '#cf8a5f', '#8b7fb0', '#7fa87c', '#5b7f9e',
+  '#d693a0', '#adb87a', '#e0a37a', '#a57ba3', '#84bfae', '#e0c083', '#8db3d1', '#c3cc95', '#dd918c', '#a99bc9']
 const cache = new Map<string, string>()
 /** Assign palette colours by category rank (largest first) so neighbours never collide. */
 export function setCategoryOrder(names: string[]): void {
@@ -16,7 +17,7 @@ export function setCategoryOrder(names: string[]): void {
   names.filter((n) => n && n !== 'Unsorted').forEach((n, i) => cache.set(n, CAT[i % CAT.length]))
 }
 export function categoryColor(name: string | undefined): string {
-  if (!name || name === 'Unsorted') return '#adb5bd'
+  if (!name || name === 'Unsorted') return '#bdbcbf'
   if (!cache.has(name)) cache.set(name, CAT[cache.size % CAT.length])
   return cache.get(name)!
 }

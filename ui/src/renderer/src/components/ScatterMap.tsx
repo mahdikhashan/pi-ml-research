@@ -143,7 +143,7 @@ export function ScatterMap({ points, selection, focused, labels, links, names, s
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
         onPointerLeave={() => { if (!press.current) { map.current?.setHover(null); setHover(null) } }}
         onDoubleClick={(e) => { const [x, y] = local(e as unknown as React.PointerEvent); map.current?.zoomAt(x, y, 2) }} />
-      {box && <div style={{ position: 'absolute', pointerEvents: 'none', left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0), border: '1px dashed #4c6ef5', background: 'rgba(76,110,245,.08)' }} />}
+      {box && <div style={{ position: 'absolute', pointerEvents: 'none', left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0), border: '1px dashed var(--pmr-accent)', background: 'rgba(173,112,97,.1)' }} />}
       <div ref={card} className="hover-card" style={{ left: 0, top: 0, display: hover && !boxMode ? undefined : 'none' }}>{hover && renderHover(hover)}</div>
       <Group gap={4} style={{ position: 'absolute', right: 8, bottom: 8, zIndex: 4 }}>
         {onBoxSelect && (

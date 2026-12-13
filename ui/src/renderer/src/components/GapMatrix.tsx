@@ -53,7 +53,7 @@ export function GapMatrix({ paperIds }: { paperIds: string[] | null }) {
                     return (
                       <Tooltip key={c.id} label={x ? `${r.label} × ${c.label}: ${x.count} paper(s)` : `${r.label} × ${c.label}: none`} openDelay={300}>
                         <td className={`${gap ? 'gap' : ''}${hl ? ' hl' : ''}`}
-                          style={{ background: x ? `rgba(76,110,245,${0.15 + 0.75 * (x.count / max)})` : undefined, color: x && x.count / max > 0.5 ? '#fff' : 'var(--pmr-text-2)' }}
+                          style={{ background: x ? `rgba(173,112,97,${0.15 + 0.75 * (x.count / max)})` : undefined, color: x && x.count / max > 0.5 ? '#fff' : 'var(--pmr-text-2)' }}
                           onClick={() => x ? s.select(x.papers) : askChat(`Gap check: “${r.label}” (${r.id}) has never been used with “${c.label}” (${c.id}) among the papers in view. Is this a real, worthwhile gap? Check related work.`)}>
                           {x ? x.count : ''}
                         </td>

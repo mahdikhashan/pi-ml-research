@@ -46,8 +46,8 @@ type Rgba = [number, number, number, number]
 const css = ([r, g, b]: Rgba, a: number) => `rgba(${r}, ${g}, ${b}, ${a})`
 
 interface Theme { field: string; link: string; dot: Rgba; dotStrong: Rgba; name: string; accent: Rgba; focus: Rgba }
-const DARK: Theme = { field: '#1f2229', link: 'rgba(160, 166, 178, 0.32)', dot: [150, 156, 168, 255], dotStrong: [206, 211, 219, 255], name: 'rgba(214, 218, 226, 0.9)', accent: [116, 143, 252, 255], focus: [253, 126, 20, 255] }
-const LIGHT: Theme = { field: '#f7f8fa', link: 'rgba(90, 98, 112, 0.28)', dot: [150, 157, 168, 255], dotStrong: [96, 104, 116, 255], name: 'rgba(52, 58, 64, 0.9)', accent: [76, 110, 245, 255], focus: [232, 89, 12, 255] }
+const DARK: Theme = { field: '#171e24', link: 'rgba(168, 169, 174, 0.3)', dot: [150, 154, 162, 255], dotStrong: [207, 204, 204, 255], name: 'rgba(220, 219, 220, 0.9)', accent: [207, 146, 130, 255], focus: [224, 189, 122, 255] }
+const LIGHT: Theme = { field: '#f8f6f5', link: 'rgba(92, 99, 109, 0.28)', dot: [154, 156, 162, 255], dotStrong: [92, 99, 109, 255], name: 'rgba(45, 53, 63, 0.9)', accent: [173, 112, 97, 255], focus: [192, 124, 82, 255] }
 
 export class MapCanvas {
   private ctx: CanvasRenderingContext2D
