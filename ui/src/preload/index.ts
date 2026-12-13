@@ -10,7 +10,7 @@ contextBridge.exposeInMainWorld('pmr', {
   pickPdfs: (): Promise<string[]> => ipcRenderer.invoke('pick-pdfs'),
   openExternal: (url: string) => ipcRenderer.invoke('open-external', url),
   pathForFile: (f: File): string => webUtils.getPathForFile(f),
-  setTheme: (theme: 'system' | 'light' | 'dark') => ipcRenderer.invoke('theme:set', theme),
+  setTheme: (theme: 'system' | 'light' | 'dark', background?: string) => ipcRenderer.invoke('theme:set', theme, background),
   openDataFolder: (): Promise<string> => ipcRenderer.invoke('open-data-folder'),
   // Provider API keys: the renderer can list providers with a key, set and delete; it never reads a key.
   secrets: {

@@ -36,7 +36,7 @@ body { background: var(--pmr-bg); }
 .paper-item:hover { background: var(--pmr-hover); }
 .paper-item.selected { background: var(--pmr-selected); }
 .hover-card { position: absolute; pointer-events: none; z-index: 5; max-width: 320px; background: var(--pmr-surface); color: var(--mantine-color-text); border: 1px solid var(--pmr-border); border-radius: 6px; padding: 8px 10px; box-shadow: 0 4px 12px var(--pmr-shadow); font-size: 12px; }
-.chat-msg { padding: 4px 10px; font-size: 14px; line-height: 1.65; }
+.chat-msg { padding: 4px 10px; font-family: var(--pmr-read-font, inherit); font-size: var(--pmr-read-size, 14px); line-height: 1.65; }
 .chat-user-row { align-self: flex-end; max-width: 82%; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 /* the time and copy button under your own message: shown when you point at it or tab to it */
 .chat-user-meta { display: flex; align-items: center; gap: 6px; opacity: 0; transition: opacity .12s; }
@@ -205,7 +205,7 @@ body { background: var(--pmr-bg); }
 .feed { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; min-width: 0; background: var(--pmr-surface); }
 /* Mantine ScrollArea's content div defaults to display: table (max-content width); force block so .feed-col centers. */
 .feed-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-.feed-col { width: 100%; max-width: 780px; margin: 0 auto; padding: 0 clamp(14px, 5%, 56px); box-sizing: border-box; overflow-wrap: break-word; }
+.feed-col { width: 100%; max-width: var(--pmr-feed-width, 780px); margin: 0 auto; padding: 0 clamp(14px, 5%, 56px); box-sizing: border-box; overflow-wrap: break-word; }
 .feed-items { display: flex; flex-direction: column; gap: 18px; padding: 18px 0 32px; }
 .feed-step, .feed-job { display: flex; align-items: center; gap: 8px; padding: 3px 8px; font-size: 12.5px; color: var(--pmr-muted); border-radius: 6px; }
 .feed-step { cursor: pointer; }
@@ -350,7 +350,7 @@ html.not-mac .topbar, html.not-mac .update-bar { padding-left: 12px; }
 /* The interactive PDF layer (components/PdfAi.tsx). Pages are white in both themes, so these colours are fixed. */
 .pdf-magic { position: absolute; right: 18px; bottom: 16px; display: flex; align-items: center; gap: 8px; z-index: 6; }
 .pdf-magic-status { background: var(--pmr-surface); border: 1px solid var(--pmr-border); border-radius: 999px; padding: 3px 10px; box-shadow: 0 2px 8px var(--pmr-shadow); max-width: 260px; }
-.pdf-magic-btn { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, #ad7061, #7d749f); box-shadow: 0 4px 14px rgba(143, 100, 110, .45); }
+.pdf-magic-btn { width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; background: linear-gradient(135deg, var(--pmr-accent), #7d749f); box-shadow: 0 4px 14px rgba(143, 100, 110, .45); }
 .pdf-magic-btn:hover { filter: brightness(1.08); }
 .pdf-magic-btn.busy { background-size: 200% 200%; animation: pmr-magic 1.4s linear infinite; }
 @keyframes pmr-magic { 0% { filter: hue-rotate(0deg); } 50% { filter: hue-rotate(45deg) brightness(1.15); } 100% { filter: hue-rotate(0deg); } }
@@ -373,7 +373,7 @@ html.not-mac .topbar, html.not-mac .update-bar { padding-left: 12px; }
 .pdf-ai.region.figure { border-color: #647f9c; } .pdf-ai.region.table { border-color: #5f9180; }
 .pdf-ai.region.formula { border-color: #7d749f; } .pdf-ai.region.algorithm { border-color: #c07c52; }
 .pdf-ai.region:hover { background: rgba(100, 127, 156, .08); }
-.pdf-ai-ask { position: absolute; bottom: 100%; right: -1.5px; display: none; align-items: center; gap: 4px; border: 0; border-radius: 6px 6px 0 0; padding: 2px 7px; font-size: 11px; color: #fff; background: #ad7061; cursor: pointer; white-space: nowrap; }
+.pdf-ai-ask { position: absolute; bottom: 100%; right: -1.5px; display: none; align-items: center; gap: 4px; border: 0; border-radius: 6px 6px 0 0; padding: 2px 7px; font-size: 11px; color: #fff; background: var(--pmr-accent); cursor: pointer; white-space: nowrap; }
 .pdf-ai.region:hover .pdf-ai-ask, .pdf-ai.region:focus-within .pdf-ai-ask { display: inline-flex; }
 .graph-edge { stroke: var(--pmr-muted); stroke-width: 1.2; } .graph-edge.faint { opacity: .35; }
 .graph-node { cursor: pointer; } .graph-node text { font-size: 10px; fill: var(--mantine-color-text); }
@@ -417,3 +417,11 @@ body.popout { margin: 0; overflow: hidden; }
 .center-view.hidden { position: absolute; inset: 0; visibility: hidden; pointer-events: none; }
 /* Long conversations: messages out of view are not laid out or painted (their size is remembered once seen). */
 .feed-items > .chat-msg, .feed-items > .chat-user-row { content-visibility: auto; contain-intrinsic-size: auto 160px; }
+
+/* theme colours for the text of a reply, and the reading options (Settings → Appearance) */
+.chat-msg.assistant strong { color: var(--pmr-bold, inherit); }
+.chat-msg.assistant em { color: var(--pmr-italic, inherit); }
+.chat-msg.assistant :not(pre) > code { color: var(--pmr-code, inherit); }
+.chat-msg h1, .chat-msg h2, .chat-msg h3, .chat-msg h4 { font-weight: var(--pmr-heading-weight, 700); }
+code, pre { font-variant-ligatures: var(--pmr-ligatures, none); }
+.react-flow { --xy-background-color: var(--pmr-bg); --xy-node-background-color: var(--pmr-surface); --xy-node-color: var(--mantine-color-text); }

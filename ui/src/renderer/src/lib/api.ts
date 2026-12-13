@@ -26,7 +26,7 @@ export interface Bridge {
   pathForFile: (f: File) => string
   updates?: UpdatesBridge
   /** Native title bar and window background follow the app's appearance. */
-  setTheme?: (theme: 'system' | 'light' | 'dark') => Promise<void>
+  setTheme?: (theme: 'system' | 'light' | 'dark', background?: string) => Promise<void>
   /** Opens the backend's data folder in Finder; resolves to an error message or ''. */
   openDataFolder?: () => Promise<string>
   /** Provider API keys, kept encrypted by the main process. Keys are write-only from here. */
