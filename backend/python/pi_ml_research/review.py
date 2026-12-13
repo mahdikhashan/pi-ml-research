@@ -50,6 +50,21 @@ def start(ws: Workspace, paper_id: str) -> dict:
 
 
 def answer(ws: Workspace, run_id: str, answers: dict) -> dict:
+    """The agent's answer to a paused step. The plan is not its to accept: `checks` only comes from `approve`."""
+    if "checks" in answers:
+        raise ValueError("Only the researcher accepts the plan, with the buttons under your reply. End your turn.")
+    return _resume(ws, run_id, answers)
+
+
+def approve(ws: Workspace, run_id: str, checks: list[str]) -> dict:
+    """The researcher's accepted plan (the chat's plan card)."""
+    checks = [c.strip() for c in checks if c.strip()]
+    if not checks:
+        raise ValueError("The plan needs at least one check.")
+    return _resume(ws, run_id, {"checks": checks})
+
+
+def _resume(ws: Workspace, run_id: str, answers: dict) -> dict:
     if not re.fullmatch(r"[0-9a-f]{8,64}", run_id):
         raise ValueError("not a run id")
     folder = ws.dir / "reviews"

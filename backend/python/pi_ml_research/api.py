@@ -943,6 +943,19 @@ def review_answer(slug: str, run_id: str, body: ReviewAnswer) -> dict:
         raise _pdf_error(e)
 
 
+class ReviewPlan(BaseModel):
+    checks: list[str]
+
+
+@app.post("/api/r/{slug}/review/{run_id}/plan")
+def review_plan(slug: str, run_id: str, body: ReviewPlan) -> dict:
+    ws = ws_or_404(slug)
+    try:
+        return review.approve(ws, run_id, body.checks)
+    except ValueError as e:
+        raise _pdf_error(e)
+
+
 @app.get("/api/r/{slug}/highlights")
 def list_highlights(slug: str, paper: str | None = None) -> dict:
     return {"highlights": highlights.load(ws_or_404(slug), paper)}

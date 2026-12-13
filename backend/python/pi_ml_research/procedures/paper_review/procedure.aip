@@ -21,9 +21,9 @@ reproducibility).""" {
   Next_Step approve
 }
 
-Task_Agent approve """This step is for the researcher, not for you. Show them the proposed checks as a numbered list,
-ask them to accept or change the plan, and END YOUR TURN. Resume only after they reply, with `checks`:
-the list as they want it.""" {
+Task_Agent approve """This step is the researcher's, not yours: the app shows them the plan as a card with buttons to
+accept, edit or replan. Do not list the checks and do not answer this step. Say in one sentence that the plan is
+ready, then END YOUR TURN.""" {
   Read proposed_checks
   Produce checks: list
   Next_Step each_check
