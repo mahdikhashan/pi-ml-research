@@ -5,7 +5,7 @@ import { useElementSize } from '@mantine/hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { categoryColor, hexToRgb } from '../lib/colors'
 import { MapCanvas, type MapPoint } from '../lib/mapCanvas'
-import { useIsDark } from '../lib/theme'
+import { useTheme } from '../lib/theme'
 import { Icon } from './Icon'
 
 export type Point = MapPoint
@@ -34,7 +34,7 @@ const CLICK_SLOP = 4 // px a press may move and still be a click
 
 export function ScatterMap({ points, selection, focused, labels, links, names, sized, renderHover, onClick, onBoxSelect, onBounds, fitKey }: Props) {
   const { ref, width, height } = useElementSize()
-  const dark = useIsDark()
+  const theme = useTheme()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const map = useRef<MapCanvas | null>(null)
   const [hover, setHover] = useState<string | null>(null)
@@ -71,7 +71,7 @@ export function ScatterMap({ points, selection, focused, labels, links, names, s
       .sort((a, b) => (size.get(b.color.slice(0, 3).join(',') + ',230') ?? 0) - (size.get(a.color.slice(0, 3).join(',') + ',230') ?? 0))
   }, [labels, points])
   useEffect(() => { map.current?.setData({ points, links: links ?? [], regions, names, sized }) }, [points, links, regions, names, sized])
-  useEffect(() => { map.current?.setTheme(dark) }, [dark])
+  useEffect(() => { map.current?.setTheme(theme) }, [theme])
   useEffect(() => { map.current?.setMarks(selection, focused ?? null) }, [selection, focused])
   useEffect(() => { if (width && height) map.current?.resize(width, height) }, [width, height])
   useEffect(() => {

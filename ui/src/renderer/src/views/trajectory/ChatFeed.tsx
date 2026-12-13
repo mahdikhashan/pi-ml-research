@@ -3,6 +3,7 @@
 // time (new steps/jobs land after the messages they follow). A step row expands inline with
 // Step / Changes / Snapshot. The composer sits at the bottom: "+" adds papers or images, a
 // review/research mode switch and the chat model picker, and the send button lives inside the box.
+import { useAppearance } from '../../lib/theme'
 import { copyText } from '../../lib/popout'
 import { ActionIcon, Badge, Button, CloseButton, Group, Loader, Menu, Select, Stack, Text, Textarea, Tooltip } from '@mantine/core'
 import { memo, createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -561,9 +562,10 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
 
 /** The model's reasoning for one stretch of the turn: collapsed when done, open while it streams. */
 function ThinkingBlock({ text, live }: { text: string; live: boolean }) {
-  const [open, setOpen] = useState(live)
+  const expand = useAppearance((s) => s.reading.expandThinking)
+  const [open, setOpen] = useState(live || expand)
   const touched = useRef(false)
-  useEffect(() => { if (!touched.current) setOpen(live) }, [live])
+  useEffect(() => { if (!touched.current) setOpen(live || expand) }, [live, expand])
   const toggle = () => { touched.current = true; setOpen((o) => !o) }
   return (
     <div className="chat-thinking">
@@ -726,7 +728,9 @@ function ProposalAsk({ call, open, first }: { call: Extract<ChatPart, { kind: 't
 
 /** One tool call, inline in the turn: spinner while it runs, then its duration and error state. */
 function ToolRow({ t }: { t: Extract<ChatPart, { kind: 'tool' }> }) {
-  const [open, setOpen] = useState(false)
+  const expand = useAppearance((s) => s.reading.expandTools)
+  const [open, setOpen] = useState(expand)
+  useEffect(() => { setOpen(expand) }, [expand])
   const state = !t.done
     ? <Loader size={10} color="gray" />
     : t.is_error

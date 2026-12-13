@@ -236,7 +236,7 @@ export function GraphPage() {
             onNodeDoubleClick={(_, n) => setL({ seeds: [...new Set([...effectiveSeeds, n.id])] })}
             onNodeContextMenu={(e, n) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, node: (n.data as any).node }) }}
             onPaneClick={() => { setMenu(null); s.select([]) }}>
-            <Background gap={24} color={dark ? '#2d353f' : '#e3e1e1'} />
+            <Background gap={24} color="var(--pmr-border)" />
             <Controls showInteractive={false} position="bottom-left" />
           </ReactFlow>
         )}

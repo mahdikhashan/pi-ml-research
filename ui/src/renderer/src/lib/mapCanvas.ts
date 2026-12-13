@@ -10,6 +10,10 @@
 // The look (dark field, faint links, soft coloured regions with their names, labels that fade in as you zoom)
 // follows learnharness's knowledge graph; the code is our own.
 
+import { hexToRgb } from './colors'
+import { mix, rgba } from './palette'
+import type { Theme as AppTheme } from './themes'
+
 export interface MapPoint {
   id: string
   x: number
@@ -46,8 +50,7 @@ type Rgba = [number, number, number, number]
 const css = ([r, g, b]: Rgba, a: number) => `rgba(${r}, ${g}, ${b}, ${a})`
 
 interface Theme { field: string; link: string; dot: Rgba; dotStrong: Rgba; name: string; accent: Rgba; focus: Rgba }
-const DARK: Theme = { field: '#171e24', link: 'rgba(168, 169, 174, 0.3)', dot: [150, 154, 162, 255], dotStrong: [207, 204, 204, 255], name: 'rgba(220, 219, 220, 0.9)', accent: [207, 146, 130, 255], focus: [224, 189, 122, 255] }
-const LIGHT: Theme = { field: '#f8f6f5', link: 'rgba(92, 99, 109, 0.28)', dot: [154, 156, 162, 255], dotStrong: [92, 99, 109, 255], name: 'rgba(45, 53, 63, 0.9)', accent: [173, 112, 97, 255], focus: [192, 124, 82, 255] }
+const START: Theme = { field: '#171e24', link: 'rgba(138, 141, 148, 0.3)', dot: [138, 141, 148, 255], dotStrong: [200, 200, 202, 255], name: 'rgba(220, 219, 220, 0.9)', accent: [192, 130, 114, 255], focus: [200, 162, 94, 255] }
 
 export class MapCanvas {
   private ctx: CanvasRenderingContext2D
@@ -55,7 +58,8 @@ export class MapCanvas {
   private h = 0
   private data: MapData = { points: [], links: [], regions: [] }
   private byId = new Map<string, MapPoint>()
-  private theme = LIGHT
+  private theme = START
+  private dark = true
   private selection: ReadonlySet<string> = new Set()
   private focused: string | null = null
   private hover: string | null = null
@@ -76,7 +80,12 @@ export class MapCanvas {
     this.ctx = canvas.getContext('2d')!
   }
 
-  setTheme(dark: boolean) { this.theme = dark ? DARK : LIGHT; this.rebuild() }
+  setTheme({ mode, colors: c }: AppTheme) {
+    const dot = (hex: string) => hexToRgb(hex)
+    this.theme = { field: c.background, link: rgba(c.muted, 0.3), dot: dot(c.muted), dotStrong: dot(mix(c.muted, c.text, 0.65)), name: rgba(c.text, 0.9), accent: dot(c.accent), focus: dot(c.warning) }
+    this.dark = mode === 'dark'
+    this.rebuild()
+  }
   setMarks(selection: ReadonlySet<string>, focused: string | null) { this.selection = selection; this.focused = focused; this.draw() }
 
   setData(data: MapData) {
@@ -224,7 +233,7 @@ export class MapCanvas {
     ctx.setTransform(dpr * cam.k, 0, 0, dpr * cam.k, dpr * cam.x, dpr * cam.y)
     if (this.regions) {
       const r = this.regions
-      ctx.globalAlpha = theme === DARK ? 0.9 : 0.55
+      ctx.globalAlpha = this.dark ? 0.9 : 0.55
       ctx.imageSmoothingEnabled = true
       ctx.drawImage(r.image, r.x, r.y, r.w, r.h)
       ctx.globalAlpha = 1
@@ -281,7 +290,7 @@ export class MapCanvas {
         const box: [number, number, number, number] = [x - half, y - 11, x + half, y + 11]
         if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue
         taken.push(box)
-        ctx.fillStyle = css(lighten(r.color, theme === DARK ? 0.35 : -0.25), 0.95 * regionNames)
+        ctx.fillStyle = css(lighten(r.color, this.dark ? 0.35 : -0.25), 0.95 * regionNames)
         ctx.fillText(r.text, x, y)
       }
     }

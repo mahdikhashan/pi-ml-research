@@ -22,16 +22,19 @@ const secrets = createSecrets(app.getPath('userData'), safeStorage, (m) => proce
 // the window background match from the first frame.
 type ThemeSource = 'system' | 'light' | 'dark'
 const THEME_FILE = join(app.getPath('userData'), 'theme.json')
+let themeBackground = '' // the theme's background colour, once the renderer has said
 function readTheme(): ThemeSource {
   try {
-    const t = JSON.parse(readFileSync(THEME_FILE, 'utf8')).theme
+    const { theme: t, background } = JSON.parse(readFileSync(THEME_FILE, 'utf8'))
+    if (isColor(background)) themeBackground = background
     if (t === 'light' || t === 'dark' || t === 'system') return t
   } catch {
     /* first run */
   }
   return 'system'
 }
-const windowBackground = () => (nativeTheme.shouldUseDarkColors ? '#11171c' : '#f6f4f3')
+const isColor = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v)
+const windowBackground = () => themeBackground || (nativeTheme.shouldUseDarkColors ? '#11171c' : '#f6f4f3')
 nativeTheme.themeSource = readTheme()
 
 function freePort(): Promise<number> {
@@ -153,11 +156,12 @@ ipcMain.handle('pick-pdfs', async () => {
   return r.canceled ? [] : r.filePaths
 })
 ipcMain.handle('open-external', (_e, url: string) => shell.openExternal(url))
-ipcMain.handle('theme:set', (_e, theme: ThemeSource) => {
+ipcMain.handle('theme:set', (_e, theme: ThemeSource, background?: string) => {
   if (theme !== 'light' && theme !== 'dark' && theme !== 'system') return
   nativeTheme.themeSource = theme
+  if (isColor(background)) themeBackground = background
   try {
-    writeFileSync(THEME_FILE, JSON.stringify({ theme }))
+    writeFileSync(THEME_FILE, JSON.stringify({ theme, background: themeBackground }))
   } catch {
     /* not fatal */
   }
