@@ -31,7 +31,7 @@ function readTheme(): ThemeSource {
   }
   return 'system'
 }
-const windowBackground = () => (nativeTheme.shouldUseDarkColors ? '#1a1a1a' : '#f8f9fa')
+const windowBackground = () => (nativeTheme.shouldUseDarkColors ? '#11171c' : '#f6f4f3')
 nativeTheme.themeSource = readTheme()
 
 function freePort(): Promise<number> {

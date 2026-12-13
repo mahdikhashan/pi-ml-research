@@ -57,7 +57,7 @@ export function QuestionDetail({ qid, onBack }: { qid: string; onBack: () => voi
                 <div key={i}>
                   <Text size="sm" fw={500}>{c.claim} <Text span size="xs" c="dimmed">({c.n_supporting || c.supports?.length} papers)</Text></Text>
                   {c.supports?.map((sp: any, j: number) => <div key={j} className="evidence"><P id={sp.paper} />: “{sp.evidence}”</div>)}
-                  {c.qualifies?.map((q: any, j: number) => <div key={`q${j}`} className="evidence" style={{ borderColor: '#ffe066' }}><P id={q.paper} /> <Badge size="xs" color="yellow" variant="light">{q.flag}</Badge> {q.note}</div>)}
+                  {c.qualifies?.map((q: any, j: number) => <div key={`q${j}`} className="evidence" style={{ borderColor: '#e0bd7a' }}><P id={q.paper} /> <Badge size="xs" color="yellow" variant="light">{q.flag}</Badge> {q.note}</div>)}
                 </div>
               ))}
               {a.contested?.length > 0 && <Divider label="Where papers disagree" labelPosition="left" />}
