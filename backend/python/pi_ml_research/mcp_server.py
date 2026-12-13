@@ -278,6 +278,21 @@ def ui_highlight_gap(method: str, dataset: str) -> dict:
     return _ui({"action": "highlight_gap", "row": method, "col": dataset})
 
 
+# ---- paper review (an AIP procedure) ----------------------------------------------------------------------
+
+
+@mcp.tool()
+def paper_review_start(paper_id: str) -> dict:
+    """Review mode only. Start the recorded review procedure for a paper of this research (it must have been added). Returns the first step for you to do."""
+    return _send("POST", "/review", {"paper_id": paper_id})
+
+
+@mcp.tool()
+def paper_review_answer(run_id: str, answers: dict) -> dict:
+    """Review mode only. Answer the paused step of a review with exactly the keys its `answer_with` names; returns the next step, or the finished result."""
+    return _send("POST", f"/review/{run_id}", {"answers": answers})
+
+
 # ---- citations -------------------------------------------------------------------------------------------
 
 

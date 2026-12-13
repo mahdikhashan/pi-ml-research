@@ -47,6 +47,7 @@ uv run --with pyinstaller pyinstaller \
   --noconfirm --clean --onedir --name pi-ml-research-backend \
   --distpath "$ROOT/backend/dist" --workpath "$ROOT/backend/build" --specpath "$ROOT/backend/build" \
   --add-data "$ROOT/backend/python/pi_ml_research/prompts:pi_ml_research/prompts" \
+  --add-data "$ROOT/backend/python/pi_ml_research/procedures:pi_ml_research/procedures" \
   --collect-all fastembed --collect-all onnxruntime --collect-all tokenizers \
   --add-data "$ROOT/backend/python/pi_ml_research/retrieval/terminology.json:pi_ml_research/retrieval" \
   --collect-all qdrant_client --collect-all polars --collect-all _polars_runtime_32 \

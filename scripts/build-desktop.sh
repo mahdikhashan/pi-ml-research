@@ -40,6 +40,7 @@ uv run --with pyinstaller pyinstaller \
   --noconfirm --clean --onedir --name "$PRODUCT-backend" \
   --distpath "$P/dist" --workpath "$P/build" --specpath "$P/build" \
   --add-data "$P/python/pi_ml_research/prompts:pi_ml_research/prompts" \
+  --add-data "$P/python/pi_ml_research/procedures:pi_ml_research/procedures" \
   --collect-all fastembed --collect-all onnxruntime --collect-all tokenizers \
   --add-data "$P/python/pi_ml_research/retrieval/terminology.json:pi_ml_research/retrieval" \
   --collect-all qdrant_client --collect-all polars --collect-all _polars_runtime_32 \

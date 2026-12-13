@@ -3,7 +3,7 @@
 // external MCP clients). pi validates arguments against these schemas before `execute` runs.
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import { StringEnum } from "@earendil-works/pi-ai";
-import { arr, bool, int, obj, opt, str } from "@earendil-works/pi-schema";
+import { arr, bool, int, obj, opt, str, unsafe } from "@earendil-works/pi-schema";
 
 export interface ResearchContext {
   api: string; // backend base URL, e.g. http://127.0.0.1:8765
@@ -38,7 +38,7 @@ function tool(name: string, label: string, description: string, parameters: obje
     label,
     description,
     parameters,
-    executionMode: name.startsWith("ui_") || ["add_papers", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight"].includes(name) ? "sequential" : "parallel",
+    executionMode: name.startsWith("ui_") || ["add_papers", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight", "paper_review_start", "paper_review_answer"].includes(name) ? "sequential" : "parallel",
     async execute(_id, params, signal): Promise<AgentToolResult<any>> {
       const result = await run(params ?? {}, getCtx(), signal);
       let text = typeof result === "string" ? result : JSON.stringify(result);
@@ -190,6 +190,11 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
     t("read_pdf_layout", "read PDF layout", "What the PDF reading layer finds on one page: figures, tables, formulas and algorithms with captions, citations, authors and notes.",
       obj({ paper_id: str(), page: int({ minimum: 1 }) }),
       async (a, c, s) => JSON.stringify(await get(c, "/pdf/ai/page", { paper: a.paper_id, page: a.page }, s), (k, v) => (k === "rect" || k === "rects" ? undefined : v))),
+    // ---- paper review (an AIP procedure) ----------------------------------------------------------
+    t("paper_review_start", "started review", "Review mode only. Start the recorded review procedure for a paper of this research (it must have been added). Returns the first step for you to do.",
+      obj({ paper_id: str() }), async (a, c, s) => call(c, "POST", "/review", { body: a, signal: s })),
+    t("paper_review_answer", "review step", "Review mode only. Answer the paused step of a review with exactly the keys its `answer_with` names; returns the next step, or the finished result.",
+      obj({ run_id: str(), answers: unsafe({ type: "object", additionalProperties: true }) }), async (a, c, s) => call(c, "POST", `/review/${enc(a.run_id)}`, { body: { answers: a.answers }, signal: s })),
     t("highlight_text", "highlighted", "Highlight a passage in a paper's PDF and show it to the researcher in the PDF viewer. `quote` must be copied word for word from the PDF (use read_pdf). Add a short note saying why it matters.",
       obj({ paper_id: str(), quote: str(), note: opt(str()), page: opt(int({ minimum: 1 })) }),
       async (a, c, s) => {

@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, File, Response, Header, HTTPException, Upl
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import api_keys, citations, highlights, library, prompting, trajectory, user_env, pdf_ai
+from . import api_keys, citations, highlights, library, prompting, review, trajectory, user_env, pdf_ai
 from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
 from .jobs import jobs
 from .live import bus
@@ -914,6 +914,45 @@ def pdf_text(slug: str, paper: str, page: int = 1) -> dict:
     try:
         return highlights.page_text(paper, page)
     except (KeyError, ValueError) as e:
+        raise _pdf_error(e)
+
+
+class ReviewStart(BaseModel):
+    paper_id: str
+
+
+class ReviewAnswer(BaseModel):
+    answers: dict[str, Any]
+
+
+@app.post("/api/r/{slug}/review")
+def review_start(slug: str, body: ReviewStart) -> dict:
+    ws = ws_or_404(slug)
+    try:
+        return review.start(ws, body.paper_id)
+    except (KeyError, ValueError) as e:
+        raise _pdf_error(e)
+
+
+@app.post("/api/r/{slug}/review/{run_id}")
+def review_answer(slug: str, run_id: str, body: ReviewAnswer) -> dict:
+    ws = ws_or_404(slug)
+    try:
+        return review.answer(ws, run_id, body.answers)
+    except ValueError as e:
+        raise _pdf_error(e)
+
+
+class ReviewPlan(BaseModel):
+    checks: list[str]
+
+
+@app.post("/api/r/{slug}/review/{run_id}/plan")
+def review_plan(slug: str, run_id: str, body: ReviewPlan) -> dict:
+    ws = ws_or_404(slug)
+    try:
+        return review.approve(ws, run_id, body.checks)
+    except ValueError as e:
         raise _pdf_error(e)
 
 
