@@ -293,6 +293,18 @@ def paper_review_answer(run_id: str, answers: dict) -> dict:
     return _send("POST", f"/review/{run_id}", {"answers": answers})
 
 
+@mcp.tool()
+def literature_review_start(topic: str) -> dict:
+    """Research mode only. Start the recorded literature review procedure for a topic. Returns the first step for you to do."""
+    return _send("POST", "/literature-review", {"topic": topic})
+
+
+@mcp.tool()
+def literature_review_answer(run_id: str, answers: dict) -> dict:
+    """Research mode only. Answer the paused step of a literature review with exactly the keys its `answer_with` names; returns the next step, or the finished result."""
+    return _send("POST", f"/review/{run_id}", {"answers": answers})
+
+
 # ---- citations -------------------------------------------------------------------------------------------
 
 
