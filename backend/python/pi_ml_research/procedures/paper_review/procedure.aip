@@ -1,0 +1,63 @@
+Procedure paper_review
+  "Review one paper: plan the checks, agree them with the researcher, run each one with a verified quote,
+   then write the review."
+
+  Use_When "The researcher asks for a review of a paper, in review mode."
+  Requires python 3.10
+
+Start "The paper under review." {
+  paper_id:   string "The paper's id in the research."
+  title:      string "The paper's title."
+  paper_file: string "A file holding the paper's text, for checking quotes."
+  Next_Step plan
+}
+
+Task_Agent plan """Plan the review of this paper. Read it with read_pdf, then answer `proposed_checks`: 4 to 8 checks
+that matter for this paper, each one sentence saying what to verify (novelty against related work, missing
+baselines or citations, whether the experiments support each main claim, unstated assumptions,
+reproducibility).""" {
+  Read paper_id, title
+  Produce proposed_checks: list
+  Next_Step approve
+}
+
+Task_Agent approve """This step is for the researcher, not for you. Show them the proposed checks as a numbered list,
+ask them to accept or change the plan, and END YOUR TURN. Resume only after they reply, with `checks`:
+the list as they want it.""" {
+  Read proposed_checks
+  Produce checks: list
+  Next_Step each_check
+}
+
+For each_check Over checks As check, At_Most 20, Collect finding Into findings {
+  Task_Agent examine """Run this one check against the paper (read_pdf; the corpus tools for related work).
+Answer `verdict`, `quote` (words copied exactly from the paper that the verdict rests on) and `note`
+(two sentences: why).""" {
+    Read paper_id, check
+    Produce verdict: choice [holds, weak, fails, unclear]
+            quote:   string
+            note:    string
+    Next_Step verify
+  }
+
+  Execute verify "Check that the quote is really in the paper and record the finding." {
+    Read check, verdict, quote, note, paper_file
+    Run_Script scripts/verify_quote.py
+    Produce finding: object
+    Continue
+  }
+
+  Next_Step report
+}
+
+Task_Agent report """Write the review as `review`, in Markdown: a summary, then every finding with its verdict and
+quote, then questions for the authors. Mark a finding whose quote_verified is false as "quote not found
+in the paper". Then show the whole review to the researcher.""" {
+  Read title, findings
+  Produce review: string
+  Next_Step end
+}
+
+End "The accepted checks, their findings and the review." {
+  Read checks, findings, review
+}
