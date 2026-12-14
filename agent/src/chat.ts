@@ -23,6 +23,7 @@ import { CLAUDE_CODE_PROVIDER, claudeCodeProvider } from "./claude-code/provider
 import { claudeSession, disposeClaudeSession } from "./claude-code/session.ts";
 import { activePackages } from "./packages.ts";
 import { AUTO, chatTier, route, tokensOf, type Choice } from "./router.ts";
+import { hostModels, hostSettled, refreshHostModels } from "./pipeline.ts";
 import { credentials, log, onCredentialsChanged, routerCandidates, routerStats } from "./runtime.ts";
 import { mcpTools, type McpServerSpec } from "./tools/mcp.ts";
 import { OnDemandMcp, onDemandTools } from "./tools/mcp-on-demand.ts";
@@ -247,12 +248,22 @@ async function buildSession(chat: Chat, cmd: PromptInput, tools: any[], model: a
   return session;
 }
 
+/** Every model that can run now. The pipeline host adds those of providers that packages register (e.g.
+ *  opencode-cli), which the chat's own runtime only learns once a session has loaded them. */
+export async function connectedModels(rt: ModelRuntime): Promise<any[]> {
+  await hostSettled();
+  await refreshHostModels();
+  const all = new Map<string, any>();
+  for (const m of [...hostModels(), ...(await rt.getAvailable())] as any[]) all.set(`${m.provider}/${m.id}`, m);
+  return [...all.values()];
+}
+
 /** The models Auto would use for this message, best first. */
 async function autoChoices(chat: Chat, cmd: PromptInput, rt: ModelRuntime): Promise<Choice[]> {
   const asked = cmd.text.replace(/^\[UI context[\s\S]*?\[\/UI context\]\s*/, "");
   const history = JSON.stringify(chat.session?.messages ?? chat.state.messages);
   const need = { tier: chatTier(asked), tokens: tokensOf(cmd.system_prompt, history, cmd.text), images: cmd.images.length > 0 };
-  return route(routerCandidates(await rt.getAvailable(), cmd.model.excluded_providers), need, routerStats);
+  return route(routerCandidates(await connectedModels(rt), cmd.model.excluded_providers), need, routerStats);
 }
 
 /** Send the message to one model, building or updating the chat's session for it. */

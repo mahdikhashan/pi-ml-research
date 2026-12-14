@@ -127,6 +127,9 @@ export async function refreshHostModels(): Promise<void> {
 }
 onCredentialsChanged(refreshHostModels);
 
+/** Models that can run now, including those of providers that packages register (e.g. opencode-cli). */
+export const hostModels = (): readonly any[] => runtime?.getAvailableSnapshot() ?? [];
+
 export const isAvailable = (provider: string, id: string) =>
   !!runtime && runtime.getAvailableSnapshot().some((m) => m.provider === provider && m.id === id);
 let starting: Promise<void> | undefined;
