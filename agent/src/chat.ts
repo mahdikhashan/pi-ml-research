@@ -138,9 +138,16 @@ export async function steer(chatId: string, text: string): Promise<boolean> {
 /** A turn can end with reasoning only: no answer and no tool call (small or free models, mostly, when they mean
  *  to call a tool). The researcher would see nothing at all. */
 export function saidNothing(messages: any[]): boolean {
+  if (waitsOnCard(messages)) return false; // the app shows a card: an empty reply is what was asked for
   const last = [...messages].reverse().find((m) => m.role === "assistant");
   if (!last || last.stopReason === "error" || last.stopReason === "aborted") return false;
   return !(last.content ?? []).some((c: any) => c.type === "toolCall" || (c.type === "text" && c.text.trim()));
+}
+
+/** A procedure of this turn paused at its `approve` step, which only the researcher's card can answer. */
+export function waitsOnCard(messages: any[]): boolean {
+  return messages.some((m) => m.role === "toolResult" && !m.isError && /(paper_review|procedure)_(start|answer)$/.test(m.toolName ?? "")
+    && /"step":\s*"approve"/.test((m.content ?? []).map((c: any) => c.text ?? "").join("")));
 }
 
 const NUDGE = "Your last reply was empty: it had reasoning only, with no answer and no tool call. Reply now: either make the tool calls you need, or answer the question directly with what you have.";

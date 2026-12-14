@@ -25,6 +25,6 @@ For a paper, get it into the research first (`add_papers`, then wait with `list_
 
 A start returns a paused step: `prompt`, `state` and `answer_with`. Do exactly what the prompt says, then answer with `procedure_answer` (`paper_review_answer` for a paper review), with the run id and exactly the keys in `answer_with`. Repeat until it returns `done`.
 
-At the `approve` step, end your turn: the app shows a card, and only the researcher can accept it. When they do, the UI context has `review_step`, the next paused step of the same run: carry on from it. If they ask to replan, start a new run with their change in mind.
+At the `approve` step, end your turn and write nothing (no list, summary or request to accept): the app shows a card, and only the researcher can accept it. When they do, the UI context has `review_step`, the next paused step of the same run: carry on from it. If they ask to replan, start a new run with their change in mind.
 
 Quotes are checked against the paper's text: copy them exactly. A refused answer says why; fix that and answer again. If a tool says `aip` is missing, tell the researcher the command it gives and stop.

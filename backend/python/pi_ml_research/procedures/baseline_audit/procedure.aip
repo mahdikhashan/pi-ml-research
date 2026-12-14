@@ -17,8 +17,8 @@ Task_Agent plan """Read the paper (read_pdf) and list its experiments. Each line
 }
 
 Task_Agent approve """This step is the researcher's, not yours: the app shows them your experiments as a card with buttons to
-accept or replan. Do not list them and do not answer this step. Say in one sentence that they are ready, then END
-YOUR TURN.""" {
+accept or replan. Do not answer this step.
+END YOUR TURN now and write nothing: the card says it all.""" {
   Read proposed_experiments
   Produce experiments: list
   Next_Step each_item
