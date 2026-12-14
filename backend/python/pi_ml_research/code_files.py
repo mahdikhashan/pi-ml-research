@@ -37,7 +37,13 @@ def files(ws: Workspace, branch: str) -> dict[str, dict]:
     if not t.has_branch(branch):
         raise KeyError(f"no branch {branch!r}")
     mine = t.ancestors(t.head(branch))
-    return {s["payload"]["path"]: s["payload"] for s in t.steps if s["id"] in mine and s["kind"] == "code_written"}
+    out: dict[str, dict] = {}
+    for s in t.steps:
+        if s["id"] in mine and s["kind"] == "code_written":
+            out[s["payload"]["path"]] = s["payload"]
+        elif s["id"] in mine and s["kind"] == "code_removed":
+            out.pop(s["payload"]["path"], None)
+    return out
 
 
 def write(ws: Workspace, path: str, content: str, paper_id: str = "", note: str = "") -> dict:
@@ -69,3 +75,18 @@ def edit(ws: Workspace, path: str, old: str, new: str) -> dict:
     at = content[: content.index(old)].count("\n") + 1
     out = write(ws, path, content.replace(old, new), found[path].get("paper_id", ""), found[path].get("note", ""))
     return {**out, "start_line": at, "end_line": at + new.rstrip("\n").count("\n")}
+
+
+def delete(ws: Workspace, path: str) -> dict:
+    """Remove a file from the checked-out branch, as a `code_removed` step: earlier steps still hold its content."""
+    t = ws.traj
+    branch = t.head_name
+    if branch == "main":
+        raise ValueError("Code is on its own branch: switch to it first (checkout_branch).")
+    path = check_path(path)
+    found = files(ws, branch)
+    if path not in found:
+        raise ValueError(f"no file {path!r} on branch {branch!r}; files: {', '.join(found) or 'none'}")
+    (ws.dir / "code" / folder_name(branch) / path).unlink(missing_ok=True)
+    step = t.append({"type": "code_removed", "path": path})
+    return {"branch": branch, "path": path, "step": step["id"]}

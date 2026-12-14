@@ -29,6 +29,7 @@ import { OnDemandMcp, onDemandTools } from "./tools/mcp-on-demand.ts";
 import { changeTools } from "./tools/changes.ts";
 import { escalateTool } from "./tools/escalate.ts";
 import { judgeTool } from "./tools/judge.ts";
+import { readTool } from "./tools/read.ts";
 import { researchTools, type ResearchContext } from "./tools/research.ts";
 
 export type ChatEmit = (event: Record<string, unknown>) => void;
@@ -376,6 +377,7 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
     const off = new Set(cmd.disabled_tools ?? []);
     const sleeping = cmd.on_demand_mcp_servers ?? [];
     chat.onDemand.configure(sleeping, !!cmd.mcp_auto_on, new Set(cmd.approved_mcp_servers ?? []), off);
+    const saved = activePackages().some((p) => p.id === "billion-context") ? [readTool()] : [];
     const gateway = sleeping.length ? onDemandTools(sleeping, () => chat!.onDemand) : [];
     const judge = judgeTool(() => chat!.ctx, {
       candidates: async () => routerCandidates(await connectedModels(rt), cmd.model.excluded_providers),
@@ -386,7 +388,7 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
     // With the Auto model, the router picks for this message and names the models to fall back to.
     const auto = cmd.model.provider === AUTO;
     const up = auto ? [escalateTool((reason) => moveUp(chat!, cmd, rt, reason))] : [];
-    const tools = [...researchTools(() => chat!.ctx), ...changeTools(() => chat!.ctx), judge, ...up, ...external.tools, ...gateway].filter((t) => !off.has(t.name));
+    const tools = [...researchTools(() => chat!.ctx), ...changeTools(() => chat!.ctx), judge, ...up, ...saved, ...external.tools, ...gateway].filter((t) => !off.has(t.name));
     const choices: { provider: string; id: string; reason?: string; name?: string }[] = auto ? await autoChoices(chat, cmd, rt) : [cmd.model];
     if (!choices.length) throw new Error("Auto found no model for this message. Sign in or add a key under Settings → Providers.");
     emit({ kind: "init", mcp: { "pi-ml-research": "connected", ...external.status }, provider: choices[0].provider, model: choices[0].id, packages: activePackages().map((p) => p.id) });
