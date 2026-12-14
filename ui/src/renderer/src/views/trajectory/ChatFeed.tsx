@@ -35,6 +35,7 @@ import { ModelPickerButton } from '../../components/ModelPicker'
 import { PlanAsk, cardOnly, planOf } from './PlanAsk'
 import { GithubAsk, syncOf } from './GithubAsk'
 import { commandsIn, Marked, mentionsIn, useSlash } from './slash'
+import { loadPdfAi, paperAi, usePdfAiStore } from '../../lib/pdfAi'
 import { StepBody } from './StepDetail'
 
 const TOOL_LABEL: Record<string, string> = {
@@ -194,7 +195,13 @@ export function ChatFeed() {
     }
   }
 
-  const slash = useSlash(draft, s.papers, (next, c) => { if (c?.mode) s.set({ chatMode: c.mode }); setDraft(next) })
+  // "#" completes the parts of the papers the message mentions and of the one open in the PDF page
+  const openPdf = useStore((st) => st.pdf?.paper)
+  const partPapers = draft.includes('#') ? [...new Set([...mentionsIn(draft, s.papers).map((m) => m.id), ...(openPdf ? [openPdf] : [])])] : []
+  useEffect(() => { if (s.slug) for (const p of partPapers) void loadPdfAi(s.slug, p) }, [s.slug, partPapers.join()])
+  const read = usePdfAiStore(useShallow((st) => partPapers.map((p) => paperAi(s.slug, p)(st).items)))
+  const parts = [...new Map(read.flat().reverse().map((x) => [x.name, x])).values()].reverse() // first paper wins a name
+  const slash = useSlash(draft, s.papers, (next, c) => { if (c?.mode) s.set({ chatMode: c.mode }); setDraft(next) }, parts)
 
   const send = async () => {
     const text = draft.trim()
@@ -339,7 +346,7 @@ export function ChatFeed() {
           )}
           {slash.menu}
           <div style={{ position: 'relative' }}>
-          <Textarea variant="unstyled" autosize minRows={2} maxRows={8} placeholder={s.chat.busy ? 'Add to the reply being written…' : 'Ask, / for commands, @ for papers, or paste an image (⌘V)…'} value={draft}
+          <Textarea variant="unstyled" autosize minRows={2} maxRows={8} placeholder={s.chat.busy ? 'Add to the reply being written…' : 'Ask, / for commands, @ for papers, # for figures and formulas, or paste an image (⌘V)…'} value={draft}
             style={{ padding: '8px 12px 0' }} className="composer-input" onScroll={slash.onScroll} onSelect={slash.onSelect}
             onChange={(e) => { slash.onSelect(e); setDraft(e.currentTarget.value) }}
             onPaste={(e) => {
@@ -626,7 +633,7 @@ export async function postMessage(text: string, images: { url: string; path: str
   // the first message of a side chat carries the selection it is about
   const first = side && !side.messages.length ? { side_chat: { selected_text: side.quote, from_message: side.from } } : {}
   const mentions = mentionsIn(text, s.papers)
-  const context = withPdfFacts({ ...s.uiContext(), ...first, ...extra, ...(mentions.length ? { mentions } : {}) }, chat.messages, s.pdfContexts)
+  const context = withPdfFacts({ ...s.uiContext(), ...first, ...extra, ...(mentions.length ? { mentions } : {}), ...(text.includes('#') && s.pdf ? { open_pdf: s.pdf.paper } : {}) }, chat.messages, s.pdfContexts)
   if (context.selected_part) useStore.setState({ pdfPick: null }) // a pick is for one message
   const at = new Date().toISOString()
   const user: ChatMsg = { role: 'user', text, at, images: images.map((i) => i.url), context }

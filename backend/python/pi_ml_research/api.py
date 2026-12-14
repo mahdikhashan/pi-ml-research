@@ -1086,6 +1086,18 @@ def pdf_ai_page(slug: str, paper: str, page: int) -> dict:
     return _pdf_call(lambda: pdf_ai.analyse_page(paper, page))
 
 
+@app.get("/api/r/{slug}/pdf/ai")
+def pdf_ai_cached(slug: str, paper: str) -> dict:
+    """What has already been read of a paper (no analysis), and its parts by name."""
+    ws_or_404(slug)
+
+    def read() -> dict:
+        pages = pdf_ai.cached_pages(paper)
+        return {"info": pdf_ai.info(paper) if pages else None, "pages": pages, "items": pdf_ai.items(paper)}
+
+    return _pdf_call(read)
+
+
 class Region(BaseModel):
     paper: str
     page: int

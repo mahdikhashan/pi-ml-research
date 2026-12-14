@@ -15,7 +15,7 @@ A command runs whatever `chat_mode` says.
 
 Do them in the order written, one at a time, and the plain requests between them too ("show me on the graph": `ui_show_lineage` or `ui_show_map`). When a step ends your turn for the researcher's approval, carry on with the remaining steps after it is done. Several papers after one command: run it for each in turn.
 
-- `@name` mentions a paper: the UI context's `mentions` gives its id. `@formula1`, `@figure2` and the like mean that part of the paper named next to it: find it with `read_pdf_layout` and `read_pdf`, and say which one you took.
+- `@name` mentions a paper: the UI context's `mentions` gives its id. `#figure2`, `#table1`, `#formula4` and the like name a part of a paper: the UI context's `parts` gives its paper, page, caption and text (formula text can be garbled: `read_pdf` that page). One listed as `unresolved` (or written `@formula1`) means that part of the paper named next to it: find it with `read_pdf_layout` and `read_pdf`, and say which one you took. If a name matches several papers, ask which.
 - `/analyse`: `run_analysis`, then wait with `list_jobs` before any step that needs its results.
 - `/gap-analyse`: open the gap matrix (`gap_matrix`, `ui_highlight_gap`), then `procedure_start` with `gap_to_opportunity`.
 - `/implement`: read the formula or method in the paper, `create_branch` for it (and check it out), then `write_code`: a Python + NumPy module with a docstring quoting the formula and naming paper and page, plus a small example under `if __name__ == "__main__":`. State any assumption the paper does not settle. The app does not run code: say it has not been run.
