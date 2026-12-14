@@ -20,6 +20,7 @@ from pathlib import Path
 
 import grpc
 
+from . import pdf_ai
 from .live import bus
 from .llm.claude_code import claude_version, cli_env, find_claude
 from .pi_grpc import pi_pb2
@@ -160,6 +161,12 @@ class ChatRunner:
     def _run(self, slug: str, chat_id: str, text: str, images: list[str], ui_context: dict | None) -> None:
         h = load_chat(slug, chat_id)
         ws = get_workspace(slug)
+        if "#" in text:
+            ctx = ui_context or {}
+            named = [m.get("id") for m in ctx.get("mentions") or []] + [(ctx.get(k) or {}).get(f) for k, f in (("selected_part", "paper"), ("active_pdf", "id"))] + [ctx.get("open_pdf")]
+            named = [p for p in dict.fromkeys(named) if p]
+            if parts := pdf_ai.refs(text, named, [p for p in ws.visible_papers() if p not in named]):
+                ui_context = {**ctx, "parts": parts}
         h["messages"].append({"role": "user", "text": text, "images": images, "context": ui_context, "at": now()})
         h["title"] = h.get("title") or text[:60]
         about = (ui_context or {}).get("side_chat")

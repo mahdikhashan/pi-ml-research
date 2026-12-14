@@ -363,6 +363,102 @@ def analyse_page(paper_id: str, number: int) -> dict:
     return out
 
 
+# ---- what was already read, and its parts by name ---------------------------------------------------------
+
+
+def cached_pages(paper_id: str) -> dict[int, dict]:
+    """The pages already read, so the viewer (and "#name" in the chat) has them again without reading the paper."""
+    path = highlights.pdf_path(paper_id)
+    out = {}
+    for n in range(1, len(highlights.pages(paper_id)) + 1):
+        cache = _cache_file(path, n)
+        if cache.exists():
+            out[n] = json.loads(cache.read_text(encoding="utf-8"))
+    return out
+
+
+_CAPTION_NUMBER = re.compile(r"\s*(?:fig(?:ure|\.)?|table|algorithm)\s*([A-Z]?\.?\d+)", re.I)
+_EQUATION_NUMBER = re.compile(r"\(([1-9]\d{0,2}(?:\.\d{1,2})?)\)")
+
+
+def _equation_number(words, rect) -> str | None:
+    """The "(n)" printed beside a formula: a word on the formula's own lines, in its right half or further right but
+    not in the next column."""
+    middle, edge = (rect[0] + rect[2]) / 2, 0.52 if rect[2] <= 0.5 else 1.0
+    found = [m.group(1) for x0, y0, x1, y1, w in words
+             if (m := _EQUATION_NUMBER.fullmatch(w)) and rect[1] <= (y0 + y1) / 2 <= rect[3] and x0 >= middle and x1 <= edge]
+    return found[-1] if found else None
+
+
+def items(paper_id: str) -> list[dict]:
+    """Figures, tables, formulas and algorithms of the pages read so far, each with a name to refer to it by:
+    its printed number ("figure3", "table2", "formula4"), else its page and place ("formula-p5-2")."""
+    pages = cached_pages(paper_id)
+    if not pages:
+        return []
+    path = highlights.pdf_path(paper_id)
+    out, taken = [], {}
+    with highlights._lock, pymupdf.open(path) as doc:
+        for n, data in sorted(pages.items()):
+            page = doc[n - 1]
+            w, h = page.rect.width, page.rect.height
+            words = [(x[0] / w, x[1] / h, x[2] / w, x[3] / h, x[4]) for x in page.get_text("words")]
+            seen: dict[str, int] = {}
+            for r in data["regions"]:
+                kind = r["kind"]
+                seen[kind] = seen.get(kind, 0) + 1
+                if kind == "formula":
+                    number = _equation_number(words, r["rect"])
+                else:
+                    m = _CAPTION_NUMBER.match(r["caption"] or "")
+                    number = m.group(1).replace(".", "").lower() if m else None
+                name = f"{kind}{number.replace('.', '-')}" if number else f"{kind}-p{n}-{seen[kind]}"
+                if taken.get(name) == n:  # the panels of one figure share its caption
+                    continue
+                if name in taken:  # numbering that starts again, as in an appendix
+                    name = f"{name}-p{n}"
+                    if name in taken:
+                        continue
+                taken[name] = n
+                out.append({"name": name, "kind": kind, "page": n, "caption": r["caption"], "text": r["text"], "rect": r["rect"]})
+    return out
+
+
+_PART_REF = re.compile(r"(?<![\w#])#((?:figure|fig|table|formula|equation|eq|algorithm)(?:-p\d+-\d+|\d+(?:-\d+)*(?:-p\d+)?))\b", re.I)
+_ALIASES = {"fig": "figure", "eq": "formula", "equation": "formula"}
+
+
+def refs(text: str, papers: list[str], others: list[str]) -> list[dict]:
+    """The paper parts a message names with "#name". Looked for in `papers` (mentioned or open) in order, else in
+    `others`, where a name can match several papers. A name nothing has been read for comes back unresolved."""
+    wanted = list(dict.fromkeys(m.group(1).lower() for m in _PART_REF.finditer(text)))
+    if not wanted:
+        return []
+    cache: dict[str, dict[str, dict]] = {}
+
+    def of(paper_id: str) -> dict[str, dict]:
+        if paper_id not in cache:
+            try:
+                cache[paper_id] = {i["name"]: i for i in items(paper_id)}
+            except (highlights.NoPdf, FileNotFoundError, KeyError, ValueError):
+                cache[paper_id] = {}
+        return cache[paper_id]
+
+    out = []
+    for word in wanted:
+        head = re.match(r"[a-z]+", word).group()
+        name = _ALIASES.get(head, head) + word[len(head):]
+        found = next(([(p, of(p)[name])] for p in papers if name in of(p)), None)
+        if found is None:
+            found = [(p, of(p)[name]) for p in others if name in of(p)][:3]
+        for paper_id, item in found:
+            out.append({"ref": f"#{word}", "paper_id": paper_id, "page": item["page"], "kind": item["kind"],
+                        "caption": item["caption"], "text": item["text"][:800]})
+        if not found:
+            out.append({"ref": f"#{word}", "unresolved": "not among the pages read with the magic button; use read_pdf_layout"})
+    return out
+
+
 # ---- the paper ---------------------------------------------------------------------------------------------
 
 _PROCEEDINGS = {"Machine Learning": "ICML", "Learning Representations": "ICLR", "Neural Information Processing Systems": "NeurIPS"}
