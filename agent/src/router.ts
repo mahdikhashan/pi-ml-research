@@ -116,8 +116,9 @@ export function route(all: Candidate[], need: Need, stats: Stats, strategy: Stra
 
 // ---- how demanding a request is ----------------------------------------------------------------------
 
-const HARD = /(^|\s)\/[a-z-]+|\b(implement|reimplement|prove|derive|analy[sz]e|review|critique|compare|gap|design|novelty|audit|synthesi[sz]e|why|trade-?offs?|step by step)\b/i;
-const EASY = /^\s*(please\s+)?(show|open|list|highlight|hide|zoom|select|go to|switch|what is the title|thanks|thank you|hi|hello)\b/i;
+const HARD = /(^|\s)\/[a-z-]+|\b(implement|reimplement|prove|derive|analy[sz]e|review|critique|compare|gaps?|design|novelty|audit|synthesi[sz]e|why|trade-?offs?|step by step|contradict\w*|disagree\w*|inconsisten\w*|conflict\w*|open problems?|limitations|weakness(es)?|your (view|opinion))\b/i;
+/** A short command for the app: a verb and then the thing to show. "list every contradiction" is not one. */
+const EASY = /^\s*(please\s+)?((show|open|list|highlight|hide|zoom( in| out)?( on| to)?|select|go to|switch( to)?)\s+(me\s+)?((all|the|this|these|my|a)\s+)*(\S+\s+)?(map|graph|lineage|timeline|pdf|page|view|tab|papers?|branch(es)?|jobs?|highlights?|citations?|datasets|methods|questions|opportunities)\b|what is the title|thanks|thank you|hi|hello)/i;
 
 export function chatTier(text: string): Tier {
   if (HARD.test(text) || text.length > 1200) return 3;
