@@ -1,9 +1,10 @@
 // The code written into the research's branches (the chat's write_code): the files of one branch, and the one
 // being read. The agent opens a file here, highlights lines in it and edits it; the view follows each new version.
 import { ActionIcon, Group, Loader, ScrollArea, Select, Text, Tooltip, UnstyledButton } from '@mantine/core'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { api, enc } from '../lib/api'
+import { highlightLines } from '../lib/highlight'
 import { useStore } from '../lib/store'
 
 interface CodeFile { path: string; content: string; note?: string; paper_id?: string }
@@ -26,6 +27,7 @@ export function FilesPage() {
     return () => { live = false }
   }, [slug, branch, tip])
   const open = files?.find((f) => f.path === file?.path) ?? (file?.path ? undefined : files?.[0])
+  const lines = useMemo(() => (open ? highlightLines(open.path, open.content) : []), [open?.path, open?.content])
   useEffect(() => { marked.current?.scrollIntoView({ block: 'center' }) }, [file?.n, open?.path, !!open])
 
   const pick = (path: string) => useStore.setState({ file: { path, branch: file?.branch, n: Date.now() } })
@@ -34,7 +36,6 @@ export function FilesPage() {
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
-  const lines = open ? open.content.replace(/\n$/, '').split('\n') : []
   return (
     <div className="files-page">
       <Group gap={6} px="sm" py={6} wrap="nowrap">
@@ -63,7 +64,8 @@ export function FilesPage() {
               <code>
                 {lines.map((line, i) => {
                   const on = file?.path === open.path && file.start !== undefined && i + 1 >= file.start && i + 1 <= (file.end ?? file.start)
-                  return <span key={i} ref={on && i + 1 === file!.start ? marked : undefined} className={on ? 'files-line on' : 'files-line'}>{line}{'\n'}</span>
+                  // highlight.js escapes the file's text, so the only tags here are its own
+                  return <span key={i} ref={on && i + 1 === file!.start ? marked : undefined} className={on ? 'files-line on' : 'files-line'} dangerouslySetInnerHTML={{ __html: `${line}\n` }} />
                 })}
               </code>
             </pre>
