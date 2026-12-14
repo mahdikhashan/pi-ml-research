@@ -987,6 +987,21 @@ def write_code(slug: str, body: CodeIn) -> dict:
         raise _pdf_error(e)
 
 
+class CodeEdit(BaseModel):
+    path: str
+    old: str
+    new: str
+
+
+@app.post("/api/r/{slug}/code/edit")
+def edit_code(slug: str, body: CodeEdit) -> dict:
+    ws = ws_or_404(slug)
+    try:
+        return code_files.edit(ws, **body.model_dump())
+    except ValueError as e:
+        raise _pdf_error(e)
+
+
 @app.get("/api/r/{slug}/code")
 def list_code(slug: str, branch: str | None = None, path: str | None = None) -> dict:
     ws = ws_or_404(slug)

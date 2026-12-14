@@ -12,11 +12,11 @@ export const RESEARCH_TOOLS: { group: string; names: string[] }[] = [
   { group: 'Second opinion', names: ['ask_judge'] },
   { group: 'Auto model', names: ['use_stronger_model'] },
   { group: 'Propose changes (you approve them)', names: ['list_branches', 'propose_branch', 'propose_question', 'propose_method', 'propose_dataset', 'propose_eval', 'propose_fork', 'propose_merge', 'propose_switch', 'propose_edit', 'propose_delete', 'propose_restore'] },
-  { group: 'PDFs', names: ['read_pdf', 'highlight_text', 'list_highlights', 'remove_highlight', 'read_pdf_layout', 'paper_review_start', 'paper_review_answer', 'procedure_start', 'procedure_answer', 'create_branch', 'checkout_branch', 'write_code', 'list_code', 'read_code', 'github_sync_preview'] },
+  { group: 'PDFs', names: ['read_pdf', 'highlight_text', 'list_highlights', 'remove_highlight', 'read_pdf_layout', 'paper_review_start', 'paper_review_answer', 'procedure_start', 'procedure_answer', 'create_branch', 'checkout_branch', 'write_code', 'list_code', 'read_code', 'edit_code', 'github_sync_preview'] },
   { group: 'Citations', names: ['list_citations', 'add_citation', 'remove_citation', 'build_citations'] },
   { group: 'Search the literature corpus', names: ['corpus_search_papers', 'corpus_search_by_method', 'corpus_search_by_problem', 'corpus_search_by_dataset', 'corpus_search_by_architecture', 'corpus_search_by_contribution', 'corpus_find_similar_papers', 'corpus_find_foundational_work', 'corpus_find_recent_work', 'corpus_compare_methods'] },
   { group: 'Use switched-off MCP servers', names: ['mcp_turn_on', 'mcp_call', 'mcp_turn_off'] },
-  { group: 'Drive the workspace', names: ['ui_set_view', 'ui_focus', 'ui_select', 'ui_show_lineage', 'ui_filter', 'ui_highlight_gap', 'ui_show_map', 'ui_open_pdf'] }
+  { group: 'Drive the workspace', names: ['ui_set_view', 'ui_focus', 'ui_select', 'ui_show_lineage', 'ui_filter', 'ui_highlight_gap', 'ui_show_map', 'ui_open_pdf', 'ui_open_file'] }
 ]
 
 export interface McpStatus { status: Record<string, string>; tools?: Record<string, number>; tool_names?: Record<string, string[]>; checked_at: string | null }

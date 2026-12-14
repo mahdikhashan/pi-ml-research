@@ -54,3 +54,18 @@ def write(ws: Workspace, path: str, content: str, paper_id: str = "", note: str 
     step = t.append({"type": "code_written", "path": path, "content": content, "paper_id": paper_id, "note": note})
     # No disk path in the reply: the agent took it for a URL to fetch. read_code takes the relative path.
     return {"branch": branch, "path": path, "step": step["id"]}
+
+
+def edit(ws: Workspace, path: str, old: str, new: str) -> dict:
+    """Replace one passage of a file on the checked-out branch: a new version of it, as a `code_written` step."""
+    path = check_path(path)
+    found = files(ws, ws.traj.head_name)
+    if path not in found:
+        raise ValueError(f"no file {path!r} on branch {ws.traj.head_name!r}; files: {', '.join(found) or 'none'}")
+    content = found[path]["content"]
+    count = content.count(old) if old else 0
+    if count != 1:
+        raise ValueError(f"`old` is in {path} {count} times; it must be there exactly once. Copy it from read_code, with more lines around it if needed.")
+    at = content[: content.index(old)].count("\n") + 1
+    out = write(ws, path, content.replace(old, new), found[path].get("paper_id", ""), found[path].get("note", ""))
+    return {**out, "start_line": at, "end_line": at + new.rstrip("\n").count("\n")}

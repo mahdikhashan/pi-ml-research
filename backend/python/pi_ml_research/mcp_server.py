@@ -340,6 +340,19 @@ def read_code(path: str, branch: str | None = None) -> dict:
 
 
 @mcp.tool()
+def edit_code(path: str, old: str, new: str) -> dict:
+    """Change one passage of a code file on the checked-out branch: `old` must be in it exactly once. Returns the changed lines."""
+    return _send("POST", "/code/edit", {"path": path, "old": old, "new": new})
+
+
+@mcp.tool()
+def ui_open_file(path: str, branch: str | None = None, start_line: int | None = None, end_line: int | None = None) -> dict:
+    """Show a code file in the app's Files panel, with lines start_line..end_line highlighted."""
+    _get("/code", branch=branch, path=path)
+    return _ui({"action": "open_file", "path": path, "branch": branch, "start_line": start_line, "end_line": end_line})
+
+
+@mcp.tool()
 def github_sync_preview() -> dict:
     """What syncing this research to its private GitHub repository would publish. The app then shows a Push button: only the researcher can push."""
     return _get("/github")

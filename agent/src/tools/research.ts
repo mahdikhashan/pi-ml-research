@@ -38,7 +38,7 @@ function tool(name: string, label: string, description: string, parameters: obje
     label,
     description,
     parameters,
-    executionMode: name.startsWith("ui_") || ["add_papers", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight", "paper_review_start", "paper_review_answer", "procedure_start", "procedure_answer", "write_code", "create_branch", "checkout_branch"].includes(name) ? "sequential" : "parallel",
+    executionMode: name.startsWith("ui_") || ["add_papers", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight", "paper_review_start", "paper_review_answer", "procedure_start", "procedure_answer", "write_code", "edit_code", "create_branch", "checkout_branch"].includes(name) ? "sequential" : "parallel",
     async execute(_id, params, signal): Promise<AgentToolResult<any>> {
       const result = await run(params ?? {}, getCtx(), signal);
       let text = typeof result === "string" ? result : JSON.stringify(result);
@@ -211,6 +211,14 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
       obj({ branch: opt(str()) }), async (a, c, s) => get(c, "/code", { branch: a.branch }, s)),
     t("read_code", "read code", "Read one code file of a research branch (default: the checked-out one). `path` is relative, as list_code and write_code give it. These are local files: read them with this tool, never with fetch_content or a file:// URL.",
       obj({ path: str(), branch: opt(str()) }), async (a, c, s) => get(c, "/code", { path: a.path, branch: a.branch }, s)),
+    t("edit_code", "edited code", "Change one passage of a code file on the checked-out branch: `old` must be in it exactly once (copy it from read_code). Returns the changed lines; show them with ui_open_file.",
+      obj({ path: str(), old: str(), new: str() }), async (a, c, s) => call(c, "POST", "/code/edit", { body: a, signal: s })),
+    t("ui_open_file", "opened file", "Show a code file in the Files panel on the right, with lines start_line..end_line highlighted. Use it to point the researcher at what you wrote, changed or are talking about.",
+      obj({ path: str(), branch: opt(str()), start_line: opt(int({ minimum: 1 })), end_line: opt(int({ minimum: 1 })) }),
+      async (a, c, s) => {
+        await get(c, "/code", { path: a.path, branch: a.branch }, s); // the file is there, or say so
+        return ui(c, { action: "open_file", ...a }, s);
+      }),
     t("github_sync_preview", "prepared GitHub sync", "What syncing this research to its private GitHub repository would publish. The app then shows a Push button: only the researcher can push.",
       obj({}), async (a, c, s) => get(c, "/github", {}, s)),
     t("highlight_text", "highlighted", "Highlight a passage in a paper's PDF and show it to the researcher in the PDF viewer. `quote` must be copied word for word from the PDF (use read_pdf). Add a short note saying why it matters.",
