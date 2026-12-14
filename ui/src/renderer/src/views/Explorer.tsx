@@ -7,6 +7,7 @@ import { byId } from '../lib/popout'
 import { ActionIcon, Badge, Button, Card, Group, ScrollArea, SegmentedControl, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
 import { Annotations } from '../components/Annotations'
+import { groupLayout } from '../lib/groupLayout'
 import { ScatterMap, type Bounds, type Point } from '../components/ScatterMap'
 import { Icon } from '../components/Icon'
 import { categoryColor, hexToRgb } from '../lib/colors'
@@ -47,7 +48,7 @@ function matches(p: PaperRow, f: { text: string; category: string | null; paper_
 
 export function PapersPage({ inModal = false }: { inModal?: boolean }) {
   // only what this reads: a whole-store subscription re-rendered it on every update anywhere
-  const s = useStore(useShallow((st) => ({ edges: st.edges, filter: st.filter, focused: st.focused, mapMode: st.mapMode, papers: st.papers, papersTotal: st.papersTotal, preview: st.preview, select: st.select, selection: st.selection, set: st.set, showLineage: st.showLineage, slug: st.slug })))
+  const s = useStore(useShallow((st) => ({ filter: st.filter, focused: st.focused, mapMode: st.mapMode, papers: st.papers, papersTotal: st.papersTotal, preview: st.preview, select: st.select, selection: st.selection, set: st.set, showLineage: st.showLineage, slug: st.slug })))
   const papers = usePapers()
   const [mode, setMode] = useViewMode('pmr.papersView')
   const frame = useStore((st) => (st.mapFrame && st.mapFrame.modal === inModal ? st.mapFrame : null))
@@ -57,30 +58,17 @@ export function PapersPage({ inModal = false }: { inModal?: boolean }) {
   const filtered = useMemo(() => all.filter((p) => matches(p, s.filter)), [all, s.filter])
   const selection = useMemo(() => new Set(s.selection), [s.selection])
   const hasCorpus = all.some((p) => p.origin === 'corpus')
-  const points: Point[] = useMemo(() => filtered.flatMap((p) => {
+  const { points, clusters } = useMemo(() => groupLayout(filtered.flatMap((p) => {
     const xy = p.maps[s.mapMode] || p.maps.topic
     if (!xy) return []
     const mine = p.origin === 'extracted'
-    return [{ id: p.id, x: xy[0], y: xy[1], color: hexToRgb(categoryColor(p.category), hasCorpus && !mine ? 150 : 230), radius: mine ? (hasCorpus ? 7 : 9) : 3.2, strong: mine }]
-  }), [filtered, s.mapMode, hasCorpus])
+    return [{ id: p.id, group: p.category || 'Unsorted', x: xy[0], y: xy[1], color: hexToRgb(categoryColor(p.category), hasCorpus && !mine ? 150 : 230), radius: mine ? (hasCorpus ? 7 : 9) : 3.2, strong: mine }]
+  })), [filtered, s.mapMode, hasCorpus])
 
-  const labels = useMemo(() => {
-    const acc = new Map<string, { x: number; y: number; n: number }>()
-    for (const pt of points) {
-      const c = papers[pt.id]?.category
-      if (!c || c === 'Unsorted') continue
-      const a = acc.get(c) || { x: 0, y: 0, n: 0 }
-      a.x += pt.x; a.y += pt.y; a.n += 1
-      acc.set(c, a)
-    }
-    return [...acc.entries()].filter(([, a]) => a.n >= 2 || points.length < 30).map(([text, a]) => ({ text, x: a.x / a.n, y: a.y / a.n }))
-  }, [points])
+  // a name above each cluster; in a large map only the groups of more than one paper are named
+  const labels = useMemo(() => clusters.filter((c) => c.group !== 'Unsorted' && (c.n >= 2 || points.length < 30)).map((c) => ({ text: c.group, x: c.x, y: Math.min(...points.filter((p) => p.group === c.group).map((p) => p.y)) })), [clusters, points])
 
-  // citations among the papers on the map, and their titles for when you zoom in
-  const links = useMemo(() => {
-    const on = new Set(points.map((p) => p.id))
-    return s.edges.filter((e) => e.kind === 'cites' && on.has(e.src) && on.has(e.dst)).map((e): [string, string] => [e.src, e.dst])
-  }, [s.edges, points])
+  // titles for when you zoom in. No lines between papers: nearness and the clusters say how they relate
   const names = useMemo(() => new Map(points.map((p) => [p.id, papers[p.id]?.title ?? p.id])), [points, papers])
 
   const inView = useMemo(() => {
@@ -135,7 +123,7 @@ export function PapersPage({ inModal = false }: { inModal?: boolean }) {
               <Text c="dimmed" size="sm">{all.length ? 'No papers match the filter.' : 'No papers yet — use Add papers.'}</Text>
             </Stack>
           ) : (
-            <ScatterMap points={points} selection={selection} focused={s.focused} labels={labels} links={links} names={names} fitKey={`${s.slug}|${s.mapMode}|${s.filter.category}|${s.filter.paper_type}|${s.preview ? 'preview' : 'live'}`}
+            <ScatterMap points={points} selection={selection} focused={s.focused} labels={labels} names={names} fitKey={`${s.slug}|${s.mapMode}|${s.filter.category}|${s.filter.paper_type}|${s.preview ? 'preview' : 'live'}`}
               onBounds={setBounds}
               frame={frame}
               onClick={(id, add) => (add ? s.select(selection.has(id) ? s.selection.filter((x) => x !== id) : [...s.selection, id]) : s.set({ focused: id, selection: [id] }))}

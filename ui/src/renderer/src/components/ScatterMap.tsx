@@ -83,7 +83,8 @@ export function ScatterMap({ points, selection, focused, labels, links, names, s
       map.current?.fit()
     }
   }, [fitKey, points.length, width, height])
-  useEffect(() => { if (focused) map.current?.centre(focused) }, [focused])
+  // selecting a paper does not move the map, unless the paper is out of view
+  useEffect(() => { if (focused) map.current?.reveal(focused) }, [focused])
   // zoom to what was asked for, once per request and after the fit above
   const framed = useRef(0)
   useEffect(() => {
@@ -128,6 +129,7 @@ export function ScatterMap({ points, selection, focused, labels, links, names, s
       return
     }
     const id = map.current?.pick(x, y) ?? null
+    map.current?.setSpot(id ? null : map.current.pickGroup(x, y))
     map.current?.setHover(id)
     if (id !== hover) setHover(id)
     if (card.current) card.current.style.transform = `translate(${Math.min(x + 12, width - 330)}px, ${Math.min(y + 12, height - 120)}px)`
@@ -153,7 +155,7 @@ export function ScatterMap({ points, selection, focused, labels, links, names, s
     <div ref={ref} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
       <canvas ref={canvasRef} aria-label="Map" style={{ position: 'absolute', inset: 0, touchAction: 'none', cursor: boxMode ? 'crosshair' : hover ? 'pointer' : 'grab' }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-        onPointerLeave={() => { if (!press.current) { map.current?.setHover(null); setHover(null) } }}
+        onPointerLeave={() => { if (!press.current) { map.current?.setHover(null); map.current?.setSpot(null); setHover(null) } }}
         onDoubleClick={(e) => { const [x, y] = local(e as unknown as React.PointerEvent); map.current?.zoomAt(x, y, 2) }} />
       {box && <div style={{ position: 'absolute', pointerEvents: 'none', left: Math.min(box.x0, box.x1), top: Math.min(box.y0, box.y1), width: Math.abs(box.x1 - box.x0), height: Math.abs(box.y1 - box.y0), border: '1px dashed var(--pmr-accent)', background: 'rgba(173,112,97,.1)' }} />}
       <div ref={card} className="hover-card" style={{ left: 0, top: 0, display: hover && !boxMode ? undefined : 'none' }}>{hover && renderHover(hover)}</div>
