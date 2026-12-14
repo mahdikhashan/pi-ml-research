@@ -21,12 +21,14 @@ import {
 
 import { BRIDGE_PROVIDER, claudeCodeProvider } from "./claude-code/provider.ts";
 import { activePackages } from "./packages.ts";
-import { AUTO, chatTier, route, tokensOf, type Choice } from "./router.ts";
+import { AUTO, chatTier, route, stronger, tokensOf, type Choice } from "./router.ts";
 import { hostModels, hostSettled, refreshHostModels } from "./pipeline.ts";
 import { credentials, log, onCredentialsChanged, routerCandidates, routerStats } from "./runtime.ts";
 import { mcpTools, type McpServerSpec } from "./tools/mcp.ts";
 import { OnDemandMcp, onDemandTools } from "./tools/mcp-on-demand.ts";
 import { changeTools } from "./tools/changes.ts";
+import { escalateTool } from "./tools/escalate.ts";
+import { judgeTool } from "./tools/judge.ts";
 import { readTool } from "./tools/read.ts";
 import { researchTools, type ResearchContext } from "./tools/research.ts";
 
@@ -74,6 +76,10 @@ interface Chat {
   /** The turn has shown text or called a tool, so it cannot be silently retried on another model. */
   acted: boolean;
   emit: ChatEmit;
+  /** The model this reply moved up to (use_stronger_model): once per reply. */
+  escalated?: Choice;
+  /** The reply has to be stopped and continued for the switch to take effect. */
+  restart?: boolean;
 }
 
 const chats = new Map<string, Chat>();
@@ -272,6 +278,29 @@ async function autoChoices(chat: Chat, cmd: PromptInput, rt: ModelRuntime): Prom
   return route(routerCandidates(await connectedModels(rt), cmd.model.excluded_providers), need, routerStats);
 }
 
+const CONTINUE = "You are a stronger model, taking over this reply because the one before asked for help. Carry on from where it stopped and finish the request: do not start over, and do not repeat tool calls whose results you have.";
+
+/** The model in use asked for a stronger one. The session takes it for its next request; Claude Code holds one
+ *  query open for a whole reply, so there the reply is stopped and continued on the new model. */
+async function moveUp(chat: Chat, cmd: PromptInput, rt: ModelRuntime, reason: string): Promise<string> {
+  const session = chat.session!;
+  const current = session.model as any;
+  if (chat.escalated) return "This reply already moved to a stronger model. Carry on.";
+  const tokens = tokensOf(cmd.system_prompt, JSON.stringify(session.messages));
+  const candidates = routerCandidates(await connectedModels(rt), cmd.model.excluded_providers);
+  const choice = stronger(candidates, current, tokens, routerStats, cmd.images.length > 0).find((c) => rt.getModel(c.provider, c.id));
+  if (!choice) return "No stronger model is connected. Answer as well as you can, and say what you are unsure of.";
+  chat.escalated = choice;
+  if (current.provider === "claude-code") {
+    chat.restart = true;
+    setImmediate(() => void session.abort()); // once this result is in the history
+  } else {
+    await session.setModel(rt.getModel(choice.provider, choice.id)!);
+  }
+  chat.emit({ kind: "route", provider: choice.provider, model: choice.id, name: choice.name, reason: reason.slice(0, 160), after: `${current.name ?? current.id} asked for help` });
+  return `${choice.name} takes over from here.`;
+}
+
 /** Send the message to one model, building or updating the chat's session for it. */
 async function runTurn(chat: Chat, cmd: PromptInput, tools: any[], sleeping: McpServerSpec[], rt: ModelRuntime): Promise<void> {
   // Models of providers that pi packages register (e.g. opencode-cli) exist once a session loaded them.
@@ -301,6 +330,11 @@ async function runTurn(chat: Chat, cmd: PromptInput, tools: any[], sleeping: Mcp
   const before = chat.session.messages.length;
   const images: ImageContent[] = cmd.images.map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType }));
   await chat.session.prompt(cmd.text, { expandPromptTemplates: false, ...(images.length ? { images } : {}) });
+  if (chat.restart) {
+    chat.restart = false;
+    await chat.session.setModel(rt.getModel(chat.escalated!.provider, chat.escalated!.id)!);
+    await chat.session.prompt(CONTINUE, { expandPromptTemplates: false });
+  }
   if (saidNothing(chat.session.messages.slice(before))) {
     log(`chat ${chat.id}: empty reply from ${cmd.model.provider}/${cmd.model.id}, asking once more`);
     await chat.session.prompt(NUDGE, { expandPromptTemplates: false });
@@ -334,6 +368,8 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
   chat.ctx = { api: cmd.api, slug: cmd.research };
   chat.busy = true;
   chat.emittedText = false;
+  chat.escalated = undefined;
+  chat.restart = false;
   emit({ kind: "start" });
   try {
     const rt = await chatRuntime();
@@ -343,10 +379,16 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
     chat.onDemand.configure(sleeping, !!cmd.mcp_auto_on, new Set(cmd.approved_mcp_servers ?? []), off);
     const saved = activePackages().some((p) => p.id === "billion-context") ? [readTool()] : [];
     const gateway = sleeping.length ? onDemandTools(sleeping, () => chat!.onDemand) : [];
-    const tools = [...researchTools(() => chat!.ctx), ...changeTools(() => chat!.ctx), ...saved, ...external.tools, ...gateway].filter((t) => !off.has(t.name));
-
+    const judge = judgeTool(() => chat!.ctx, {
+      candidates: async () => routerCandidates(await connectedModels(rt), cmd.model.excluded_providers),
+      model: (provider, id) => rt.getModel(provider, id) as any,
+      complete: (model, context, signal) => rt.completeSimple(model as any, context as any, { signal } as any) as any,
+      current: () => chat!.session?.model as any,
+    });
     // With the Auto model, the router picks for this message and names the models to fall back to.
     const auto = cmd.model.provider === AUTO;
+    const up = auto ? [escalateTool((reason) => moveUp(chat!, cmd, rt, reason))] : [];
+    const tools = [...researchTools(() => chat!.ctx), ...changeTools(() => chat!.ctx), judge, ...up, ...saved, ...external.tools, ...gateway].filter((t) => !off.has(t.name));
     const choices: { provider: string; id: string; reason?: string; name?: string }[] = auto ? await autoChoices(chat, cmd, rt) : [cmd.model];
     if (!choices.length) throw new Error("Auto found no model for this message. Sign in or add a key under Settings → Providers.");
     emit({ kind: "init", mcp: { "pi-ml-research": "connected", ...external.status }, provider: choices[0].provider, model: choices[0].id, packages: activePackages().map((p) => p.id) });
@@ -407,7 +449,9 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
 }
 
 export function abort(chatId: string): void {
-  void chats.get(chatId)?.session?.abort();
+  const chat = chats.get(chatId);
+  if (chat) chat.restart = false; // stopped by the researcher: no continuing on another model
+  void chat?.session?.abort();
 }
 
 export async function close(chatId: string): Promise<void> {

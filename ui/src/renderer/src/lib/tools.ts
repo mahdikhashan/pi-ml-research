@@ -9,6 +9,8 @@ import { useSettings, type McpServer } from './settings'
 export const RESEARCH_TOOLS: { group: string; names: string[] }[] = [
   { group: 'Read the research', names: ['list_papers', 'recent_changes', 'search_papers', 'search_entities', 'get_paper', 'get_node', 'lineage', 'lineage_path', 'similar', 'gap_matrix', 'list_questions', 'get_question', 'get_answer', 'list_opportunities'] },
   { group: 'Change the research', names: ['add_papers', 'run_analysis', 'save_opportunity'] },
+  { group: 'Second opinion', names: ['ask_judge'] },
+  { group: 'Auto model', names: ['use_stronger_model'] },
   { group: 'Propose changes (you approve them)', names: ['list_branches', 'propose_branch', 'propose_question', 'propose_method', 'propose_dataset', 'propose_eval', 'propose_fork', 'propose_merge', 'propose_switch', 'propose_edit', 'propose_delete', 'propose_restore'] },
   { group: 'PDFs', names: ['read_pdf', 'highlight_text', 'list_highlights', 'remove_highlight', 'read_pdf_layout', 'paper_review_start', 'paper_review_answer', 'procedure_start', 'procedure_answer', 'create_branch', 'checkout_branch', 'write_code', 'list_code', 'read_code', 'edit_code', 'delete_code', 'read', 'github_sync_preview'] },
   { group: 'Citations', names: ['list_citations', 'add_citation', 'remove_citation', 'build_citations'] },

@@ -114,6 +114,15 @@ export function route(all: Candidate[], need: Need, stats: Stats, strategy: Stra
   }));
 }
 
+/** The models a reply can move up to from `current`, best first: stronger ones, or among the strongest a dearer
+ *  one (names and prices are all there is to go by). Empty when nothing is above it. */
+export function stronger(all: Candidate[], current: { provider: string; id: string }, tokens: number, stats: Stats, images = false): Choice[] {
+  const mine = all.find((c) => c.provider === current.provider && c.id === current.id);
+  if (!mine) return [];
+  const above = all.filter((c) => c !== mine && (strength(c) > strength(mine) || (strength(c) === 3 && strength(mine) === 3 && price(c) > price(mine))));
+  return route(above, { tier: 3, tokens, images }, stats);
+}
+
 // ---- how demanding a request is ----------------------------------------------------------------------
 
 const HARD = /(^|\s)\/[a-z-]+|\b(implement|reimplement|prove|derive|analy[sz]e|review|critique|compare|gaps?|design|novelty|audit|synthesi[sz]e|why|trade-?offs?|step by step|contradict\w*|disagree\w*|inconsisten\w*|conflict\w*|open problems?|limitations|weakness(es)?|your (view|opinion))\b/i;

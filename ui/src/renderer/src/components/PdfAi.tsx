@@ -2,71 +2,29 @@
 // pages (figures, tables, formulas, citations, authors, code links) or is marked (questions, contributions).
 import { Anchor, Badge, Button, Group, Menu, Modal, ScrollArea, SegmentedControl, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api, apiBase, enc } from '../lib/api'
 import type { Mentionable } from '../lib/paperMentions'
+import { loadPdfAi, paperAi, startPdfAi, stopPdfAi, togglePdfAi, usePdfAiStore, type PageAi, type PaperInfo, type Region } from '../lib/pdfAi'
 import { useStore } from '../lib/store'
 import { cite } from '../views/CitationsPage'
 import { postMessage } from '../views/trajectory/ChatFeed'
 import { Icon } from './Icon'
 import { PaperMenuItems } from './PaperChip'
 
-export interface Region { id: string; kind: 'figure' | 'table' | 'formula' | 'algorithm'; rect: number[]; caption: string; text: string }
-interface Mark { kind: 'code' | 'question' | 'contribution'; text: string; url?: string; rects: number[][] }
-interface Citation { key: string; rects: number[][]; title: string; year?: number | null; arxiv?: string | null; entry: string }
-export interface PageAi { page: number; regions: Region[]; marks: Mark[]; citations: Citation[]; authors: { name: string; rects: number[][] }[]; notes: string[] }
-export interface PaperInfo { title: string; authors: string[]; venue: { name: string; source: string }; model_ready: boolean; pages: number }
-
 const box = (r: number[]) => ({ left: `${r[0] * 100}%`, top: `${r[1] * 100}%`, width: `${(r[2] - r[0]) * 100}%`, height: `${(r[3] - r[1]) * 100}%` })
 const titleKey = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()
 
-/** Reads the paper page by page (results are cached by the backend), showing where it is. */
+/** The viewer's handle on what was read of a paper (lib/pdfAi.ts keeps it). */
 export function usePdfAi(slug: string | null, paper: string | undefined) {
-  const [info, setInfo] = useState<PaperInfo | null>(null)
-  const [pages, setPages] = useState<Record<number, PageAi>>({})
-  const [running, setRunning] = useState<number | null>(null)
-  const [status, setStatus] = useState('')
-  const [shown, setShown] = useState(true)
-  const run = useRef(0) // a newer run (or another paper) makes older loops stop
-  useEffect(() => { run.current++; setInfo(null); setPages({}); setRunning(null); setStatus(''); setShown(true) }, [slug, paper])
-  const stop = () => { run.current++; setRunning(null); setStatus('') }
-  const start = async () => {
-    if (!slug || !paper) return
-    const mine = ++run.current
-    setShown(true)
-    try {
-      setStatus('Reading the paper…')
-      const i = info ?? await api.get<PaperInfo>(`/api/r/${slug}/pdf/ai/info?paper=${enc(paper)}`)
-      if (run.current !== mine) return
-      setInfo(i)
-      if (!i.model_ready) {
-        setStatus('Getting the layout model (124 MB, only once)…')
-        await api.post(`/api/r/${slug}/pdf/ai/model`).catch(() => undefined) // without it, the text features still work
-      }
-      let failures = 0
-      for (let n = 1; n <= i.pages; n++) {
-        if (run.current !== mine) return
-        if (pages[n]) continue
-        setRunning(n)
-        setStatus(`Page ${n} of ${i.pages}`)
-        try {
-          const p = await api.get<PageAi>(`/api/r/${slug}/pdf/ai/page?paper=${enc(paper)}&page=${n}`)
-          if (run.current !== mine) return
-          setPages((all) => ({ ...all, [n]: p }))
-          failures = 0
-        } catch (e) {
-          if (++failures >= 3) throw e // not one odd page: something is wrong
-        }
-      }
-      setRunning(null)
-      setStatus('')
-    } catch (e) {
-      if (run.current === mine) { setRunning(null); setStatus(`Stopped: ${String((e as Error).message ?? e).slice(0, 160)}`) }
-    }
-  }
+  const { info, pages, running, status, shown } = usePdfAiStore(paperAi(slug, paper))
+  useEffect(() => { if (slug && paper) void loadPdfAi(slug, paper) }, [slug, paper])
+  const start = async () => { if (slug && paper) await startPdfAi(slug, paper) }
+  const stop = () => { if (slug && paper) stopPdfAi(slug, paper) }
+  const toggle = () => { if (slug && paper) togglePdfAi(slug, paper) }
   const done = !!info && Object.keys(pages).length === info.pages
   const busy = running !== null || status.endsWith('…') // "Page 3 of 22" or "Getting the model…"
-  return { info, pages, busy, status, shown, done, start, stop, toggle: () => setShown((v) => !v) }
+  return { info, pages, busy, status, shown, done, start, stop, toggle }
 }
 
 export function MagicButton({ ai }: { ai: ReturnType<typeof usePdfAi> }) {
