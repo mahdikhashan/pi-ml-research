@@ -275,7 +275,11 @@ export async function complete(input: CompleteInput, signal: AbortSignal): Promi
   if (!runtime) throw new CompleteError("the subagent host is not running", "unavailable");
   await refreshHostModels();
   const need = { tier: ROLE_TIER[input.agent] ?? 2, tokens: tokensOf(input.system_prompt, input.content, input.json_schema) };
-  const choices = route(routerCandidates(runtime.getAvailableSnapshot(), input.model.excluded_providers), need, routerStats);
+  const all = routerCandidates(runtime.getAvailableSnapshot(), input.model.excluded_providers);
+  // Every step must answer through a tool call. OpenCode's CLI passes tool calls on as text, and its free
+  // models often answer without one (#190), so they are used only when nothing else is connected.
+  const sturdy = route(all.filter((c) => c.provider !== "opencode-cli"), need, routerStats);
+  const choices = sturdy.length ? sturdy : route(all, need, routerStats);
   if (!choices.length) throw new CompleteError("Auto found no model for this request. Sign in or add a key under Settings → Providers.", "unavailable");
   for (const [i, c] of choices.entries()) {
     log(`auto: ${input.agent} → ${c.provider}/${c.id} (${c.reason})`);
@@ -366,7 +370,10 @@ async function completeWith(input: CompleteInput, signal: AbortSignal): Promise<
       }
       // Only an answer that failed the schema is worth asking again; other failures are final.
       if (r.status !== "structured_output_failed" || attempt === 2) {
-        throw new CompleteError(`${input.agent}: ${r.status}${r.error ? `: ${r.error}` : ""}`, r.status ?? "failed");
+        // the backend names the step in front of this message
+        throw new CompleteError(r.status === "structured_output_failed"
+          ? `${model} did not return its answer in the required format, which this step needs. It is a limit of that model: pick another model for the ${input.agent} in Settings → Agent.`
+          : `${r.status}${r.error ? `: ${r.error}` : ""}`, r.status ?? "failed");
       }
       feedback = String(r.error ?? "it did not match the schema").slice(0, 2000);
     }
