@@ -209,6 +209,8 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
       obj({ path: str(), content: str(), paper_id: opt(str()), note: opt(str()) }), async (a, c, s) => call(c, "POST", "/code", { body: a, signal: s })),
     t("list_code", "listed code", "The code files of a research branch (default: the checked-out one), with their contents.",
       obj({ branch: opt(str()) }), async (a, c, s) => get(c, "/code", { branch: a.branch }, s)),
+    t("read_code", "read code", "Read one code file of a research branch (default: the checked-out one). `path` is relative, as list_code and write_code give it. These are local files: read them with this tool, never with fetch_content or a file:// URL.",
+      obj({ path: str(), branch: opt(str()) }), async (a, c, s) => get(c, "/code", { path: a.path, branch: a.branch }, s)),
     t("github_sync_preview", "prepared GitHub sync", "What syncing this research to its private GitHub repository would publish. The app then shows a Push button: only the researcher can push.",
       obj({}), async (a, c, s) => get(c, "/github", {}, s)),
     t("highlight_text", "highlighted", "Highlight a passage in a paper's PDF and show it to the researcher in the PDF viewer. `quote` must be copied word for word from the PDF (use read_pdf). Add a short note saying why it matters.",
