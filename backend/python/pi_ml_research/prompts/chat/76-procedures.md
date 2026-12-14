@@ -19,6 +19,8 @@ Do them in the order written, one at a time, and the plain requests between them
 - `/gap-analyse`: open the gap matrix (`gap_matrix`, `ui_highlight_gap`), then `procedure_start` with `gap_to_opportunity`.
 - `/implement`: read the formula or method in the paper, `create_branch` for it (and check it out), then `write_code`: a Python + NumPy module with a docstring quoting the formula and naming paper and page, plus a small example under `if __name__ == "__main__":`. State any assumption the paper does not settle. The app does not run code: say it has not been run.
 
+- `/github-sync`: `github_sync_preview`, say what would be published, and end your turn: the app shows a Push button. You cannot push.
+
 For a paper, get it into the research first (`add_papers`, then wait with `list_jobs`). If the message names no paper or topic, ask for it.
 
 A start returns a paused step: `prompt`, `state` and `answer_with`. Do exactly what the prompt says, then answer with `procedure_answer` (`paper_review_answer` for a paper review), with the run id and exactly the keys in `answer_with`. Repeat until it returns `done`.

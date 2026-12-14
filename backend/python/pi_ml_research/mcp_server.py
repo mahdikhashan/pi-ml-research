@@ -333,6 +333,12 @@ def list_code(branch: str | None = None) -> dict:
     return _get("/code", branch=branch)
 
 
+@mcp.tool()
+def github_sync_preview() -> dict:
+    """What syncing this research to its private GitHub repository would publish. The app then shows a Push button: only the researcher can push."""
+    return _get("/github")
+
+
 # ---- citations -------------------------------------------------------------------------------------------
 
 
