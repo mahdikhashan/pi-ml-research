@@ -1,0 +1,73 @@
+Procedure literature_review
+  "Write a literature review: propose the papers, agree them with the researcher, read each one with a verified
+   quote, then write the related-work section."
+
+  Use_When "The researcher asks for a literature review or a related-work section, in research mode."
+  Requires python 3.10
+
+Start "The topic of the review." {
+  topic:      string "What the review is about."
+  papers_dir: string "A folder holding each paper's text, for checking quotes."
+  Next_Step search
+}
+
+Task_Agent search """Find the papers this review should cover. Search the research (search_papers, similar) and the
+corpus (corpus_search_papers, corpus_find_foundational_work, corpus_find_recent_work). Answer `proposed_papers`:
+5 to 15 lines, each `<paper id> | <title> | <why it belongs>`. Do not add any paper yet.""" {
+  Read topic
+  Produce proposed_papers: list
+  Next_Step approve
+}
+
+Task_Agent approve """This step is the researcher's, not yours: the app shows them the paper set as a card with buttons
+to accept or replan. Do not list the papers and do not answer this step. Say in one sentence that the set is ready,
+then END YOUR TURN.""" {
+  Read proposed_papers
+  Produce papers: list
+  Next_Step add
+}
+
+Task_Agent add """Get the accepted papers into the research: add_papers for those not in it yet, then wait with
+list_jobs. Answer `ready` with the ids (as they are in the research) of the accepted papers that are now in it, and
+`failed` with one line for each that could not be added.""" {
+  Read papers
+  Produce ready:  list
+          failed: list
+  Next_Step each_paper
+}
+
+For each_paper Over ready As paper_id, At_Most 20, Collect finding Into findings {
+  Task_Agent examine """Read this paper (get_paper, read_pdf). Answer `approach` (one sentence: what it does),
+`result` (its main finding), `limitation`, and `quote` (words copied exactly from the paper that support the
+result).""" {
+    Read paper_id, topic
+    Produce approach:   string
+            result:     string
+            limitation: string
+            quote:      string
+    Next_Step verify
+  }
+
+  Execute verify "Check that the quote is really in the paper and record the finding." {
+    Read paper_id, approach, result, limitation, quote, papers_dir
+    Run_Script scripts/verify_quote.py
+    Produce finding: object
+    Continue
+  }
+
+  Next_Step write
+}
+
+Task_Agent write """First add each paper to the citation list (add_citation with its paper_id; it returns the key).
+Then write the related-work section as `section`, in Markdown, grouped by theme, citing every paper you use as
+[@key]. State only what the findings support, and mark a finding whose quote_verified is false as "(quote not found
+in the paper)". List the `failed` papers at the end. Then show the whole section to the researcher, followed by the
+bibliography (build_citations).""" {
+  Read topic, findings, failed
+  Produce section: string
+  Next_Step end
+}
+
+End "The accepted papers, their findings and the section." {
+  Read papers, findings, section
+}

@@ -921,6 +921,19 @@ class ReviewStart(BaseModel):
     paper_id: str
 
 
+class LiteratureStart(BaseModel):
+    topic: str
+
+
+@app.post("/api/r/{slug}/literature-review")
+def literature_start(slug: str, body: LiteratureStart) -> dict:
+    ws = ws_or_404(slug)
+    try:
+        return review.start_literature(ws, body.topic)
+    except ValueError as e:
+        raise _pdf_error(e)
+
+
 class ReviewAnswer(BaseModel):
     answers: dict[str, Any]
 
@@ -944,14 +957,16 @@ def review_answer(slug: str, run_id: str, body: ReviewAnswer) -> dict:
 
 
 class ReviewPlan(BaseModel):
-    checks: list[str]
+    checks: list[str] | None = None
+    papers: list[str] | None = None
 
 
 @app.post("/api/r/{slug}/review/{run_id}/plan")
 def review_plan(slug: str, run_id: str, body: ReviewPlan) -> dict:
     ws = ws_or_404(slug)
     try:
-        return review.approve(ws, run_id, body.checks)
+        key = "papers" if body.papers is not None else "checks"
+        return review.approve(ws, run_id, key, getattr(body, key) or [])
     except ValueError as e:
         raise _pdf_error(e)
 
