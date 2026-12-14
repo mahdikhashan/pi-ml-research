@@ -1,5 +1,5 @@
 // Right-side panel of the shell: the Explorer subpages (Papers, Questions, Categories, Opportunities),
-// the remaining Lineage subpages (Graph, Gaps) and Jobs as openable, closable tab-pages. With no page
+// the remaining Lineage subpages (Graph, Gaps), Files and Jobs as openable, closable tab-pages. With no page
 // open a centered picker list (like Xcode's, one row per page) is shown; once pages are open, "+" is
 // a dropdown menu anchored to the tab bar that adds a page without hiding the panel.
 import { ActionIcon, Badge, CloseButton, Menu, Text, Tooltip } from '@mantine/core'
@@ -8,6 +8,7 @@ import { GapMatrix } from '../components/GapMatrix'
 import { CitationsPage } from './CitationsPage'
 import { SideChatPage } from './SideChatPage'
 import { PdfPage } from './PdfPage'
+import { FilesPage } from './FilesPage'
 import { Popout } from '../components/Popout'
 import { Icon, type IconName } from '../components/Icon'
 import { useStore, type PageId } from '../lib/store'
@@ -26,6 +27,7 @@ export const PAGES: { id: PageId; label: string; icon: IconName; desc: string }[
   { id: 'citations', label: 'Citations', icon: 'cite', desc: 'What you will cite, as BibTeX, APA or Markdown' },
   { id: 'sidechat', label: 'Side chat', icon: 'comment', desc: 'Ask about selected text, apart from the main chat' },
   { id: 'pdf', label: 'PDF', icon: 'corpus', desc: 'A paper’s PDF with highlighted passages' },
+  { id: 'files', label: 'Files', icon: 'files', desc: 'Code written into the research’s branches' },
   { id: 'jobs', label: 'Jobs', icon: 'analysis', desc: 'Ingest and analysis runs and their output' },
 ]
 
@@ -39,6 +41,7 @@ function PageBody({ page }: { page: PageId }) {
   if (page === 'citations') return <CitationsPage />
   if (page === 'sidechat') return <SideChatPage />
   if (page === 'pdf') return <PdfPage />
+  if (page === 'files') return <FilesPage />
   return <JobsPage />
 }
 

@@ -9,8 +9,8 @@ import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow,
 
 export type Direction = 'up' | 'down' | 'both'
 /** The right-side panel's pages: the Explorer subpages, the remaining Lineage subpages and Jobs. */
-export type PageId = 'papers' | 'questions' | 'categories' | 'opportunities' | 'graph' | 'gaps' | 'citations' | 'sidechat' | 'pdf' | 'jobs'
-export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportunities', 'graph', 'gaps', 'citations', 'sidechat', 'pdf', 'jobs']
+export type PageId = 'papers' | 'questions' | 'categories' | 'opportunities' | 'graph' | 'gaps' | 'citations' | 'sidechat' | 'pdf' | 'files' | 'jobs'
+export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportunities', 'graph', 'gaps', 'citations', 'sidechat', 'pdf', 'files', 'jobs']
 /** The center shows either the timeline (step list) or the PR-style chat feed, never both. */
 export type CenterView = 'chat' | 'timeline'
 /** Toolbar/branch dialogs of the trajectory views (New branch, Ask question, Add method, Fork, Merge, Checkout). */
@@ -125,6 +125,8 @@ interface State {
   /** A part of the open paper the researcher picked (selected text, a figure, a table): it goes with the next message. */
   pdfPick: { paper: string; page: number; kind: string; label: string; text: string } | null
   highlightsRev: number
+  /** The code file the Files page shows: of a branch (default: the checked-out one), with lines to highlight. */
+  file: { path: string; branch?: string; start?: number; end?: number; n: number } | null
   /** Images and a message start handed to the chat box from elsewhere (a figure picked in the PDF). */
   pending: { images: { path: string; url: string }[]; draft: string } | null
   attachToChat: (images: { path: string; url: string }[], draft: string) => void
@@ -235,7 +237,7 @@ export const useStore = create<State>((set, get) => ({
     localStorage.setItem('pmr.slug', slug)
     // A reload of the same research (records {reload: true}, e.g. after a checkout) keeps the selected step.
     const sameResearch = get().slug === slug && get().trajectory?.research === slug
-    set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null, side: null, pdfPick: null, pdfFlash: null, pdfContexts: {},
+    set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null, side: null, pdfPick: null, pdfFlash: null, pdfContexts: {}, file: null,
       pdfs: JSON.parse(localStorage.getItem(`pmr.pdfs.${slug}`) || '[]'), pdf: (() => { const open: string[] = JSON.parse(localStorage.getItem(`pmr.pdfs.${slug}`) || '[]'); return open.length ? { paper: open[open.length - 1] } : null })(),
       focusedQuestion: null, chat: { ...get().chat, id: null, messages: [], busy: false }, preview: null, selectedStep: sameResearch ? get().selectedStep : null })
     if (get().trajectory?.research !== slug) set({ trajectory: null, trajectoryError: null })
@@ -321,6 +323,7 @@ export const useStore = create<State>((set, get) => ({
     set({ pdfs: left, pdf: pdf?.paper === paper ? (next ? { paper: next } : null) : pdf, pdfPick: pdfPick?.paper === paper ? null : pdfPick })
   },
   highlightsRev: 0,
+  file: null,
   pending: null,
   attachToChat: (images, draft) => set({ pending: { images, draft }, centerView: 'chat' }),
   openPdf: (paper, page, highlight, inModal) => {
@@ -567,6 +570,10 @@ function runUiCommand(c: any): void {
     case 'open_pdf':
       s.openPdf(String(c.id), c.page ?? undefined, c.highlight, !!c.modal)
       if (c.read) s.set({ magicAsk: { paper: String(c.id), modal: !!c.modal, n: Date.now() } })
+      break
+    case 'open_file':
+      s.set({ file: { path: String(c.path), branch: c.branch ?? undefined, start: c.start_line ?? undefined, end: c.end_line ?? c.start_line ?? undefined, n: Date.now() } })
+      s.openPage('files')
       break
     case 'show_map': {
       // the map, not the list, whichever was last used
