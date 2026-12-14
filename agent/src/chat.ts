@@ -28,7 +28,7 @@ import { mcpTools, type McpServerSpec } from "./tools/mcp.ts";
 import { OnDemandMcp, onDemandTools } from "./tools/mcp-on-demand.ts";
 import { changeTools } from "./tools/changes.ts";
 import { escalateTool } from "./tools/escalate.ts";
-import { judgeTool } from "./tools/judge.ts";
+import { judgeApproved, judgeTool } from "./tools/judge.ts";
 import { readTool } from "./tools/read.ts";
 import { researchTools, type ResearchContext } from "./tools/research.ts";
 
@@ -149,10 +149,13 @@ export function saidNothing(messages: any[]): boolean {
   return !(last.content ?? []).some((c: any) => c.type === "toolCall" || (c.type === "text" && c.text.trim()));
 }
 
-/** A procedure of this turn paused at its `approve` step, which only the researcher's card can answer. */
+/** A procedure of this turn paused at its `approve` step, or the judge waits to be accepted: both are cards only the
+ *  researcher can answer. */
 export function waitsOnCard(messages: any[]): boolean {
-  return messages.some((m) => m.role === "toolResult" && !m.isError && /(paper_review|procedure)_(start|answer)$/.test(m.toolName ?? "")
-    && /"step":\s*"approve"/.test((m.content ?? []).map((c: any) => c.text ?? "").join("")));
+  const said = (m: any) => (m.content ?? []).map((c: any) => c.text ?? "").join("");
+  return messages.some((m) => m.role === "toolResult" && !m.isError
+    && ((/(paper_review|procedure)_(start|answer)$/.test(m.toolName ?? "") && /"step":\s*"approve"/.test(said(m)))
+      || (/ask_judge$/.test(m.toolName ?? "") && /"waiting":\s*"approval"/.test(said(m)))));
 }
 
 const NUDGE = "Your last reply was empty: it had reasoning only, with no answer and no tool call. Reply now: either make the tool calls you need, or answer the question directly with what you have.";
@@ -379,7 +382,13 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
     chat.onDemand.configure(sleeping, !!cmd.mcp_auto_on, new Set(cmd.approved_mcp_servers ?? []), off);
     const saved = activePackages().some((p) => p.id === "billion-context") ? [readTool()] : [];
     const gateway = sleeping.length ? onDemandTools(sleeping, () => chat!.onDemand) : [];
+    let approved = judgeApproved(cmd.text);
     const judge = judgeTool(() => chat!.ctx, {
+      takeApproval: () => {
+        const yes = approved;
+        approved = false;
+        return yes;
+      },
       candidates: async () => routerCandidates(await connectedModels(rt), cmd.model.excluded_providers),
       model: (provider, id) => rt.getModel(provider, id) as any,
       complete: (model, context, signal) => rt.completeSimple(model as any, context as any, { signal } as any) as any,
