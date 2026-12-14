@@ -23,7 +23,7 @@ from typing import Any, Callable, Iterator
 import grpc
 
 from . import api_keys, telemetry
-from .llm.claude_code import cli_env
+from .llm.claude_code import cli_env, find_claude
 from .paths import PACKAGE_DIR, data_dir, env
 from .pi_grpc import pi_pb2, pi_pb2_grpc
 from .settings import load_settings
@@ -50,7 +50,6 @@ PACKAGE_DEFAULTS: dict[str, bool] = {
     "pi-mcp-adapter": False,  # the app attaches MCP servers itself (Settings → MCP servers)
     "@langchain/langsmith-pi-extension": False,  # sends traces to LangSmith
     "@braintrust/pi-extension": False,  # sends traces to Braintrust
-    "pi-claude-bridge": False,  # alternative Claude Code provider, to evaluate
 }
 
 
@@ -102,6 +101,10 @@ class PiService:
         self.started_with = (s.pi_concurrency, tuple(enabled_packages(s)))
         e.update({"PMR_PI_TOKEN": self.token, "PMR_PI_HOME": str(home),
                   "PMR_PI_CONCURRENCY": str(s.pi_concurrency), "PMR_PI_PACKAGES": ",".join(enabled_packages(s))})
+        try:
+            e["PMR_CLAUDE_PATH"] = find_claude()  # the Claude Code the service runs
+        except Exception:  # noqa: BLE001 - not installed: the claude-code provider reports it on use
+            pass
         log = open(data_dir() / "agent.log", "a")
         # Troubleshooting mode (Settings → General → Diagnostics) also sends the service's stderr to Sentry.
         deep = telemetry.troubleshooting()

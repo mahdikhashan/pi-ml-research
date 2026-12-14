@@ -18,7 +18,6 @@ import * as grpc from "@grpc/grpc-js";
 import * as protoLoader from "@grpc/proto-loader";
 
 import { abort, abortAll, close, prompt, setChatHome, steer } from "./chat.ts";
-import { disposeAllClaudeSessions } from "./claude-code/session.ts";
 import { complete, CompleteError, hostProblems, hostReady, hostSettled, isAvailable, packageProviders, startHost, stopHost } from "./pipeline.ts";
 import { answerLogin, beginLogin, getSignIns, listProviders, log, logout, models, packageProviderInfos, setCredentials } from "./runtime.ts";
 import { closeMcp, mcpTools, type McpServerSpec } from "./tools/mcp.ts";
@@ -165,7 +164,6 @@ server.addService(pkg.pi.v1.Pi.service, service as any);
 async function shutdown(): Promise<void> {
   abortAll();
   stopHost();
-  await disposeAllClaudeSessions();
   await closeMcp();
   server.forceShutdown();
   process.exit(0);
@@ -185,7 +183,8 @@ server.bindAsync("127.0.0.1:0", grpc.ServerCredentials.createInsecure(), (err, p
   process.env.PI_CODING_AGENT_DIR = home;
   setActivePackages(
     enabledPackagePaths(
-      (process.env.PMR_PI_PACKAGES ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+      // pi-claude-bridge runs the claude-code provider, so it is always loaded; the rest are the user's choice
+      [...(process.env.PMR_PI_PACKAGES ?? "").split(",").map((s) => s.trim()).filter(Boolean), "pi-claude-bridge"],
       home,
       [join(here, "node_modules"), resolve(here, "..", "node_modules")],
     ),

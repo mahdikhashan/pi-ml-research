@@ -81,7 +81,19 @@ export const PACKAGES: PiPackage[] = [
     },
   },
   { id: "@braintrust/pi-extension", entry: "@braintrust/pi-extension/dist/index.mjs" },
-  { id: "pi-claude-bridge", entry: "pi-claude-bridge/src/index.ts" },
+  {
+    // Runs the app's claude-code provider (claude-code/provider.ts): always on, not a user switch.
+    id: "pi-claude-bridge",
+    entry: "pi-claude-bridge/src/index.ts",
+    setup(home) {
+      // The package reads its settings from pi's agent folder, which is the service's (PI_CODING_AGENT_DIR).
+      // The app's system prompt is the whole prompt, and Claude Code loads no MCP servers of its own.
+      const claude = process.env.PMR_CLAUDE_PATH?.trim() || findOnPath("claude");
+      writeFileSync(join(home, "claude-bridge.json"), JSON.stringify({
+        provider: { systemPromptPreset: false, strictMcpConfig: true, ...(claude ? { pathToClaudeCodeExecutable: claude } : {}) },
+      }, null, 1));
+    },
+  },
 ];
 
 /** A package id as a registry-safe extension id (pi-subagents allows [A-Za-z0-9._-]). */
