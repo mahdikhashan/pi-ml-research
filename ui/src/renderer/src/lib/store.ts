@@ -653,6 +653,9 @@ function applyChatEvent(ev: any, key: 'chat' | 'side'): void {
     case 'init':
       s.set({ chat: { ...s.chat, mcp: ev.mcp } })
       return
+    case 'route':
+      last.route = { provider: ev.provider, model: ev.model, name: ev.name, reason: ev.reason, after: ev.after }
+      break
     case 'thinking_start': {
       const tail = last.parts![last.parts!.length - 1]
       if (tail?.kind !== 'thinking' || tail.done) last.parts!.push({ kind: 'thinking', text: '', at, done: false })

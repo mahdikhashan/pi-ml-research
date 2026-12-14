@@ -82,6 +82,9 @@ export interface ClaudeStatus {
 }
 
 export const CLAUDE_CODE = 'claude-code'
+/** The model that is chosen per request by the pi service's router (provider and id are both "auto"). */
+export const AUTO = 'auto'
+export const AUTO_HINT = 'The cheapest model that is strong enough, chosen for each request'
 export const CLAUDE_MODELS = ['sonnet', 'opus', 'haiku']
 
 interface State {

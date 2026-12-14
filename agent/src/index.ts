@@ -92,7 +92,7 @@ const service = {
   Complete: unary("Complete", async (req: any, call) => {
     const out = await complete({
       agent: req.agent, system_prompt: req.system_prompt, content: req.content, json_schema: req.json_schema,
-      model: { provider: req.model?.provider, id: req.model?.id, reasoning: req.model?.reasoning },
+      model: { provider: req.model?.provider, id: req.model?.id, reasoning: req.model?.reasoning, excluded_providers: req.model?.excluded_providers ?? [] },
       allowed_tools: req.allowed_tools ?? [], research: req.research, api: req.api, run_id: req.run_id, timeout_ms: Number(req.timeout_ms ?? 0),
     }, cancelSignal(call));
     return out;
@@ -111,7 +111,7 @@ const service = {
     call.on("cancelled", () => abort(r.chat_id));
     void prompt({
       chat_id: r.chat_id, research: r.research, api: r.api, system_prompt: r.system_prompt,
-      model: { provider: r.model?.provider, id: r.model?.id, reasoning: r.model?.reasoning },
+      model: { provider: r.model?.provider, id: r.model?.id, reasoning: r.model?.reasoning, excluded_providers: r.model?.excluded_providers ?? [] },
       text: r.text, images: (r.images ?? []).map((i: any) => ({ mimeType: i.mime_type, data: Buffer.from(i.data).toString("base64") })),
       state_path: r.state_path, cwd: r.cwd, mcp_servers: specs(r.mcp_servers), claude_path: r.claude_path,
       disabled_tools: r.disabled_tools ?? [],
