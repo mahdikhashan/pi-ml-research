@@ -21,6 +21,8 @@ export interface MapPoint {
   color: [number, number, number, number]
   radius: number
   strong?: boolean
+  /** The named group it belongs to: hovering the name lights the group up. */
+  group?: string
 }
 
 export interface MapRegion { text: string; x: number; y: number; color: [number, number, number, number] }
@@ -63,6 +65,9 @@ export class MapCanvas {
   private selection: ReadonlySet<string> = new Set()
   private focused: string | null = null
   private hover: string | null = null
+  /** The group whose name is hovered: it alone is in colour. */
+  private spot: string | null = null
+  private nameBoxes: { text: string; box: [number, number, number, number] }[] = []
   // the camera, and where a zoom glide is heading
   cam: Camera = { x: 0, y: 0, k: 1 }
   private goal: Camera | null = null
@@ -90,6 +95,7 @@ export class MapCanvas {
 
   setData(data: MapData) {
     this.data = data
+    this.spot = null
     this.byId = new Map(data.points.map((p) => [p.id, p]))
     this.rebuild()
   }
@@ -114,10 +120,14 @@ export class MapCanvas {
     // a margin all round, and more on the right when every dot is named (names run rightwards)
     const named = pts.length <= FEW && !!this.data.names
     const m = Math.min(this.w, this.h) * 0.12, right = named ? Math.min(220, this.w * 0.3) : m
-    const k = Math.min((this.w - m - right) / Math.max(x1 - x0, 1e-3), (this.h - 2 * m) / Math.max(y1 - y0, 1e-3))
+    // group names are centred over their groups: leave room for half of the widest on the left
+    this.ctx.font = `500 13px ${FONT}`
+    const half = Math.max(0, ...this.data.regions.map((r) => this.ctx.measureText(r.text).width / 2 + 6))
+    const left = Math.max(m, Math.min(half, this.w * 0.3))
+    const k = Math.min((this.w - left - right) / Math.max(x1 - x0, 1e-3), (this.h - 2 * m) / Math.max(y1 - y0, 1e-3))
     this.kFit = only?.length ? this.kFit : k
     this.goal = null
-    this.cam = { k, x: m + (this.w - m - right) / 2 - ((x0 + x1) / 2) * k, y: this.h / 2 - ((y0 + y1) / 2) * k }
+    this.cam = { k, x: left + (this.w - left - right) / 2 - ((x0 + x1) / 2) * k, y: this.h / 2 - ((y0 + y1) / 2) * k }
     this.changed()
   }
 
@@ -159,6 +169,27 @@ export class MapCanvas {
     return best
   }
 
+  /** The group name under a screen position, as drawn in the last frame. */
+  pickGroup(sx: number, sy: number): string | null {
+    return this.nameBoxes.find(({ box: [x0, y0, x1, y1] }) => sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1)?.text ?? null
+  }
+
+  setSpot(group: string | null) {
+    if (group === this.spot) return
+    this.spot = group
+    this.dotsK = 0
+    this.regions = buildRegions(this.data.points.filter((p) => !group || p.group === group), this.data.regions)
+    this.draw()
+  }
+
+  /** Bring a point into view, without moving the map when it is already there. */
+  reveal(id: string) {
+    const p = this.byId.get(id)
+    if (!p) return
+    const [x, y] = this.toScreen(p.x, p.y)
+    if (x < 0 || y < 0 || x > this.w || y > this.h) this.centre(id)
+  }
+
   setHover(id: string | null) { if (id !== this.hover) { this.hover = id; this.draw() } }
 
   toWorld(sx: number, sy: number): [number, number] { return [(sx - this.cam.x) / this.cam.k, (sy - this.cam.y) / this.cam.k] }
@@ -198,7 +229,10 @@ export class MapCanvas {
     const groups = new Map<string, Path2D>()
     for (const p of [...this.data.points].sort((a, b) => Number(!!a.strong) - Number(!!b.strong))) {
       // sized dots (questions) keep their own colour, which says something about them
-      const color = this.data.sized ? css(p.color, 0.9) : css(p.strong ? this.theme.dotStrong : this.theme.dot, p.strong ? 0.95 : 0.7)
+      const color = this.data.sized ? css(p.color, 0.9)
+        : this.spot ? (p.group === this.spot ? css(p.color, 1) : css(this.theme.dot, 0.3))
+        : p.group ? css(p.color, p.strong ? 0.95 : 0.7) // each group in its own colour
+        : css(p.strong ? this.theme.dotStrong : this.theme.dot, p.strong ? 0.95 : 0.7)
       let path = groups.get(color)
       if (!path) groups.set(color, (path = new Path2D()))
       const r = ((this.data.sized ? p.radius * 0.6 : p.strong ? 2.1 : 1.5) * grow) / k
@@ -278,19 +312,22 @@ export class MapCanvas {
     const dotNames = this.data.points.length <= FEW ? 1 : Math.min(Math.max((zoom - NAMES_AT) / NAMES_AT, 0), 1)
     const regionNames = this.data.points.length <= FEW ? 1 : 1 - dotNames
     const regionBoxes: [number, number, number, number][] = []
+    this.nameBoxes = []
     if (regionNames > 0.01) {
       ctx.font = `500 13px ${FONT}`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
       const taken = regionBoxes
       for (const r of this.data.regions) {
-        const [x, y] = this.toScreen(r.x, r.y)
+        const [x, top] = this.toScreen(r.x, r.y)
+        const y = top - 14 // above the group's highest dot, at any zoom
         if (x < -200 || y < -40 || x > this.w + 200 || y > this.h + 40) continue
         const half = ctx.measureText(r.text).width / 2 + 6
         const box: [number, number, number, number] = [x - half, y - 11, x + half, y + 11]
         if (taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1])) continue
         taken.push(box)
-        ctx.fillStyle = css(lighten(r.color, this.dark ? 0.35 : -0.25), 0.95 * regionNames)
+        this.nameBoxes.push({ text: r.text, box })
+        ctx.fillStyle = this.spot && this.spot !== r.text ? css(this.theme.dot, 0.55 * regionNames) : css(lighten(r.color, this.dark ? 0.35 : -0.25), 0.95 * regionNames)
         ctx.fillText(r.text, x, y)
       }
     }
