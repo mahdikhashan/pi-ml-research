@@ -589,10 +589,9 @@ function Elapsed({ since }: { since: string }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
   const s = Math.max(0, Math.floor((now - Date.parse(since)) / 1000) || 0)
-  const two = (n: number) => String(n).padStart(2, '0')
-  const h = Math.floor(s / 3600)
+  const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60
   // hidden from the live region, so a screen reader is not told the time every second
-  return <span className="chat-working-time" aria-hidden>{h ? `${h}:${two(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:{two(s % 60)}</span>
+  return <span className="chat-working-time" aria-hidden>{h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`}</span>
 }
 
 /** The model's reasoning for one stretch of the turn: collapsed when done, open while it streams. */
