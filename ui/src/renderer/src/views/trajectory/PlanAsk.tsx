@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { api } from '../../lib/api'
 import { useStore } from '../../lib/store'
 import type { ChatPart } from '../../lib/types'
+import { judgeWaitOf } from './JudgeAsk'
 
 const WORDS = {
   checks: { title: 'Review plan', accept: 'Accept plan', what: 'review plan', again: 'Plan the review again' },
@@ -20,11 +21,11 @@ const WORDS = {
 }
 export interface Plan { run: string; kind: keyof typeof WORDS; items: string[] }
 
-/** What the reply shows when it waits on a plan card: whatever the agent wrote after pausing is left out. */
+/** What the reply shows when it waits on a plan or judge card: whatever the agent wrote after pausing is left out. */
 export function cardOnly(parts: ChatPart[]): ChatPart[] {
-  const plan = planOf(parts)
-  if (!plan) return parts
-  const at = parts.findIndex((p) => p.kind === 'tool' && p.id === plan.call)
+  const call = planOf(parts)?.call ?? judgeWaitOf(parts)?.call
+  if (!call) return parts
+  const at = parts.findIndex((p) => p.kind === 'tool' && p.id === call)
   return parts.filter((p, i) => i < at || p.kind !== 'text')
 }
 

@@ -50,7 +50,9 @@ the result, "expected": the number as the paper gives it, "files": [paths for th
   Task_Agent judge """Have the code for this target judged: ask_judge, asking whether running these files as written would
 reproduce the target, with the paper's quote, the expected number, the method's steps as the paper states them and your
 assumptions in `material`, and the target's paths in `files`. Fix what the judge is right about (write_code), once: do not
-ask again. Answer `finding` with the keys of `draft`, updated, and add `"judged"`: {"judge": the model the tool names,
+ask again.
+ask_judge first puts a card before the researcher and says it is waiting: then END YOUR TURN and write nothing, and call it
+again with the same arguments once they accept. If they skip it, `"judged"` is null. Answer `finding` with the keys of `draft`, updated, and add `"judged"`: {"judge": the model the tool names,
 "verdict": "PASS" or "FAIL", "fixed": [what you changed], "open": [what you did not fix, and why]}. If the judge did not
 answer, or you have no ask_judge tool, `"judged"` is null.""" {
     Read paper_id, title, baseline, target, draft

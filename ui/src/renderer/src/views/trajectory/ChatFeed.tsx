@@ -33,6 +33,7 @@ import { JobCard } from '../../components/JobCard'
 import { Thumb } from '../../components/Thumb'
 import { ModelPickerButton } from '../../components/ModelPicker'
 import { PlanAsk, cardOnly, planOf } from './PlanAsk'
+import { JudgeAsk, judgeWaitOf } from './JudgeAsk'
 import { GithubAsk, syncOf } from './GithubAsk'
 import { commandsIn, Marked, mentionsIn, useSlash } from './slash'
 import { loadPdfAi, paperAi, usePdfAiStore } from '../../lib/pdfAi'
@@ -529,6 +530,7 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
     : []
   const plan = m.pending ? null : planOf(parts)
   const sync = m.pending ? null : syncOf(parts)
+  const judging = m.pending ? null : judgeWaitOf(parts)
   const retry = askedText !== undefined && !busy ? () => void postMessage(askedText, [], {}, true, target) : undefined
   // The turn's parts and the trajectory steps/jobs that ran during it, in the order they happened.
   type Row = { at: number; seq: number; part?: ChatPart; item?: FlowItem }
@@ -564,6 +566,7 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
       {m.error && <ChatError message={m.error} onRetry={retry} />}
       {plan && <PlanAsk key={plan.call} plan={plan} open={lastReply} send={(text, extra) => postMessage(text, [], extra, true, target)} />}
       {sync && <GithubAsk key={sync.call} sync={sync} open={lastReply} />}
+      {judging && <JudgeAsk key={judging.call} wait={judging} open={lastReply} send={(text, extra) => postMessage(text, [], extra, true, target)} />}
       {asks.map((call, i) => <McpAsk key={call.id} call={call} first={i === 0} />)}
       {proposals.map((call) => <ProposalAsk key={call.id} call={call} open={lastReply} first={!asks.length && call === proposals.find((p) => !answered()[p.id])} />)}
       {isLast && !!m.text && !m.pending ? (
