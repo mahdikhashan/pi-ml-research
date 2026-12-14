@@ -83,7 +83,12 @@ def _layout(rgb: np.ndarray) -> list[tuple[str, float, list[float]]]:
         if _session is None:
             import onnxruntime as ort
 
-            _session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
+            options = ort.SessionOptions()
+            # The default takes every performance core for as long as the paper is being read, and the whole app
+            # stutters (#186). Half of them keeps the window smooth; a page takes longer in the background.
+            options.intra_op_num_threads = 2
+            options.add_session_config_entry("session.intra_op.allow_spinning", "0")
+            _session = ort.InferenceSession(str(path), sess_options=options, providers=["CPUExecutionProvider"])
         feed = {"image": np.ascontiguousarray(img.transpose(2, 0, 1))[None], "im_shape": np.array([[800, 800]], np.float32),
                 "scale_factor": np.array([[800 / h, 800 / w]], np.float32)}
         boxes = _session.run(None, {i.name: feed[i.name] for i in _session.get_inputs()})[0]
