@@ -196,8 +196,8 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
     t("paper_review_answer", "review step", "Answer the paused step of a review with exactly the keys its `answer_with` names; returns the next step, or the finished result.",
       obj({ run_id: str(), answers: unsafe({ type: "object", additionalProperties: true }) }), async (a, c, s) => call(c, "POST", `/review/${enc(a.run_id)}`, { body: { answers: a.answers }, signal: s })),
     // ---- the other procedures (AIP) ----------------------------------------------------------------
-    t("procedure_start", "started procedure", "Start a recorded procedure. Research mode, with `topic`: literature_review, gap_to_opportunity, disagreement_check, method_comparison. Review mode, with the `paper_id` of a paper in the research: novelty_check, baseline_audit, citation_accuracy. Returns the first step for you to do.",
-      obj({ procedure: StringEnum(["literature_review", "gap_to_opportunity", "disagreement_check", "method_comparison", "novelty_check", "baseline_audit", "citation_accuracy"]), topic: opt(str()), paper_id: opt(str()) }),
+    t("procedure_start", "started procedure", "Start a recorded procedure. Research mode, with `topic`: literature_review, gap_to_opportunity, disagreement_check, method_comparison. Review mode, with the `paper_id` of a paper in the research: novelty_check, baseline_audit, citation_accuracy, reproduce. Returns the first step for you to do.",
+      obj({ procedure: StringEnum(["literature_review", "gap_to_opportunity", "disagreement_check", "method_comparison", "novelty_check", "baseline_audit", "citation_accuracy", "reproduce"]), topic: opt(str()), paper_id: opt(str()) }),
       async (a, c, s) => call(c, "POST", "/procedure", { body: a, signal: s })),
     t("procedure_answer", "procedure step", "Answer the paused step of a procedure with exactly the keys its `answer_with` names; returns the next step, or the finished result.",
       obj({ run_id: str(), answers: unsafe({ type: "object", additionalProperties: true }) }), async (a, c, s) => call(c, "POST", `/review/${enc(a.run_id)}`, { body: { answers: a.answers }, signal: s })),

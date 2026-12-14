@@ -1,0 +1,63 @@
+Procedure reproduce
+  "Set up the reproduction of a paper's results: accepted targets, a baseline with one run command, the code for each target and a report."
+
+  Use_When "The researcher asks to reproduce, replicate or re-run a paper's results."
+  Requires python 3.10
+
+Start "What to work on." {
+  paper_id: string "The paper to reproduce, by its id in the research."
+  title: string "The paper's title."
+  Next_Step plan
+}
+
+Task_Agent plan """Read the paper (read_pdf, read_pdf_layout). List the results worth reproducing, most central first, 2 to 6. Each line is
+`<table or figure and the number> | <method> | <data and metric> | <what it costs to run, as far as the paper says>`.
+Answer `proposed_targets`: one line each. Do nothing else yet.""" {
+  Read paper_id, title
+  Produce proposed_targets: list
+  Next_Step approve
+}
+
+Task_Agent approve """This step is the researcher's, not yours: the app shows them your targets as a card with buttons to
+accept or replan. Do not answer this step.
+END YOUR TURN now and write nothing: the card says it all.""" {
+  Read proposed_targets
+  Produce targets: list
+  Next_Step baseline
+}
+
+Task_Agent baseline """Set up the ground every target stands on. create_branch `reproduce/<short paper name>` (it is checked out), then
+write_code: the baseline the paper compares against, and `README.md` saying the single command that runs it, the
+environment, where the data and weights come from, the settings the paper gives and every one it does not. The run
+command and environment are a fixed contract: later code changes what runs, never how it is run.
+Answer `baseline` as an object: {"branch": str, "run": the command, "files": [paths written]}.""" {
+  Read paper_id, title, targets
+  Produce baseline: object
+  Next_Step each_item
+}
+
+For each_item Over targets As target, At_Most 8, Collect finding Into findings {
+  Task_Agent build """Write the code for this target on the baseline's branch (write_code): the method as the paper describes it, run by
+the same command, printing the metric the target names. Do not change code written for another target: add files.
+Answer `finding` as an object: {"target": str, "branch": str, "quote": words copied exactly from the paper reporting
+the result, "expected": the number as the paper gives it, "files": [paths for this target],
+"assumptions": [what you had to decide because the paper does not]}.""" {
+    Read paper_id, title, baseline, target
+    Produce finding: object
+    Continue
+  }
+
+  Next_Step report
+}
+
+Task_Agent report """Write the reproduction report: for each target the expected number, the files, the command to run and the assumptions;
+then what the paper leaves out that could change the result. Say plainly that nothing has been run: the app does not
+run code. Answer `report` with it, in Markdown, then show the whole of it to the researcher.""" {
+  Read paper_id, title, baseline, findings
+  Produce report: string
+  Next_Step end
+}
+
+End "The accepted targets, the baseline, the code for each and the report." {
+  Read targets, baseline, findings, report
+}

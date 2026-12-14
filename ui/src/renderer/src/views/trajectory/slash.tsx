@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 export interface Command { name: string; hint: string; mode?: 'review' | 'research' }
 
 export const COMMANDS: Command[] = [
+  { name: 'reproduce', hint: 'code and a run command for a paper’s results' },
   { name: 'literature-review', hint: 'agree the papers, then write the related work', mode: 'research' },
   { name: 'gap-to-opportunity', hint: 'check that empty gap cells are really empty', mode: 'research' },
   { name: 'disagreement-check', hint: 'read both sides of contested points', mode: 'research' },

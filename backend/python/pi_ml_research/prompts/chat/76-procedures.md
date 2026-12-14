@@ -6,6 +6,7 @@ A command in a message names the procedure to run; the words around it say what 
 |---|---|---|
 | `/review` | review | `paper_review_start` (see "Reviewing a paper") |
 | `/novelty-check`, `/baseline-audit`, `/citation-accuracy` | review | `procedure_start` with `novelty_check`, `baseline_audit` or `citation_accuracy` and the `paper_id` |
+| `/reproduce` | any | `procedure_start` with `reproduce` and the `paper_id` |
 | `/literature-review`, `/gap-to-opportunity`, `/disagreement-check`, `/method-comparison` | research | `procedure_start` with `literature_review`, `gap_to_opportunity`, `disagreement_check` or `method_comparison` and the `topic` |
 
 A command runs whatever `chat_mode` says.

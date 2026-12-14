@@ -15,6 +15,7 @@ const WORDS = {
   selection: { title: 'Results to compare', accept: 'Accept selection', what: 'comparison selection', again: 'Pick what to compare again' },
   claims: { title: 'Claimed contributions', accept: 'Accept claims', what: 'claimed contributions', again: 'List the claimed contributions again' },
   experiments: { title: 'Experiments to audit', accept: 'Accept experiments', what: 'experiments to audit', again: 'List the experiments again' },
+  targets: { title: 'Results to reproduce', accept: 'Accept targets', what: 'results to reproduce', again: 'List the results to reproduce again' },
   statements: { title: 'Citations to check', accept: 'Accept citations', what: 'citations to check', again: 'Pick the citations to check again' }
 }
 export interface Plan { run: string; kind: keyof typeof WORDS; items: string[] }
