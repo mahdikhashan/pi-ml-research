@@ -30,6 +30,7 @@ import type { ChatMsg, ChatPart, Job, Step } from '../../lib/types'
 import { Icon } from '../../components/Icon'
 import { AddPapersDialog } from '../../components/Dialogs'
 import { JobCard } from '../../components/JobCard'
+import { Thumb } from '../../components/Thumb'
 import { ModelPickerButton } from '../../components/ModelPicker'
 import { PlanAsk, planOf } from './PlanAsk'
 import { GithubAsk, syncOf } from './GithubAsk'
@@ -330,7 +331,7 @@ export function ChatFeed() {
             <Group gap={6} p="xs" pb={0}>
               {images.map((im) => (
                 <div key={im.path} style={{ position: 'relative' }}>
-                  <img className="thumb" src={im.url} />
+                  <Thumb src={im.url} />
                   <CloseButton size="xs" style={{ position: 'absolute', top: -6, right: -6, background: 'var(--pmr-surface)' }} onClick={() => setImages((xs) => xs.filter((x) => x !== im))} />
                 </div>
               ))}
@@ -491,7 +492,7 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
         <div className="chat-msg user">
           <Marked text={m.text} papers={papers} />
           {!!m.images?.length && (
-            <Group gap={4} mt={4}>{m.images.map((u) => <img key={u} className="thumb" src={imgSrc(u)} />)}</Group>
+            <Group gap={4} mt={4}>{m.images.map((u) => <Thumb key={u} src={imgSrc(u)} />)}</Group>
           )}
         </div>
         <div className="chat-user-meta">
