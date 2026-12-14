@@ -357,10 +357,12 @@ html.not-mac .topbar, html.not-mac .update-bar { padding-left: 12px; }
 @keyframes pmr-magic { 0% { filter: hue-rotate(0deg); } 50% { filter: hue-rotate(45deg) brightness(1.15); } 100% { filter: hue-rotate(0deg); } }
 /* while the paper is being read, a shimmer sweeps the whole viewer (the button stays above it) */
 .pdf-viewer { flex: 1; min-height: 0; display: flex; flex-direction: column; position: relative; }
-.pdf-viewer.reading::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 5;
+/* moved with `transform`: the compositor slides one layer, where animating the background repainted the viewer every frame */
+.pdf-viewer.reading { overflow: hidden; }
+.pdf-viewer.reading::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 5; will-change: transform;
   background: linear-gradient(105deg, transparent 30%, rgba(143, 115, 150, .14) 43%, rgba(207, 146, 130, .24) 50%, rgba(143, 115, 150, .14) 57%, transparent 70%);
-  background-size: 260% 100%; animation: pmr-shimmer 1.5s linear infinite; }
-@keyframes pmr-shimmer { from { background-position: 180% 0; } to { background-position: -80% 0; } }
+  animation: pmr-shimmer 1.5s linear infinite; }
+@keyframes pmr-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .pdf-viewer.reading::after, .pdf-magic-btn.busy { animation: none; } }
 .pdf-ai { position: absolute; border: 0; padding: 0; margin: 0; background: transparent; display: block; }
 .pdf-ai.code { background: rgba(185, 75, 85, .22); border-bottom: 2px solid #b94b55; cursor: pointer; z-index: 3; }
