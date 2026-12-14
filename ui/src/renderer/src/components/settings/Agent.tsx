@@ -2,7 +2,7 @@
 import { ActionIcon, Badge, Button, Group, Modal, NumberInput, ScrollArea, Select, Stack, Switch, Text, Textarea, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../../lib/api'
-import { CLAUDE_CODE, CLAUDE_MODELS, chatProviders, modelLabel, roleRef, useSettings, type PipelineRole, type Settings } from '../../lib/settings'
+import { AUTO, CLAUDE_CODE, CLAUDE_MODELS, chatProviders, modelLabel, roleRef, useSettings, type PipelineRole, type Settings } from '../../lib/settings'
 import { Row, Section, errorText } from './common'
 import { Icon } from '../Icon'
 
@@ -39,19 +39,22 @@ function RoleRow({ s, role, label, description }: { s: Settings; role: PipelineR
   const st = useSettings()
   const ref = roleRef(s, role)
   const options = chatProviders(s, st.providers).map((p) => ({ value: p.id, label: p.name }))
+  options.unshift({ value: AUTO, label: 'Auto' })
   if (!options.some((o) => o.value === ref.provider)) options.unshift({ value: ref.provider, label: `${ref.provider}${st.providers ? ' (unavailable)' : ''}` })
   const provider = st.providers?.find((p) => p.id === ref.provider)
   const models = provider?.models ?? (ref.provider === CLAUDE_CODE ? CLAUDE_MODELS.map((id) => ({ id, name: id, reasoning: true, thinking_levels: [] as string[] })) : [])
   const modelOptions = models.map((m) => ({ value: m.id, label: modelLabel(m) }))
   if (!modelOptions.some((o) => o.value === ref.id)) modelOptions.unshift({ value: ref.id, label: ref.id })
+  if (ref.provider === AUTO) modelOptions.splice(0, modelOptions.length, { value: AUTO, label: 'Chosen per call' })
   const save = (next: { provider: string; id: string }) =>
     st.saveSettings({ models: { ...s.models, [role]: next.provider === CLAUDE_CODE ? next.id : next } })
   return (
-    <Row label={label} description={`${description} · ${provider?.name ?? ref.provider}`}>
+    <Row label={label} description={`${description} · ${ref.provider === AUTO ? 'Auto' : provider?.name ?? ref.provider}`}>
       <Group gap={6} wrap="nowrap">
         <Select size="xs" w={150} value={ref.provider} data={options} allowDeselect={false} aria-label={`${label} provider`}
           onChange={(v) => {
             if (!v) return
+            if (v === AUTO) return save({ provider: AUTO, id: AUTO })
             const ms = st.providers?.find((p) => p.id === v)?.models ?? []
             save({ provider: v, id: ms.some((m) => m.id === ref.id) ? ref.id : ms[0]?.id ?? ref.id })
           }} />
@@ -67,19 +70,22 @@ function ModelsSection({ s }: { s: Settings }) {
   const enabled = chatProviders(s, st.providers)
   // The saved provider stays selectable even if it is now off or unconfigured, so the select shows it.
   const providerOptions = [...enabled.map((p) => ({ value: p.id, label: p.name }))]
+  providerOptions.unshift({ value: AUTO, label: 'Auto' })
   if (!providerOptions.some((o) => o.value === s.chat_provider)) providerOptions.unshift({ value: s.chat_provider, label: `${s.chat_provider} (unavailable)` })
   const provider = st.providers?.find((p) => p.id === s.chat_provider)
   const models = provider?.models ?? (s.chat_provider === CLAUDE_CODE ? CLAUDE_MODELS.map((id) => ({ id, name: id, reasoning: true, thinking_levels: [] as string[] })) : [])
   const model = models.find((m) => m.id === s.models.chat)
   const modelOptions = models.map((m) => ({ value: m.id, label: modelLabel(m) }))
-  if (s.models.chat && !model) modelOptions.unshift({ value: s.models.chat, label: s.models.chat })
+  if (s.chat_provider === AUTO) modelOptions.splice(0, modelOptions.length, { value: AUTO, label: 'Chosen per message' })
+  else if (s.models.chat && !model) modelOptions.unshift({ value: s.models.chat, label: s.models.chat })
   const levels = model?.thinking_levels?.length ? THINKING.filter((l) => l === 'off' || model.thinking_levels.includes(l)) : ['off', 'low', 'medium', 'high']
 
   const setChatProvider = (id: string | null) => {
     if (!id) return
+    if (id === AUTO) return void st.saveSettings({ chat_provider: AUTO, models: { ...s.models, chat: AUTO } })
     const first = st.providers?.find((p) => p.id === id)?.models[0]?.id
     const keep = st.providers?.find((p) => p.id === id)?.models.some((m) => m.id === s.models.chat)
-    void st.saveSettings({ chat_provider: id, models: { ...s.models, chat: keep ? s.models.chat : first ?? s.models.chat } })
+    void st.saveSettings({ chat_provider: id, models: { ...s.models, chat: keep ? s.models.chat : first ?? (s.models.chat === AUTO ? CLAUDE_MODELS[0] : s.models.chat) } })
   }
   return (
     <Section title="Models">

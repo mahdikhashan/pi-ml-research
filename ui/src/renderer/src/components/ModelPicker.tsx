@@ -4,7 +4,7 @@
 import { ActionIcon, Badge, Button, Group, Loader, Modal, ScrollArea, Text, TextInput, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from '../lib/store'
-import { CLAUDE_CODE, CLAUDE_MODELS, chatProviders, modelLabel, useSettings, type ProviderInfo } from '../lib/settings'
+import { AUTO, AUTO_HINT, CLAUDE_CODE, CLAUDE_MODELS, chatProviders, modelLabel, useSettings, type ProviderInfo } from '../lib/settings'
 import { Icon } from './Icon'
 
 interface ModelEntry { provider: string; providerName: string; id: string; label: string; free?: boolean }
@@ -25,7 +25,7 @@ export function ModelPickerButton() {
   }, [])
   const provider = st.providers?.find((p) => p.id === cfg?.chat_provider)
   const current = provider?.models.find((m) => m.id === cfg?.models.chat)
-  const label = current ? modelLabel(current) : cfg?.models.chat ?? 'Select model'
+  const label = cfg?.chat_provider === AUTO ? 'Auto' : current ? modelLabel(current) : cfg?.models.chat ?? 'Select model'
   return (
     <>
       <Button variant="subtle" color="gray" size="xs" px={6} fw={500} style={{ minWidth: 0, flexShrink: 1 }}
@@ -61,7 +61,7 @@ export function ModelPickerModal({ opened, onClose }: { opened: boolean; onClose
         provider: cfg.chat_provider,
         providerName: p?.name ?? cfg.chat_provider,
         id: cfg.models.chat,
-        label: m ? modelLabel(m) : cfg.models.chat,
+        label: cfg.chat_provider === AUTO ? 'Auto' : m ? modelLabel(m) : cfg.models.chat,
         free: m?.free,
       }
       const next = [entry, ...prev].slice(0, 5)
@@ -74,7 +74,7 @@ export function ModelPickerModal({ opened, onClose }: { opened: boolean; onClose
     if (!cfg) return []
     const enabled = chatProviders(cfg, st.providers)
     const toEntries = (p: ProviderInfo) => p.models.map((m) => ({ provider: p.id, providerName: p.name, id: m.id, label: modelLabel(m), free: m.free }))
-    const out: { title: string; items: ModelEntry[] }[] = []
+    const out: { title: string; items: ModelEntry[] }[] = [{ title: 'Router', items: [{ provider: AUTO, providerName: AUTO_HINT, id: AUTO, label: 'Auto' }] }]
     if (enabled.some((p) => p.id === CLAUDE_CODE)) {
       const p = enabled.find((p) => p.id === CLAUDE_CODE)!
       out.push({ title: p.name, items: p.models.length ? toEntries(p) : CLAUDE_MODELS.map((id) => ({ provider: CLAUDE_CODE, providerName: p.name, id, label: id })) })
@@ -82,7 +82,7 @@ export function ModelPickerModal({ opened, onClose }: { opened: boolean; onClose
     for (const p of enabled.filter((p) => p.id !== CLAUDE_CODE)) {
       if (p.models.length) out.push({ title: p.name, items: toEntries(p) })
     }
-    if (cfg.chat_provider && !out.some((g) => g.items.some((m) => m.provider === cfg.chat_provider && m.id === cfg.models.chat))) {
+    if (cfg.chat_provider && cfg.chat_provider !== AUTO && !out.some((g) => g.items.some((m) => m.provider === cfg.chat_provider && m.id === cfg.models.chat))) {
       out.unshift({ title: providerName(cfg.chat_provider, st.providers), items: [{ provider: cfg.chat_provider, providerName: cfg.chat_provider, id: cfg.models.chat, label: cfg.models.chat }] })
     }
     return out
@@ -132,7 +132,7 @@ export function ModelPickerModal({ opened, onClose }: { opened: boolean; onClose
         {groupsFiltered.map((g) => (
           <div key={g.title}>
             <Text className="model-group-title">{g.title}</Text>
-            {g.items.map((m) => <ModelRow key={`${m.provider}-${m.id}`} m={m} current={isCurrent(m)} onPick={() => pick(m)} />)}
+            {g.items.map((m) => <ModelRow key={`${m.provider}-${m.id}`} m={m} showProvider={m.provider === AUTO} current={isCurrent(m)} onPick={() => pick(m)} />)}
           </div>
         ))}
         {cfg && !recentFiltered.length && !groupsFiltered.length && (

@@ -224,9 +224,9 @@ def answer(state: AnalyzeState, config) -> AnalyzeState:
         recs = [_compact(ws.record(pid)) for pid in q.paper_ids if ws.record(pid)]
         content = (f"Research question ({q.id}): {q.question}\nApproaches: {', '.join(q.approaches)}\n\n"
                    f"Paper records:\n{json.dumps(recs, indent=1)}")
-        data, _ = backend.complete_json("synthesizer", content, AnswerBody, s.models.ref("synthesizer"))
+        data, cm = backend.complete_json("synthesizer", content, AnswerBody, s.models.ref("synthesizer"))
         body = AnswerBody.model_validate(data)
-        body.verification = {}
+        body.verification = {"drafted_by": cm.model}  # the model that ran (Auto picks one per call)
         for c in body.convergence:
             c.n_supporting = len(c.supports)
         return q.id, body
@@ -247,6 +247,7 @@ def verify(state: AnalyzeState, config) -> AnalyzeState:
     def one(item):
         qid, raw = item
         body = AnswerBody.model_validate(raw)
+        drafted_by = body.verification.get("drafted_by") or s.models.ref("synthesizer").label
         q = qs[qid]
         rng = random.Random(qid)
         target = rng.choice(q.paper_ids)
@@ -293,8 +294,8 @@ def verify(state: AnalyzeState, config) -> AnalyzeState:
         body.convergence = [c for c in body.convergence if c.supports or c.qualifies]
         status = v.status if caught else "partially_verified" if v.status == "verified" else v.status
         body.verification = {"counts": counts, "log": log, "bottom_line_ok": v.bottom_line_ok,
-                             "judges": {"a": {"model": s.models.ref("verifier").label, "canaries": {"planted": 1, "caught": int(caught)}}},
-                             "drafted_by": s.models.ref("synthesizer").label, "checked_at": now()}
+                             "judges": {"a": {"model": cm.model, "canaries": {"planted": 1, "caught": int(caught)}}},
+                             "drafted_by": drafted_by, "checked_at": now()}
         return qid, Answer(question_id=qid, status=status, answer=body)
 
     results = dict(_pmap(one, list(state["answers"].items())))

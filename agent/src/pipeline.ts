@@ -22,7 +22,8 @@ import {
 import { claudeCodeProvider } from "./claude-code/provider.ts";
 import { setDefaultClaudeConfig } from "./claude-code/session.ts";
 import { safeId, skipped } from "./packages.ts";
-import { credentials, log, onCredentialsChanged } from "./runtime.ts";
+import { AUTO, ROLE_TIER, route, tokensOf } from "./router.ts";
+import { credentials, log, onCredentialsChanged, routerCandidates, routerStats } from "./runtime.ts";
 
 // pi-subagents' structured delegation events (pi-subagents/delegation); plain strings, so the bundle does
 // not need a second copy of the package.
@@ -49,7 +50,7 @@ export interface CompleteInput {
   system_prompt: string;
   content: string;
   json_schema: string;
-  model: { provider: string; id: string; reasoning?: string };
+  model: { provider: string; id: string; reasoning?: string; excluded_providers?: string[] };
   allowed_tools: string[];
   research: string;
   api: string;
@@ -125,6 +126,9 @@ export async function refreshHostModels(): Promise<void> {
   }
 }
 onCredentialsChanged(refreshHostModels);
+
+/** Models that can run now, including those of providers that packages register (e.g. opencode-cli). */
+export const hostModels = (): readonly any[] => runtime?.getAvailableSnapshot() ?? [];
 
 export const isAvailable = (provider: string, id: string) =>
   !!runtime && runtime.getAvailableSnapshot().some((m) => m.provider === provider && m.id === id);
@@ -264,8 +268,35 @@ function delegate(pi: ExtensionAPI, request: Record<string, unknown>, signal: Ab
 const notConfigured = (provider: string, id: string, role: string) =>
   `${provider} is not signed in or has no API key, so ${provider}/${id} cannot run. Sign in or add a key under Settings → Providers, or pick another model for the ${role} in Settings → Agent.`;
 
-/** One pipeline call: a pi-subagents child with the role's prompt, model and tools; retried once. */
+/** One pipeline call. With the Auto model the router picks, and the next choice is tried when a model fails. */
 export async function complete(input: CompleteInput, signal: AbortSignal): Promise<CompleteOutput> {
+  if (input.model.provider !== AUTO) return completeWith(input, signal);
+  if (!host && starting) await starting.catch(() => undefined);
+  if (!runtime) throw new CompleteError("the subagent host is not running", "unavailable");
+  await refreshHostModels();
+  const need = { tier: ROLE_TIER[input.agent] ?? 2, tokens: tokensOf(input.system_prompt, input.content, input.json_schema) };
+  const choices = route(routerCandidates(runtime.getAvailableSnapshot(), input.model.excluded_providers), need, routerStats);
+  if (!choices.length) throw new CompleteError("Auto found no model for this request. Sign in or add a key under Settings → Providers.", "unavailable");
+  for (const [i, c] of choices.entries()) {
+    log(`auto: ${input.agent} → ${c.provider}/${c.id} (${c.reason})`);
+    const started = Date.now();
+    try {
+      const out = await completeWith({ ...input, model: { provider: c.provider, id: c.id, reasoning: input.model.reasoning } }, signal);
+      routerStats.report(c, true, Date.now() - started);
+      return out;
+    } catch (e) {
+      const status = e instanceof CompleteError ? e.status : "failed";
+      if (status === "cancelled" || status === "invalid_request" || signal.aborted) throw e;
+      routerStats.report(c, false, Date.now() - started);
+      if (i === choices.length - 1) throw e;
+      log(`auto: ${c.provider}/${c.id} failed (${String((e as Error).message).slice(0, 200)}), trying the next model`);
+    }
+  }
+  throw new CompleteError(`${input.agent}: no answer`, "failed");
+}
+
+/** A pi-subagents child with the role's prompt, model and tools; retried once. */
+async function completeWith(input: CompleteInput, signal: AbortSignal): Promise<CompleteOutput> {
   if (!ROLES.has(input.agent)) throw new CompleteError(`unknown pipeline role ${input.agent}`, "invalid_request");
   if (!host && starting) await starting.catch(() => undefined);
   if (!host) throw new CompleteError("the subagent host is not running", "unavailable");

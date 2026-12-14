@@ -548,6 +548,11 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
           </div>
         )
       })}
+      {m.route && (
+        <Text size="xs" c="dimmed" title={`${m.route.provider}/${m.route.model}`}>
+          Auto: {m.route.name || m.route.model}{m.route.reason ? ` · ${m.route.reason}` : ''}{m.route.after ? ` · after ${m.route.after}` : ''}
+        </Text>
+      )}
       {m.error && <ChatError message={m.error} onRetry={retry} />}
       {plan && <PlanAsk key={plan.call} plan={plan} open={lastReply} send={(text, extra) => postMessage(text, [], extra, true, target)} />}
       {sync && <GithubAsk key={sync.call} sync={sync} open={lastReply} />}

@@ -15,6 +15,7 @@ import {
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 
 import { CLAUDE_CODE_PROVIDER, claudeCodeProvider } from "./claude-code/provider.ts";
+import { Stats, type Candidate } from "./router.ts";
 
 export const log = (msg: string) => process.stderr.write(`[pi] ${msg}\n`);
 
@@ -108,8 +109,18 @@ export async function getSignIns(): Promise<{ sign_ins: Record<string, string>; 
  * A model is free when its input and output price are both zero and its provider is not listed here.
  */
 const PLAN_BILLED = [/token-plan/, /coding/, /^openai-codex$/, /^github-copilot$/, /^zai$/, /^claude-code$/];
-export const isFreeModel = (provider: string, m: any) =>
-  !PLAN_BILLED.some((re) => re.test(provider)) && m?.cost?.input === 0 && m?.cost?.output === 0;
+const isPlanBilled = (provider: string) => PLAN_BILLED.some((re) => re.test(provider));
+export const isFreeModel = (provider: string, m: any) => !isPlanBilled(provider) && m?.cost?.input === 0 && m?.cost?.output === 0;
+
+/** pi models as the Auto router sees them, without the providers switched off in Settings. */
+export function routerCandidates(list: readonly any[], excluded: string[] = []): Candidate[] {
+  return list.filter((m) => !excluded.includes(m.provider)).map((m) => ({
+    provider: m.provider, id: m.id, name: m.name ?? m.id, cost: { input: m.cost?.input ?? 0, output: m.cost?.output ?? 0 },
+    input: m.input ?? ["text"], contextWindow: m.contextWindow ?? 0, reasoning: !!m.reasoning, planBilled: isPlanBilled(m.provider),
+  }));
+}
+/** One memory of durations and failures for the chat and the pipelines. */
+export const routerStats = new Stats();
 
 /** Display names of providers that packages register (they have no pi-ai provider record). */
 const PACKAGE_PROVIDER_NAMES: Record<string, string> = { "opencode-cli": "OpenCode (CLI)" };

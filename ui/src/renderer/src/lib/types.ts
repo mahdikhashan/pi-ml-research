@@ -25,6 +25,8 @@ export type ChatPart =
   | { kind: 'tool'; id: string; name: string; input?: any; at?: string; done?: boolean; is_error?: boolean; ms?: number; output?: string; papers?: { id: string; title: string; year?: number }[] }
 export interface ChatMsg {
   role: 'user' | 'assistant'; text: string; at?: string; images?: string[]; context?: any; error?: string; pending?: boolean
+  /** Assistant turns with the Auto model: the model the router picked, why, and which one failed before it. */
+  route?: { provider: string; model: string; name?: string; reason?: string; after?: string }
   /** Assistant turns only: the ordered stream (thinking / text / tool) the feed renders inline. */
   parts?: ChatPart[]
   /** Assistant turns only: when the turn finished (its steps and jobs are interleaved up to here). */

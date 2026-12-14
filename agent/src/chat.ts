@@ -22,7 +22,9 @@ import {
 import { CLAUDE_CODE_PROVIDER, claudeCodeProvider } from "./claude-code/provider.ts";
 import { claudeSession, disposeClaudeSession } from "./claude-code/session.ts";
 import { activePackages } from "./packages.ts";
-import { credentials, log, onCredentialsChanged } from "./runtime.ts";
+import { AUTO, chatTier, route, tokensOf, type Choice } from "./router.ts";
+import { hostModels, hostSettled, refreshHostModels } from "./pipeline.ts";
+import { credentials, log, onCredentialsChanged, routerCandidates, routerStats } from "./runtime.ts";
 import { mcpTools, type McpServerSpec } from "./tools/mcp.ts";
 import { OnDemandMcp, onDemandTools } from "./tools/mcp-on-demand.ts";
 import { changeTools } from "./tools/changes.ts";
@@ -35,7 +37,7 @@ export interface PromptInput {
   research: string;
   api: string;
   system_prompt: string;
-  model: { provider: string; id: string; reasoning?: string };
+  model: { provider: string; id: string; reasoning?: string; excluded_providers?: string[] };
   text: string;
   images: { data: string; mimeType: string }[];
   state_path: string;
@@ -70,6 +72,8 @@ interface Chat {
   /** Messages typed during the running turn that pi has not delivered to the model yet. */
   steering: string[];
   emittedText: boolean;
+  /** The turn has shown text or called a tool, so it cannot be silently retried on another model. */
+  acted: boolean;
   emit: ChatEmit;
 }
 
@@ -185,6 +189,7 @@ function onAgentEvent(chat: Chat, event: AgentEvent): void {
       const e = event.assistantMessageEvent;
       if (e.type === "text_delta") {
         chat.emittedText = true;
+        chat.acted = true;
         chat.emit({ kind: "text", text: e.delta });
       } else if (e.type === "thinking_start") {
         chat.emit({ kind: "thinking_start" });
@@ -196,6 +201,7 @@ function onAgentEvent(chat: Chat, event: AgentEvent): void {
       break;
     }
     case "tool_execution_start":
+      chat.acted = true;
       chat.emit({ kind: "tool", id: event.toolCallId, name: event.toolName, input: event.args });
       break;
     case "tool_execution_end":
@@ -242,6 +248,84 @@ async function buildSession(chat: Chat, cmd: PromptInput, tools: any[], model: a
   return session;
 }
 
+/** Every model that can run now. The pipeline host adds those of providers that packages register (e.g.
+ *  opencode-cli), which the chat's own runtime only learns once a session has loaded them. */
+export async function connectedModels(rt: ModelRuntime): Promise<any[]> {
+  await hostSettled();
+  await refreshHostModels();
+  const all = new Map<string, any>();
+  for (const m of [...hostModels(), ...(await rt.getAvailable())] as any[]) all.set(`${m.provider}/${m.id}`, m);
+  return [...all.values()];
+}
+
+/** The models Auto would use for this message, best first. */
+async function autoChoices(chat: Chat, cmd: PromptInput, rt: ModelRuntime): Promise<Choice[]> {
+  const asked = cmd.text.replace(/^\[UI context[\s\S]*?\[\/UI context\]\s*/, "");
+  const history = JSON.stringify(chat.session?.messages ?? chat.state.messages);
+  const need = { tier: chatTier(asked), tokens: tokensOf(cmd.system_prompt, history, cmd.text), images: cmd.images.length > 0 };
+  return route(routerCandidates(await connectedModels(rt), cmd.model.excluded_providers), need, routerStats);
+}
+
+/** End the chat's Claude Code process, if it has one. */
+async function dropClaudeSession(chat: Chat): Promise<void> {
+  const sid = (chat.session as any)?.sessionManager?.getSessionId?.();
+  if (sid) await disposeClaudeSession(sid);
+}
+
+/** Send the message to one model, building or updating the chat's session for it. */
+async function runTurn(chat: Chat, cmd: PromptInput, tools: any[], sleeping: McpServerSpec[], rt: ModelRuntime): Promise<void> {
+  // Models of providers that pi packages register (e.g. opencode-cli) exist once a session loaded them.
+  let model = rt.getModel(cmd.model.provider, cmd.model.id);
+  if (chat.state.provider !== cmd.model.provider) {
+    // Another provider answered since: a Claude session would not have those answers, so it starts again
+    // with the whole conversation.
+    chat.state.claude_session_id = undefined;
+    await dropClaudeSession(chat);
+  }
+  chat.state.provider = cmd.model.provider;
+  chat.state.model = cmd.model.id;
+
+  // A new system prompt or tool set (prompt override, MCP servers) needs a new session; the history carries over.
+  const key = JSON.stringify([cmd.system_prompt, tools.map((t) => t.name), sleeping.map((s) => [s.name, s.description])]);
+  if (!chat.session || chat.sessionKey !== key) {
+    if (chat.session) {
+      saveState(chat);
+      chat.session.dispose();
+    }
+    chat.session = await buildSession(chat, cmd, tools, model);
+    chat.sessionKey = key;
+  }
+  model ??= rt.getModel(cmd.model.provider, cmd.model.id);
+  if (!model) {
+    throw new Error(cmd.model.provider === "opencode-cli"
+      ? `OpenCode model ${cmd.model.id} is not available. Install the OpenCode CLI (https://opencode.ai) and check \`opencode models\`, or pick another model in Settings → Agent.`
+      : `Unknown model ${cmd.model.provider}/${cmd.model.id}. Pick another model in Settings → Agent.`);
+  }
+  if (chat.session.model?.id !== model.id || chat.session.model?.provider !== model.provider) await chat.session.setModel(model);
+  chat.session.setThinkingLevel((cmd.model.reasoning || "off") as any);
+
+  if (cmd.model.provider === CLAUDE_CODE_PROVIDER) {
+    // The claude-code provider keys its CLI process by the pi session id.
+    claudeSession((chat.session as any).sessionManager.getSessionId(), {
+      cwd: cmd.cwd,
+      resumeId: chat.state.claude_session_id,
+      claudePath: cmd.claude_path || undefined,
+      log,
+      onSessionId: (id) => {
+        chat.state.claude_session_id = id;
+      },
+    });
+  }
+
+  const before = chat.session.messages.length;
+  const images: ImageContent[] = cmd.images.map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType }));
+  await chat.session.prompt(cmd.text, { expandPromptTemplates: false, ...(images.length ? { images } : {}) });
+  if (saidNothing(chat.session.messages.slice(before))) {
+    log(`chat ${chat.id}: empty reply from ${cmd.model.provider}/${cmd.model.id}, asking once more`);
+    await chat.session.prompt(NUDGE, { expandPromptTemplates: false });
+  }
+}
+
 /** Run one user turn; resolves after `done` or `error` was emitted. */
 export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
   let chat = chats.get(cmd.chat_id);
@@ -260,6 +344,7 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
       busy: false,
       steering: [],
       emittedText: false,
+      acted: false,
       emit,
     };
     chats.set(cmd.chat_id, chat);
@@ -271,73 +356,64 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
   emit({ kind: "start" });
   try {
     const rt = await chatRuntime();
-    // Models of providers that pi packages register (e.g. opencode-cli) exist once a session loaded them.
-    let model = rt.getModel(cmd.model.provider, cmd.model.id);
-    if (chat.state.provider !== cmd.model.provider) chat.state.claude_session_id = undefined; // a Claude session only resumes under Claude Code
-    chat.state.provider = cmd.model.provider;
-    chat.state.model = cmd.model.id;
-
     const external = await mcpTools(cmd.mcp_servers, log);
-    emit({ kind: "init", mcp: { "pi-ml-research": "connected", ...external.status }, provider: cmd.model.provider, model: cmd.model.id, packages: activePackages().map((p) => p.id) });
     const off = new Set(cmd.disabled_tools ?? []);
     const sleeping = cmd.on_demand_mcp_servers ?? [];
     chat.onDemand.configure(sleeping, !!cmd.mcp_auto_on, new Set(cmd.approved_mcp_servers ?? []), off);
     const gateway = sleeping.length ? onDemandTools(sleeping, () => chat!.onDemand) : [];
     const tools = [...researchTools(() => chat!.ctx), ...changeTools(() => chat!.ctx), ...external.tools, ...gateway].filter((t) => !off.has(t.name));
 
-    // A new system prompt or tool set (prompt override, MCP servers) needs a new session; the history carries over.
-    const key = JSON.stringify([cmd.system_prompt, tools.map((t) => t.name), sleeping.map((s) => [s.name, s.description])]);
-    if (!chat.session || chat.sessionKey !== key) {
-      if (chat.session) {
-        saveState(chat);
-        chat.session.dispose();
+    // With the Auto model, the router picks for this message and names the models to fall back to.
+    const auto = cmd.model.provider === AUTO;
+    const choices: { provider: string; id: string; reason?: string; name?: string }[] = auto ? await autoChoices(chat, cmd, rt) : [cmd.model];
+    if (!choices.length) throw new Error("Auto found no model for this message. Sign in or add a key under Settings → Providers.");
+    emit({ kind: "init", mcp: { "pi-ml-research": "connected", ...external.status }, provider: choices[0].provider, model: choices[0].id, packages: activePackages().map((p) => p.id) });
+
+    const before = chat.session?.messages.length ?? chat.state.messages.length;
+    let spent = 0;
+    let failed = "";
+    for (const [i, choice] of choices.entries()) {
+      const spec = { ...cmd.model, provider: choice.provider, id: choice.id };
+      const next = i + 1 < choices.length;
+      if (auto) emit({ kind: "route", provider: spec.provider, model: spec.id, name: (choice as Choice).name, reason: choice.reason, after: failed || undefined });
+      const started = Date.now();
+      chat.acted = false;
+      try {
+        await runTurn(chat, { ...cmd, model: spec }, tools, sleeping, rt);
+      } catch (e) {
+        if (!auto) throw e;
+        routerStats.report(spec, false, Date.now() - started);
+        if (!next || chat.acted) throw e;
+        failed = `${spec.provider}/${spec.id} failed`;
+        log(`chat ${chat.id}: ${failed}: ${String((e as Error)?.message ?? e)}`);
+        continue;
       }
-      chat.session = await buildSession(chat, cmd, tools, model);
-      chat.sessionKey = key;
-    }
-    model ??= rt.getModel(cmd.model.provider, cmd.model.id);
-    if (!model) {
-      throw new Error(cmd.model.provider === "opencode-cli"
-        ? `OpenCode model ${cmd.model.id} is not available. Install the OpenCode CLI (https://opencode.ai) and check \`opencode models\`, or pick another model in Settings → Agent.`
-        : `Unknown model ${cmd.model.provider}/${cmd.model.id}. Pick another model in Settings → Agent.`);
-    }
-    if (chat.session.model?.id !== model.id || chat.session.model?.provider !== model.provider) await chat.session.setModel(model);
-    chat.session.setThinkingLevel((cmd.model.reasoning || "off") as any);
-
-    if (cmd.model.provider === CLAUDE_CODE_PROVIDER) {
-      const c = chat;
-      // The claude-code provider keys its CLI process by the pi session id.
-      claudeSession((chat.session as any).sessionManager.getSessionId(), {
-        cwd: cmd.cwd,
-        resumeId: chat.state.claude_session_id,
-        claudePath: cmd.claude_path || undefined,
-        log,
-        onSessionId: (id) => {
-          c.state.claude_session_id = id;
-        },
-      });
-    }
-
-    const before = chat.session.messages.length;
-    const images: ImageContent[] = cmd.images.map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType }));
-    await chat.session.prompt(cmd.text, { expandPromptTemplates: false, ...(images.length ? { images } : {}) });
-    if (saidNothing(chat.session.messages.slice(before))) {
-      log(`chat ${chat.id}: empty reply from ${cmd.model.provider}/${cmd.model.id}, asking once more`);
-      await chat.session.prompt(NUDGE, { expandPromptTemplates: false });
-    }
-
-    const produced = chat.session.messages.slice(before);
-    const cost = produced.reduce((sum, m: any) => sum + (m.role === "assistant" ? m.usage?.cost?.total ?? 0 : 0), 0);
-    const last = [...produced].reverse().find((m: any) => m.role === "assistant") as any;
-    saveState(chat);
-    chat.session.clearQueue();
-    if (chat.steering.length) emit({ kind: "steer_dropped", texts: chat.steering.splice(0) });
-    if (last && (last.stopReason === "error" || last.stopReason === "aborted")) {
-      emit({ kind: last.stopReason === "aborted" ? "done" : "error", message: last.errorMessage ?? "stopped", cost_usd: cost });
-    } else if (saidNothing(produced)) {
-      emit({ kind: "error", message: `The model returned an empty reply twice (${cmd.model.provider}/${cmd.model.id}).`, cost_usd: cost });
-    } else {
-      emit({ kind: "done", cost_usd: cost });
+      const produced = chat.session!.messages.slice(before);
+      const cost = spent + produced.reduce((sum, m: any) => sum + (m.role === "assistant" ? m.usage?.cost?.total ?? 0 : 0), 0);
+      const last = [...produced].reverse().find((m: any) => m.role === "assistant") as any;
+      const broken = last?.stopReason === "error" || saidNothing(produced);
+      if (auto && last?.stopReason !== "aborted") routerStats.report(spec, !broken, Date.now() - started);
+      if (auto && broken && next && !chat.acted) {
+        // Nothing reached the researcher: forget the attempt and ask the next model.
+        failed = `${spec.provider}/${spec.id} failed`;
+        log(`chat ${chat.id}: ${failed}: ${last?.errorMessage ?? "empty reply"}`);
+        (chat.session!.agent.state as any).messages = chat.session!.messages.slice(0, before);
+        chat.state.claude_session_id = undefined;
+        await dropClaudeSession(chat);
+        spent = cost;
+        continue;
+      }
+      saveState(chat);
+      chat.session!.clearQueue();
+      if (chat.steering.length) emit({ kind: "steer_dropped", texts: chat.steering.splice(0) });
+      if (last && (last.stopReason === "error" || last.stopReason === "aborted")) {
+        emit({ kind: last.stopReason === "aborted" ? "done" : "error", message: last.errorMessage ?? "stopped", cost_usd: cost });
+      } else if (saidNothing(produced)) {
+        emit({ kind: "error", message: `The model returned an empty reply twice (${spec.provider}/${spec.id}).`, cost_usd: cost });
+      } else {
+        emit({ kind: "done", cost_usd: cost });
+      }
+      break;
     }
   } catch (e) {
     emit({ kind: "error", message: String((e as Error)?.message ?? e) });

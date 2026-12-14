@@ -291,7 +291,7 @@
       "type": "object"
     }
   },
-  "description": "What the extractor agent returns for one paper (validated by `claude --json-schema`).",
+  "description": "What the extractor agent returns for one paper (validated against this schema by the pi service and again in Python).",
   "properties": {
     "paper_type": {
       "enum": [

@@ -43,6 +43,8 @@ message Model {
   string provider = 1;  // pi-ai provider id, e.g. "claude-code", "kimi-coding", "anthropic"
   string id = 2;        // model id within the provider, e.g. "sonnet"
   string reasoning = 3; // thinking level: off, minimal, low, medium, high, xhigh, max ("" = off)
+  // Only for provider "auto" (the router picks the model): providers switched off in Settings.
+  repeated string excluded_providers = 4;
 }
 
 message Usage {

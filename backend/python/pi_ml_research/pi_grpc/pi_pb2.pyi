@@ -11,14 +11,16 @@ class Empty(_message.Message):
     def __init__(self) -> None: ...
 
 class Model(_message.Message):
-    __slots__ = ("provider", "id", "reasoning")
+    __slots__ = ("provider", "id", "reasoning", "excluded_providers")
     PROVIDER_FIELD_NUMBER: _ClassVar[int]
     ID_FIELD_NUMBER: _ClassVar[int]
     REASONING_FIELD_NUMBER: _ClassVar[int]
+    EXCLUDED_PROVIDERS_FIELD_NUMBER: _ClassVar[int]
     provider: str
     id: str
     reasoning: str
-    def __init__(self, provider: _Optional[str] = ..., id: _Optional[str] = ..., reasoning: _Optional[str] = ...) -> None: ...
+    excluded_providers: _containers.RepeatedScalarFieldContainer[str]
+    def __init__(self, provider: _Optional[str] = ..., id: _Optional[str] = ..., reasoning: _Optional[str] = ..., excluded_providers: _Optional[_Iterable[str]] = ...) -> None: ...
 
 class Usage(_message.Message):
     __slots__ = ("input", "output", "cache_read", "cache_write", "turns", "tool_calls")

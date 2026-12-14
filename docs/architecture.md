@@ -361,3 +361,9 @@ Without `PMR_UPDATE_TARGET` the update stops at *ready* and the log says what th
 ## Where Rust goes next
 
 Rust is used where an incremental structure must stay fast as a research grows (the index). Candidates when measurements call for them: bulk PDF/section parsing, an ANN index for corpora far beyond 10k papers, and layout for very large graphs.
+
+## Auto model
+
+Choosing **Auto** as the chat model or as a pipeline role's model (`provider: "auto", id: "auto"`) lets `agent/src/router.ts` pick a model for each chat message and each pipeline call. Among the providers that are signed in and switched on, it takes the models strong enough for the task (the role, or what the message asks for) with room for the request and its images, ordered cheapest, then fastest, then strongest. Free models come first, then plan-covered ones (Claude Code), then paid ones by price. When a model fails, the next choice is tried (in the chat only if nothing was shown yet) and the failed one rests for ten minutes. The chat shows the model and the reason under the reply; pipeline choices are in `agent.log`.
+
+pi's catalog has no benchmark or latency figures, so strength and speed are estimated from the model's name and price; speed is corrected by the calls made since the service started.

@@ -232,7 +232,8 @@ atexit.register(service.stop)
 
 
 def model_msg(provider: str, model_id: str, reasoning: str = "") -> pi_pb2.Model:
-    return pi_pb2.Model(provider=provider, id=model_id, reasoning=reasoning or "")
+    off = [p for p, on in load_settings().providers.items() if not on] if provider == "auto" else []
+    return pi_pb2.Model(provider=provider, id=model_id, reasoning=reasoning or "", excluded_providers=off)
 
 
 def provider_dict(p: Any) -> dict:

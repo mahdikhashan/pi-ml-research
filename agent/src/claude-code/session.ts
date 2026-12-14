@@ -233,11 +233,9 @@ export class ClaudeCodeSession {
 
     // 1. Hand pi's tool results to the held MCP calls.
     if (this.sent < 0) {
-      // First turn for this session object: with a resumable Claude session, only the newest user
-      // input is new; otherwise everything after the system prompt is.
-      const lastAssistant = msgs.map((m) => m.role).lastIndexOf("assistant");
-      this.sent = this.config.resumeId ? lastAssistant + 1 : msgs.findIndex((m) => m.role !== "system");
-      if (this.sent < 0) this.sent = msgs.length;
+      // First turn for this session object: only the input after the last answer is new. A resumed
+      // Claude session holds what came before; a fresh one gets it as a transcript (below).
+      this.sent = msgs.map((m) => m.role).lastIndexOf("assistant") + 1;
     }
     const tail = msgs.slice(this.sent);
     // A message steered in while the CLI waits on tools is written first, so it arrives with their results.

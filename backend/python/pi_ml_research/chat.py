@@ -213,6 +213,9 @@ class ChatRunner:
             elif kind == "init":
                 h["agent"] = {"provider": ev.get("provider"), "model": ev.get("model")}
                 self._set_mcp_status(ev.get("mcp") or {})
+            elif kind == "route":  # the Auto model: which model answers, and why
+                assistant["route"] = {k: ev.get(k) for k in ("provider", "model", "name", "reason", "after")}
+                h["agent"] = {"provider": ev.get("provider"), "model": ev.get("model")}
             elif kind in ("done", "error"):
                 assistant["done_at"] = at
                 assistant["cost_usd"] = ev.get("cost_usd")
