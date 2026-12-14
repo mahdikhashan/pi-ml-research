@@ -19,6 +19,14 @@ const WORDS = {
 }
 export interface Plan { run: string; kind: keyof typeof WORDS; items: string[] }
 
+/** What the reply shows when it waits on a plan card: whatever the agent wrote after pausing is left out. */
+export function cardOnly(parts: ChatPart[]): ChatPart[] {
+  const plan = planOf(parts)
+  if (!plan) return parts
+  const at = parts.findIndex((p) => p.kind === 'tool' && p.id === plan.call)
+  return parts.filter((p, i) => i < at || p.kind !== 'text')
+}
+
 /** The plan a tool call of this reply paused on, if it did. */
 export function planOf(parts: ChatPart[]): (Plan & { call: string }) | null {
   for (let i = parts.length - 1; i >= 0; i--) {

@@ -20,8 +20,8 @@ corpus (corpus_search_papers, corpus_find_foundational_work, corpus_find_recent_
 }
 
 Task_Agent approve """This step is the researcher's, not yours: the app shows them the paper set as a card with buttons
-to accept or replan. Do not list the papers and do not answer this step. Say in one sentence that the set is ready,
-then END YOUR TURN.""" {
+to accept or replan. Do not answer this step.
+END YOUR TURN now and write nothing: the card says it all.""" {
   Read proposed_papers
   Produce papers: list
   Next_Step add

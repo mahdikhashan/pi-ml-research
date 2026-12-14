@@ -31,7 +31,7 @@ import { Icon } from '../../components/Icon'
 import { AddPapersDialog } from '../../components/Dialogs'
 import { JobCard } from '../../components/JobCard'
 import { ModelPickerButton } from '../../components/ModelPicker'
-import { PlanAsk, planOf } from './PlanAsk'
+import { PlanAsk, cardOnly, planOf } from './PlanAsk'
 import { GithubAsk, syncOf } from './GithubAsk'
 import { commandsIn, Marked, mentionsIn, useSlash } from './slash'
 import { StepBody } from './StepDetail'
@@ -524,7 +524,7 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
   const retry = askedText !== undefined && !busy ? () => void postMessage(askedText, [], {}, true, target) : undefined
   // The turn's parts and the trajectory steps/jobs that ran during it, in the order they happened.
   type Row = { at: number; seq: number; part?: ChatPart; item?: FlowItem }
-  const rows: Row[] = parts.map((part, idx) => ({ at: Date.parse(part.at || '') || 0, seq: idx, part }))
+  const rows: Row[] = cardOnly(parts).map((part, idx) => ({ at: Date.parse(part.at || '') || 0, seq: idx, part }))
   nested.forEach((it, idx) => rows.push({ at: it.at, seq: 100000 + idx, item: it }))
   rows.sort((a, b) => sec(a.at) - sec(b.at) || a.seq - b.seq)
   const lastPart = parts[parts.length - 1]

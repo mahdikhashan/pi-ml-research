@@ -22,8 +22,8 @@ reproducibility).""" {
 }
 
 Task_Agent approve """This step is the researcher's, not yours: the app shows them the plan as a card with buttons to
-accept, edit or replan. Do not list the checks and do not answer this step. Say in one sentence that the plan is
-ready, then END YOUR TURN.""" {
+accept, edit or replan. Do not answer this step.
+END YOUR TURN now and write nothing: the card says it all.""" {
   Read proposed_checks
   Produce checks: list
   Next_Step each_check
