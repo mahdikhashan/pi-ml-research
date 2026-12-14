@@ -571,17 +571,29 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
           <div style={{ flex: 1 }} />
           {m.at && <Text size="xs" c="dimmed">{relTime(m.at)}</Text>}
         </Group>
-      ) : m.at ? (
+      ) : m.at && !m.pending ? (
         <Text size="xs" c="dimmed" mt={2}>{relTime(m.at)}</Text>
       ) : null}
       {m.pending && (
         <div className="chat-working" role="status" aria-live="polite">
           <span className="chat-working-text">Working</span>
+          {m.at && <Elapsed since={m.at} />}
         </div>
       )}
     </div>
   )
 })
+
+/** How long the running turn has taken, counting up each second. */
+function Elapsed({ since }: { since: string }) {
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
+  const s = Math.max(0, Math.floor((now - Date.parse(since)) / 1000) || 0)
+  const two = (n: number) => String(n).padStart(2, '0')
+  const h = Math.floor(s / 3600)
+  // hidden from the live region, so a screen reader is not told the time every second
+  return <span className="chat-working-time" aria-hidden>{h ? `${h}:${two(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:{two(s % 60)}</span>
+}
 
 /** The model's reasoning for one stretch of the turn: collapsed when done, open while it streams. */
 function ThinkingBlock({ text, live }: { text: string; live: boolean }) {
