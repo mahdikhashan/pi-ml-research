@@ -14,7 +14,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { builtinModels } from "@earendil-works/pi-ai/providers/all";
 
-import { CLAUDE_CODE_PROVIDER, claudeCodeProvider } from "./claude-code/provider.ts";
+import { BRIDGE_PROVIDER, CLAUDE_CODE_PROVIDER, claudeCodeProvider } from "./claude-code/provider.ts";
 import { Stats, type Candidate } from "./router.ts";
 
 export const log = (msg: string) => process.stderr.write(`[pi] ${msg}\n`);
@@ -114,7 +114,7 @@ export const isFreeModel = (provider: string, m: any) => !isPlanBilled(provider)
 
 /** pi models as the Auto router sees them, without the providers switched off in Settings. */
 export function routerCandidates(list: readonly any[], excluded: string[] = []): Candidate[] {
-  return list.filter((m) => !excluded.includes(m.provider)).map((m) => ({
+  return list.filter((m) => m.provider !== BRIDGE_PROVIDER && !excluded.includes(m.provider)).map((m) => ({
     provider: m.provider, id: m.id, name: m.name ?? m.id, cost: { input: m.cost?.input ?? 0, output: m.cost?.output ?? 0 },
     input: m.input ?? ["text"], contextWindow: m.contextWindow ?? 0, reasoning: !!m.reasoning, planBilled: isPlanBilled(m.provider),
   }));

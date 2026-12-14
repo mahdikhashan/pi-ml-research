@@ -19,8 +19,7 @@ import {
   type ExtensionAPI,
 } from "@earendil-works/pi-coding-agent";
 
-import { claudeCodeProvider } from "./claude-code/provider.ts";
-import { setDefaultClaudeConfig } from "./claude-code/session.ts";
+import { BRIDGE_PROVIDER, claudeCodeProvider } from "./claude-code/provider.ts";
 import { safeId, skipped } from "./packages.ts";
 import { AUTO, ROLE_TIER, route, tokensOf } from "./router.ts";
 import { credentials, log, onCredentialsChanged, routerCandidates, routerStats } from "./runtime.ts";
@@ -111,7 +110,7 @@ export function packageProviders(known: Set<string>): { id: string; models: any[
   if (!runtime) return [];
   const byProvider = new Map<string, any[]>();
   for (const m of runtime.getModels() as any[]) {
-    if (known.has(m.provider)) continue;
+    if (known.has(m.provider) || m.provider === BRIDGE_PROVIDER) continue; // claude-code runs through it
     byProvider.set(m.provider, [...(byProvider.get(m.provider) ?? []), m]);
   }
   return [...byProvider.entries()].map(([id, models]) => ({ id, models }));
@@ -156,7 +155,6 @@ export function startHost(opts: HostOptions): Promise<void> {
     const cwd = join(opts.home, "work");
     mkdirSync(cwd, { recursive: true });
     gate = new Semaphore(Math.max(1, opts.concurrency));
-    setDefaultClaudeConfig({ cwd, log });
 
     let api: ExtensionAPI | undefined;
     const loader = new DefaultResourceLoader({
@@ -169,7 +167,7 @@ export function startHost(opts: HostOptions): Promise<void> {
       extensionFactories: [
         (pi: ExtensionAPI) => {
           api = pi;
-          pi.registerProvider(claudeCodeProvider() as any);
+          pi.registerProvider(claudeCodeProvider(() => runtime?.getProvider(BRIDGE_PROVIDER)) as any);
         },
       ],
     } as any);

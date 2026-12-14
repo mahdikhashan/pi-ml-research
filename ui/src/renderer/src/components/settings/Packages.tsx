@@ -71,11 +71,6 @@ const PACKAGES: { id: string; name: string; version: string; on: boolean; descri
     description: 'Traces sessions, turns, model calls and tool calls to Braintrust.',
     note: 'Sends prompts, answers and tool calls to Braintrust; needs BRAINTRUST_API_KEY in the environment.', url: 'https://pi.dev/packages/@braintrust/pi-extension'
   },
-  {
-    id: 'pi-claude-bridge', name: 'pi-claude-bridge', version: '0.13.2', on: false,
-    description: 'An alternative Claude Code provider through the Claude Agent SDK, next to the app\'s own claude-code provider.',
-    note: 'Under evaluation: the app\'s own Claude Code provider stays the default.', url: 'https://pi.dev/packages/pi-claude-bridge'
-  }
 ]
 
 export function PackagesPanel() {

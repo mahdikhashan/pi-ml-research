@@ -1,8 +1,8 @@
 // The chat: one pi session (pi-coding-agent AgentSession) per chat id. pi runs the loop and the tools, and
 // the session loads the enabled pi packages (Settings → Packages), so they apply to the chat as they do to
 // the pipeline agents. pi's own coding tools (shell, files) are off: the chat has the research tools and
-// the attached MCP servers only. The model is any pi-ai provider; the default, "claude-code", runs the
-// Claude Code CLI in the background (claude-code/).
+// the attached MCP servers only. The model is any pi-ai provider; the default, "claude-code", runs Claude
+// Code through the pi-claude-bridge package (claude-code/provider.ts).
 // Events go to the caller's `emit` (the Prompt stream):
 // {kind: start|init|thinking_start|thinking|thinking_end|text|tool|tool_result|done|error}.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -19,8 +19,7 @@ import {
   type AgentSession,
 } from "@earendil-works/pi-coding-agent";
 
-import { CLAUDE_CODE_PROVIDER, claudeCodeProvider } from "./claude-code/provider.ts";
-import { claudeSession, disposeClaudeSession } from "./claude-code/session.ts";
+import { BRIDGE_PROVIDER, claudeCodeProvider } from "./claude-code/provider.ts";
 import { activePackages } from "./packages.ts";
 import { AUTO, chatTier, route, tokensOf, type Choice } from "./router.ts";
 import { hostModels, hostSettled, refreshHostModels } from "./pipeline.ts";
@@ -54,7 +53,6 @@ interface ChatState {
   version: 1;
   provider: string;
   model: string;
-  claude_session_id?: string;
   messages: AgentMessage[];
 }
 
@@ -89,7 +87,7 @@ export function setChatHome(dir: string): void {
 function chatRuntime(): Promise<ModelRuntime> {
   runtime ??= (async () => {
     const r = await ModelRuntime.create({ credentials, authPath: join(home, "auth.json"), modelsPath: join(home, "models.json") } as any);
-    r.registerNativeProvider(claudeCodeProvider());
+    r.registerNativeProvider(claudeCodeProvider(() => r.getProvider(BRIDGE_PROVIDER)));
     return r;
   })();
   return runtime;
@@ -266,22 +264,10 @@ async function autoChoices(chat: Chat, cmd: PromptInput, rt: ModelRuntime): Prom
   return route(routerCandidates(await connectedModels(rt), cmd.model.excluded_providers), need, routerStats);
 }
 
-/** End the chat's Claude Code process, if it has one. */
-async function dropClaudeSession(chat: Chat): Promise<void> {
-  const sid = (chat.session as any)?.sessionManager?.getSessionId?.();
-  if (sid) await disposeClaudeSession(sid);
-}
-
 /** Send the message to one model, building or updating the chat's session for it. */
 async function runTurn(chat: Chat, cmd: PromptInput, tools: any[], sleeping: McpServerSpec[], rt: ModelRuntime): Promise<void> {
   // Models of providers that pi packages register (e.g. opencode-cli) exist once a session loaded them.
   let model = rt.getModel(cmd.model.provider, cmd.model.id);
-  if (chat.state.provider !== cmd.model.provider) {
-    // Another provider answered since: a Claude session would not have those answers, so it starts again
-    // with the whole conversation.
-    chat.state.claude_session_id = undefined;
-    await dropClaudeSession(chat);
-  }
   chat.state.provider = cmd.model.provider;
   chat.state.model = cmd.model.id;
 
@@ -303,19 +289,6 @@ async function runTurn(chat: Chat, cmd: PromptInput, tools: any[], sleeping: Mcp
   }
   if (chat.session.model?.id !== model.id || chat.session.model?.provider !== model.provider) await chat.session.setModel(model);
   chat.session.setThinkingLevel((cmd.model.reasoning || "off") as any);
-
-  if (cmd.model.provider === CLAUDE_CODE_PROVIDER) {
-    // The claude-code provider keys its CLI process by the pi session id.
-    claudeSession((chat.session as any).sessionManager.getSessionId(), {
-      cwd: cmd.cwd,
-      resumeId: chat.state.claude_session_id,
-      claudePath: cmd.claude_path || undefined,
-      log,
-      onSessionId: (id) => {
-        chat.state.claude_session_id = id;
-      },
-    });
-  }
 
   const before = chat.session.messages.length;
   const images: ImageContent[] = cmd.images.map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType }));
@@ -398,8 +371,6 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
         failed = `${spec.provider}/${spec.id} failed`;
         log(`chat ${chat.id}: ${failed}: ${last?.errorMessage ?? "empty reply"}`);
         (chat.session!.agent.state as any).messages = chat.session!.messages.slice(0, before);
-        chat.state.claude_session_id = undefined;
-        await dropClaudeSession(chat);
         spent = cost;
         continue;
       }
@@ -434,9 +405,7 @@ export async function close(chatId: string): Promise<void> {
   const chat = chats.get(chatId);
   chats.delete(chatId);
   void chat?.onDemand.turnOffAll();
-  const sid = (chat?.session as any)?.sessionManager?.getSessionId?.();
   chat?.session?.dispose();
-  if (sid) await disposeClaudeSession(sid);
 }
 
 export function abortAll(): void {
