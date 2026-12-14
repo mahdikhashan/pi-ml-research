@@ -334,6 +334,12 @@ def list_code(branch: str | None = None) -> dict:
 
 
 @mcp.tool()
+def read_code(path: str, branch: str | None = None) -> dict:
+    """Read one code file of a research branch (default: the checked-out one). `path` is relative, as list_code and write_code give it. These are local files: never fetch them by URL."""
+    return _get("/code", branch=branch, path=path)
+
+
+@mcp.tool()
 def github_sync_preview() -> dict:
     """What syncing this research to its private GitHub repository would publish. The app then shows a Push button: only the researcher can push."""
     return _get("/github")

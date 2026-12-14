@@ -52,4 +52,5 @@ def write(ws: Workspace, path: str, content: str, paper_id: str = "", note: str 
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
     step = t.append({"type": "code_written", "path": path, "content": content, "paper_id": paper_id, "note": note})
-    return {"branch": branch, "path": path, "file": str(target), "step": step["id"]}
+    # No disk path in the reply: the agent took it for a URL to fetch. read_code takes the relative path.
+    return {"branch": branch, "path": path, "step": step["id"]}

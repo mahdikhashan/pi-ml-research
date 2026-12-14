@@ -988,11 +988,16 @@ def write_code(slug: str, body: CodeIn) -> dict:
 
 
 @app.get("/api/r/{slug}/code")
-def list_code(slug: str, branch: str | None = None) -> dict:
+def list_code(slug: str, branch: str | None = None, path: str | None = None) -> dict:
     ws = ws_or_404(slug)
     name = branch or ws.traj.head_name
     try:
-        return {"branch": name, "files": list(code_files.files(ws, name).values())}
+        found = code_files.files(ws, name)
+        if path:
+            if path not in found:
+                raise KeyError(f"no file {path!r} on branch {name!r}; files: {', '.join(found) or 'none'}")
+            return {"branch": name, **found[path]}
+        return {"branch": name, "files": list(found.values())}
     except KeyError as e:
         raise _pdf_error(e)
 
