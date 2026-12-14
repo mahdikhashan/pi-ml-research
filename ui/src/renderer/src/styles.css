@@ -122,6 +122,8 @@ body { background: var(--pmr-bg); }
 .composer { border-top: 1px solid var(--pmr-border); padding: 8px; }
 .composer.drag { background: var(--pmr-selected); }
 .thumb { width: 54px; height: 54px; object-fit: cover; border-radius: 4px; border: 1px solid var(--pmr-border); }
+.thumb-button { display: block; line-height: 0; cursor: zoom-in; }
+.thumb-full { display: block; max-width: min(80vw, 900px); max-height: 70vh; min-width: 280px; object-fit: contain; background: #fff; padding: 8px; border-radius: 6px; }
 .lineage-wrap { flex: 1; display: flex; min-height: 0; }
 .lineage-graph { flex: 1 1 60%; min-width: 0; min-height: 0; position: relative; background: var(--pmr-bg); }
 .lineage-graph .react-flow { --xy-background-color: var(--pmr-bg); }
