@@ -27,6 +27,7 @@ import { credentials, log, onCredentialsChanged, routerCandidates, routerStats }
 import { mcpTools, type McpServerSpec } from "./tools/mcp.ts";
 import { OnDemandMcp, onDemandTools } from "./tools/mcp-on-demand.ts";
 import { changeTools } from "./tools/changes.ts";
+import { readTool } from "./tools/read.ts";
 import { researchTools, type ResearchContext } from "./tools/research.ts";
 
 export type ChatEmit = (event: Record<string, unknown>) => void;
@@ -340,8 +341,9 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
     const off = new Set(cmd.disabled_tools ?? []);
     const sleeping = cmd.on_demand_mcp_servers ?? [];
     chat.onDemand.configure(sleeping, !!cmd.mcp_auto_on, new Set(cmd.approved_mcp_servers ?? []), off);
+    const saved = activePackages().some((p) => p.id === "billion-context") ? [readTool()] : [];
     const gateway = sleeping.length ? onDemandTools(sleeping, () => chat!.onDemand) : [];
-    const tools = [...researchTools(() => chat!.ctx), ...changeTools(() => chat!.ctx), ...external.tools, ...gateway].filter((t) => !off.has(t.name));
+    const tools = [...researchTools(() => chat!.ctx), ...changeTools(() => chat!.ctx), ...saved, ...external.tools, ...gateway].filter((t) => !off.has(t.name));
 
     // With the Auto model, the router picks for this message and names the models to fall back to.
     const auto = cmd.model.provider === AUTO;

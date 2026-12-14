@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import os
 from typing import Any, Literal
+from urllib.parse import quote
 
 import httpx
 from mcp.server.mcpserver import MCPServer
@@ -343,6 +344,12 @@ def read_code(path: str, branch: str | None = None) -> dict:
 def edit_code(path: str, old: str, new: str) -> dict:
     """Change one passage of a code file on the checked-out branch: `old` must be in it exactly once. Returns the changed lines."""
     return _send("POST", "/code/edit", {"path": path, "old": old, "new": new})
+
+
+@mcp.tool()
+def delete_code(path: str) -> dict:
+    """Delete a code file from the checked-out branch. The branch's history keeps it."""
+    return _send("DELETE", f"/code?path={quote(path)}")
 
 
 @mcp.tool()

@@ -540,6 +540,8 @@ class Trajectory:
             return f"Forked from {p.get('name') or p.get('research')} at {p.get('step')}"
         if kind == "code_written":
             return f"Wrote {p.get('path')}"
+        if kind == "code_removed":
+            return f"Deleted {p.get('path')}"
         if kind == "note":
             return p.get("text") or p.get("message") or "Note"
         return kind.replace("_", " ").capitalize()

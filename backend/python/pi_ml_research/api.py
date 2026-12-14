@@ -1002,6 +1002,15 @@ def edit_code(slug: str, body: CodeEdit) -> dict:
         raise _pdf_error(e)
 
 
+@app.delete("/api/r/{slug}/code")
+def delete_code(slug: str, path: str) -> dict:
+    ws = ws_or_404(slug)
+    try:
+        return code_files.delete(ws, path)
+    except ValueError as e:
+        raise _pdf_error(e)
+
+
 @app.get("/api/r/{slug}/code")
 def list_code(slug: str, branch: str | None = None, path: str | None = None) -> dict:
     ws = ws_or_404(slug)
