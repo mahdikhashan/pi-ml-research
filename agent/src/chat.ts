@@ -266,11 +266,22 @@ async function autoChoices(chat: Chat, cmd: PromptInput, rt: ModelRuntime): Prom
   return route(routerCandidates(await connectedModels(rt), cmd.model.excluded_providers), need, routerStats);
 }
 
+/** End the chat's Claude Code process, if it has one. */
+async function dropClaudeSession(chat: Chat): Promise<void> {
+  const sid = (chat.session as any)?.sessionManager?.getSessionId?.();
+  if (sid) await disposeClaudeSession(sid);
+}
+
 /** Send the message to one model, building or updating the chat's session for it. */
 async function runTurn(chat: Chat, cmd: PromptInput, tools: any[], sleeping: McpServerSpec[], rt: ModelRuntime): Promise<void> {
   // Models of providers that pi packages register (e.g. opencode-cli) exist once a session loaded them.
   let model = rt.getModel(cmd.model.provider, cmd.model.id);
-  if (chat.state.provider !== cmd.model.provider) chat.state.claude_session_id = undefined; // a Claude session only resumes under Claude Code
+  if (chat.state.provider !== cmd.model.provider) {
+    // Another provider answered since: a Claude session would not have those answers, so it starts again
+    // with the whole conversation.
+    chat.state.claude_session_id = undefined;
+    await dropClaudeSession(chat);
+  }
   chat.state.provider = cmd.model.provider;
   chat.state.model = cmd.model.id;
 
@@ -388,6 +399,7 @@ export async function prompt(cmd: PromptInput, emit: ChatEmit): Promise<void> {
         log(`chat ${chat.id}: ${failed}: ${last?.errorMessage ?? "empty reply"}`);
         (chat.session!.agent.state as any).messages = chat.session!.messages.slice(0, before);
         chat.state.claude_session_id = undefined;
+        await dropClaudeSession(chat);
         spent = cost;
         continue;
       }
