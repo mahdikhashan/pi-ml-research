@@ -39,10 +39,21 @@ Answer `baseline` as an object: {"branch": str, "run": the command, "files": [pa
 For each_item Over targets As target, At_Most 8, Collect finding Into findings {
   Task_Agent build """Write the code for this target on the baseline's branch (write_code): the method as the paper describes it, run by
 the same command, printing the metric the target names. Do not change code written for another target: add files.
-Answer `finding` as an object: {"target": str, "branch": str, "quote": words copied exactly from the paper reporting
+Answer `draft` as an object: {"target": str, "branch": str, "quote": words copied exactly from the paper reporting
 the result, "expected": the number as the paper gives it, "files": [paths for this target],
 "assumptions": [what you had to decide because the paper does not]}.""" {
     Read paper_id, title, baseline, target
+    Produce draft: object
+    Next_Step judge
+  }
+
+  Task_Agent judge """Have the code for this target judged: ask_judge, asking whether running these files as written would
+reproduce the target, with the paper's quote, the expected number, the method's steps as the paper states them and your
+assumptions in `material`, and the target's paths in `files`. Fix what the judge is right about (write_code), once: do not
+ask again. Answer `finding` with the keys of `draft`, updated, and add `"judged"`: {"judge": the model the tool names,
+"verdict": "PASS" or "FAIL", "fixed": [what you changed], "open": [what you did not fix, and why]}. If the judge did not
+answer, or you have no ask_judge tool, `"judged"` is null.""" {
+    Read paper_id, title, baseline, target, draft
     Produce finding: object
     Continue
   }
@@ -51,6 +62,7 @@ the result, "expected": the number as the paper gives it, "files": [paths for th
 }
 
 Task_Agent report """Write the reproduction report: for each target the expected number, the files, the command to run and the assumptions;
+what the judge said of each target and what is still open;
 then what the paper leaves out that could change the result. Say plainly that nothing has been run: the app does not
 run code. Answer `report` with it, in Markdown, then show the whole of it to the researcher.""" {
   Read paper_id, title, baseline, findings
