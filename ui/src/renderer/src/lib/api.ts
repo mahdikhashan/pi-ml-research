@@ -6,15 +6,17 @@ export type { ReleaseSummary, UpdateState, WhatsNew }
 /** The self-updater in the main process (ui/src/main/updater.ts). */
 export interface UpdatesBridge {
   getState: () => Promise<UpdateState>
-  /** Starts a check (and download); progress arrives through onState. */
+  /** Starts a check; it downloads nothing. */
   check: () => Promise<UpdateState>
+  /** Downloads the version a check found; progress arrives through onState. */
+  download: () => Promise<UpdateState>
   /** Installs the ready update and relaunches; false if it cannot (the state then holds the error). */
   restart: () => Promise<boolean>
   setAuto: (on: boolean) => Promise<UpdateState>
   setChannel: (channel: 'stable' | 'canary') => Promise<UpdateState>
   /** Release notes of the running version, once, after an update; else null. */
   whatsNew: () => Promise<WhatsNew | null>
-  /** Release notes of the prepared ("ready") update; null when none is prepared. */
+  /** Release notes of the announced or prepared update; null when there is none. */
   notes: () => Promise<WhatsNew | null>
   onState: (cb: (s: UpdateState) => void) => () => void
 }

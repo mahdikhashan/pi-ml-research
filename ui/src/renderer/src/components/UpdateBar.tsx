@@ -1,10 +1,10 @@
 // Full-width bar in the window's title-bar row: "pi-ml-research vX is out with …", Release notes,
-// Restart now, ×. Shown when an update is prepared ("ready"); a slim progress variant while one
+// Download or Restart now, ×. Shown when a newer version is found or prepared ("ready"); a slim progress variant while one
 // downloads. Closing it hides it for that version only (localStorage); a newer version shows again.
 import { Button, CloseButton, Progress, Text } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import type { WhatsNew } from '../lib/api'
-import { dismissUpdate, initUpdates, openExternal, restartToUpdate, updateSentence, updatesBridge, useUpdates } from '../lib/updates'
+import { dismissUpdate, downloadUpdate, initUpdates, openExternal, restartToUpdate, updateSentence, updatesBridge, useUpdates } from '../lib/updates'
 import { ReleaseNotesModal } from './Updates'
 
 function RefreshIcon() {
@@ -28,10 +28,11 @@ export function UpdateBar() {
   // A periodic re-check of the same prepared version must not make the bar flicker.
   const ready = u.status === 'ready' || (u.status === 'checking' && lastReady === u.latest)
   const downloading = u.status === 'downloading' && hiddenDownload !== u.latest
-  if (!(ready && dismissed !== u.latest) && !downloading) return null
+  const offered = u.status === 'available' && dismissed !== u.latest
+  if (!(ready && dismissed !== u.latest) && !offered && !downloading) return null
   const version = u.latest
 
-  if (!ready) {
+  if (downloading) {
     const pct = u.progress ?? 0
     return (
       <div className="update-bar" role="status">
@@ -58,7 +59,9 @@ export function UpdateBar() {
       <Text size="sm" className="update-bar-text" title={sentence}>{sentence}</Text>
       <div className="update-bar-actions">
         <a href={u.releaseNotesUrl} className="update-bar-link" onClick={(e) => { e.preventDefault(); void showNotes() }}>Release notes</a>
-        <Button size="xs" variant="default" onClick={restartToUpdate}>Restart now</Button>
+        {offered
+          ? <Button size="xs" variant="default" onClick={() => { useUpdates.setState({ hiddenDownload: null }); void downloadUpdate() }}>Download</Button>
+          : <Button size="xs" variant="default" onClick={restartToUpdate}>Restart now</Button>}
         <CloseButton size="sm" aria-label="Dismiss" onClick={() => dismissUpdate(version)} />
       </div>
       <ReleaseNotesModal mode="preview" info={notes} onClose={() => setNotes(null)} />

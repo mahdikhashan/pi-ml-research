@@ -2,7 +2,7 @@ import { ActionIcon, Button, Menu, Select, Tooltip } from '@mantine/core'
 import { useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { useStore } from '../lib/store'
-import { restartToUpdate, useUpdates } from '../lib/updates'
+import { downloadUpdate, restartToUpdate, useUpdates } from '../lib/updates'
 import { AddPapersDialog, NewResearchDialog } from './Dialogs'
 import { SettingsDialog } from './Settings'
 import { AnalyseInbox } from './AnalyseInbox'
@@ -60,9 +60,9 @@ export function TopBar() {
         <ActionIcon variant={s.pagesPinned ? 'light' : 'subtle'} onClick={() => s.set({ pagesPinned: !s.pagesPinned })} aria-label="Toggle pages panel"><Icon name="panelRight" /></ActionIcon>
       </Tooltip>
       {updateAvailable && update?.latest && (
-        <Tooltip label={updateReady ? `Update available: v${update.latest.replace(/^v/, '')}. Click to restart and install` : `Update available: v${update.latest.replace(/^v/, '')}. Downloading… ${update.progress ?? 0}%`}>
-          <ActionIcon radius="xl" size="lg" variant="light" color="teal" loading={!updateReady} disabled={!updateReady}
-            onClick={() => void restartToUpdate()} aria-label="Update available">
+        <Tooltip label={`Update available: v${update.latest.replace(/^v/, '')}. ${updateReady ? 'Click to restart and install' : update.status === 'downloading' ? `Downloading… ${update.progress ?? 0}%` : 'Click to download'}`}>
+          <ActionIcon radius="xl" size="lg" variant="light" color="teal" loading={update.status === 'downloading'} disabled={update.status === 'downloading'}
+            onClick={() => void (updateReady ? restartToUpdate() : downloadUpdate())} aria-label="Update available">
             <Icon name="download" />
           </ActionIcon>
         </Tooltip>

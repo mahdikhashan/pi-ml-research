@@ -62,7 +62,7 @@ export function updateSentence(version: string, summary?: ReleaseSummary | null)
         summary.other ? plural(summary.other, 'other change', 'other changes') : ''
       ].filter(Boolean)
     : []
-  return parts.length ? `${v} is out with ${joinParts(parts)}.` : `${v} is ready.`
+  return parts.length ? `${v} is out with ${joinParts(parts)}.` : `${v} is available.`
 }
 
 export function updateStatusText(u: UpdateState): string {
@@ -72,7 +72,7 @@ export function updateStatusText(u: UpdateState): string {
     case 'checking':
       return 'Checking for updates…'
     case 'available':
-      return `Version ${u.latest} is available. Preparing the download…`
+      return `Version ${u.latest} is available.`
     case 'downloading':
       return `Downloading ${u.latest}… ${u.progress ?? 0}%`
     case 'ready':
@@ -86,5 +86,6 @@ export function updateStatusText(u: UpdateState): string {
   }
 }
 
+export const downloadUpdate = () => updatesBridge()?.download()
 export const restartToUpdate = () => updatesBridge()?.restart()
 export const openExternal = (url: string) => (window.pmr ? window.pmr.openExternal(url) : window.open(url, '_blank'))

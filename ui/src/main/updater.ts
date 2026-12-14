@@ -402,8 +402,13 @@ export class Updater {
     return this.getState()
   }
 
-  /** Check the feed; download, verify and extract a newer version. Resolves when done. */
-  async check(): Promise<UpdateState> {
+  /** Download the version a check found. Nothing is downloaded until the user asks for it here. */
+  async download(): Promise<UpdateState> {
+    return this.check(true)
+  }
+
+  /** Check the feed for a newer version; with `download`, also fetch, verify and extract it. */
+  async check(download = false): Promise<UpdateState> {
     if (!this.o.enabled || this.busy || this.installing) return this.getState()
     this.busy = true
     const keep = this.ready ? { latest: this.ready.version } : {}
@@ -434,6 +439,11 @@ export class Updater {
       }
       let prepared = await this.loadPrepared(v)
       if (!prepared) {
+        if (!download) { // tell the user and stop: the download is their decision
+          const notes = (await this.fetchNotes(v)) ?? (await this.cachedNotes(v))
+          this.set({ status: 'available', summary: summarizeNotes(notes) ?? undefined })
+          return this.getState()
+        }
         this.set({ status: 'available' })
         prepared = await this.prepare(feed)
       }
@@ -487,9 +497,9 @@ export class Updater {
     return { version: cur, notes: notes?.trim() ? notes : null, url: this.releaseUrl(cur) }
   }
 
-  /** Release notes of the prepared update (for the update bar), or null when none is prepared. */
+  /** Release notes of the announced or prepared update (for the update bar), or null when there is none. */
   async pendingNotes(): Promise<WhatsNew | null> {
-    const r = this.ready
+    const r = this.state.status === 'available' && this.state.latest ? { version: this.state.latest } : this.ready
     if (!r) return null
     const notes = (await this.cachedNotes(r.version)) ?? (await this.fetchNotes(r.version))
     return { version: r.version, notes: notes?.trim() ? notes : null, url: this.releaseUrl(r.version) }
@@ -786,6 +796,10 @@ export function registerUpdaterIpc(ipcMain: IpcMain, u: Updater): void {
   ipcMain.handle('updates:get-state', () => u.getState())
   ipcMain.handle('updates:check', () => {
     void u.check()
+    return u.getState()
+  })
+  ipcMain.handle('updates:download', () => {
+    void u.download()
     return u.getState()
   })
   ipcMain.handle('updates:restart', () => u.restart())
