@@ -1,0 +1,47 @@
+"""Code written into a research branch (the chat's /implement). Each file is a `code_written` step, so it belongs to
+its branch and its history; a copy is kept under `<research>/code/<branch>/` to open. The app never runs it."""
+from __future__ import annotations
+
+import re
+from pathlib import PurePosixPath
+
+from .research import Workspace
+
+SUFFIXES = (".py", ".md", ".txt", ".toml")
+MAX_SIZE = 100_000
+
+
+def folder_name(branch: str) -> str:
+    return re.sub(r"[^\w.-]+", "_", branch)
+
+
+def check_path(path: str) -> str:
+    p = PurePosixPath(path.strip())
+    parts = p.parts
+    if not parts or p.is_absolute() or any(x in ("..", ".git", ".pmr") or "\\" in x for x in parts) or p.suffix not in SUFFIXES:
+        raise ValueError(f"Bad path {path}: give a relative path ending in {', '.join(SUFFIXES)}, inside the branch's folder.")
+    return str(p)
+
+
+def files(ws: Workspace, branch: str) -> dict[str, dict]:
+    """path -> the newest version of each file on the branch."""
+    t = ws.traj
+    if not t.has_branch(branch):
+        raise KeyError(f"no branch {branch!r}")
+    mine = t.ancestors(t.head(branch))
+    return {s["payload"]["path"]: s["payload"] for s in t.steps if s["id"] in mine and s["kind"] == "code_written"}
+
+
+def write(ws: Workspace, path: str, content: str, paper_id: str = "", note: str = "") -> dict:
+    t = ws.traj
+    branch = t.head_name
+    if branch == "main":
+        raise ValueError("Code goes on its own branch: create one first (create_branch).")
+    path = check_path(path)
+    if len(content.encode()) > MAX_SIZE:
+        raise ValueError(f"{path} is over {MAX_SIZE // 1000} kB")
+    target = ws.dir / "code" / folder_name(branch) / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+    step = t.append({"type": "code_written", "path": path, "content": content, "paper_id": paper_id, "note": note})
+    return {"branch": branch, "path": path, "file": str(target), "step": step["id"]}

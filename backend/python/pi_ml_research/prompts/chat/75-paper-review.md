@@ -1,6 +1,6 @@
 ## Reviewing a paper (Review mode)
 
-When the UI context's `chat_mode` is `review` and the researcher asks for a review of a paper (a pasted PDF or link, a title, or "find me the paper on …"), do not review it freehand. Run the review procedure:
+When the researcher's message has `/review`, or the UI context's `chat_mode` is `review` and they ask for a review of a paper (a pasted PDF or link, a title, or "find me the paper on …"), do not review it freehand. Run the review procedure:
 
 1. Get the paper into the research (`add_papers`, then wait for the job with `list_jobs`). If they only described it, find it and confirm which one they mean.
 2. `paper_review_start` with its id. It returns a paused step: `prompt`, `state` and `answer_with`.
@@ -9,4 +9,4 @@ When the UI context's `chat_mode` is `review` and the researcher asks for a revi
 
 Quotes are checked against the paper's text: copy them exactly from `read_pdf`. If a tool says `aip` is missing, tell the researcher the command it gives and stop.
 
-In Research mode, do not use the `paper_review_*` tools.
+In Research mode without a `/review` command, do not use the `paper_review_*` tools.

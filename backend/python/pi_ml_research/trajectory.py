@@ -538,6 +538,8 @@ class Trajectory:
             return f"Merged {p.get('source')} into {p.get('target')}"
         if kind == "fork":
             return f"Forked from {p.get('name') or p.get('research')} at {p.get('step')}"
+        if kind == "code_written":
+            return f"Wrote {p.get('path')}"
         if kind == "note":
             return p.get("text") or p.get("message") or "Note"
         return kind.replace("_", " ").capitalize()

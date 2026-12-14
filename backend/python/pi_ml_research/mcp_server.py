@@ -283,13 +283,13 @@ def ui_highlight_gap(method: str, dataset: str) -> dict:
 
 @mcp.tool()
 def paper_review_start(paper_id: str) -> dict:
-    """Review mode only. Start the recorded review procedure for a paper of this research (it must have been added). Returns the first step for you to do."""
+    """Review mode, or a /review command. Start the recorded review procedure for a paper of this research (it must have been added). Returns the first step for you to do."""
     return _send("POST", "/review", {"paper_id": paper_id})
 
 
 @mcp.tool()
 def paper_review_answer(run_id: str, answers: dict) -> dict:
-    """Review mode only. Answer the paused step of a review with exactly the keys its `answer_with` names; returns the next step, or the finished result."""
+    """Answer the paused step of a review with exactly the keys its `answer_with` names; returns the next step, or the finished result."""
     return _send("POST", f"/review/{run_id}", {"answers": answers})
 
 
@@ -307,6 +307,30 @@ def procedure_start(procedure: Literal["literature_review", "gap_to_opportunity"
 def procedure_answer(run_id: str, answers: dict) -> dict:
     """Answer the paused step of a procedure with exactly the keys its `answer_with` names; returns the next step, or the finished result."""
     return _send("POST", f"/review/{run_id}", {"answers": answers})
+
+
+@mcp.tool()
+def create_branch(name: str, title: str = "") -> dict:
+    """Start a new research branch (no spaces in the name) from the current step and check it out."""
+    return _send("POST", "/branches", {"name": name, "title": title, "checkout": True})
+
+
+@mcp.tool()
+def checkout_branch(branch: str) -> dict:
+    """Switch the research to another branch."""
+    return _send("POST", "/checkout", {"branch": branch})
+
+
+@mcp.tool()
+def write_code(path: str, content: str, paper_id: str = "", note: str = "") -> dict:
+    """Write a code file (.py, .md, .txt, .toml) into the checked-out research branch (not main). The app never runs it."""
+    return _send("POST", "/code", {"path": path, "content": content, "paper_id": paper_id, "note": note})
+
+
+@mcp.tool()
+def list_code(branch: str | None = None) -> dict:
+    """The code files of a research branch (default: the checked-out one), with their contents."""
+    return _get("/code", branch=branch)
 
 
 # ---- citations -------------------------------------------------------------------------------------------

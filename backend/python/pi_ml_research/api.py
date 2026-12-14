@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, File, Response, Header, HTTPException, Upl
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import api_keys, citations, highlights, library, prompting, review, trajectory, user_env, pdf_ai
+from . import api_keys, citations, code_files, highlights, library, prompting, review, trajectory, user_env, pdf_ai
 from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
 from .jobs import jobs
 from .live import bus
@@ -968,6 +968,32 @@ def review_plan(slug: str, run_id: str, body: dict[str, list[str]]) -> dict:
     try:
         return review.approve(ws, run_id, key, items)
     except ValueError as e:
+        raise _pdf_error(e)
+
+
+class CodeIn(BaseModel):
+    path: str
+    content: str
+    paper_id: str = ""
+    note: str = ""
+
+
+@app.post("/api/r/{slug}/code")
+def write_code(slug: str, body: CodeIn) -> dict:
+    ws = ws_or_404(slug)
+    try:
+        return code_files.write(ws, **body.model_dump())
+    except ValueError as e:
+        raise _pdf_error(e)
+
+
+@app.get("/api/r/{slug}/code")
+def list_code(slug: str, branch: str | None = None) -> dict:
+    ws = ws_or_404(slug)
+    name = branch or ws.traj.head_name
+    try:
+        return {"branch": name, "files": list(code_files.files(ws, name).values())}
+    except KeyError as e:
         raise _pdf_error(e)
 
 
