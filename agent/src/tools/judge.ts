@@ -1,5 +1,6 @@
 // A second opinion from a stronger model, asked for in the middle of a task (the reproduce procedure does). The
-// judge starts fresh: it has no tools and none of the chat, only what it is given.
+// judge starts fresh: it has no tools and none of the chat, only what it is given. Every call waits for the researcher
+// to accept it on a card, since it spends another model.
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, Context, Model } from "@earendil-works/pi-ai";
 import { arr, obj, opt, str } from "@earendil-works/pi-schema";
@@ -28,6 +29,19 @@ export interface JudgeDeps {
   model: (provider: string, id: string) => Model<any> | undefined;
   complete: (model: Model<any>, context: Context, signal?: AbortSignal) => Promise<AssistantMessage>;
   current: () => { provider: string; id: string } | undefined;
+  /** Takes the researcher's acceptance, if this reply carries one: it covers one call. */
+  takeApproval: () => boolean;
+}
+
+/** The researcher's card said yes: `approved_judge` in the UI context the app put before the message. The context
+ *  block is written by the backend from what the app sent, so neither the model nor typed text can set it. */
+export function judgeApproved(message: string): boolean {
+  const block = /^\[UI context[^\n]*\n([\s\S]*?)\n\[\/UI context\]/.exec(message)?.[1];
+  try {
+    return !!block && JSON.parse(block).approved_judge === true;
+  } catch {
+    return false;
+  }
 }
 
 async function branchFiles(ctx: ResearchContext, paths: string[], signal?: AbortSignal): Promise<string> {
@@ -45,7 +59,7 @@ export function judgeTool(getCtx: () => ResearchContext, deps: JudgeDeps): Agent
   return {
     name: "ask_judge",
     label: "asked the judge",
-    description: "Have a stronger model check a piece of work and give a verdict. The judge sees only what you pass: put the claim, the paper's words and numbers, and your assumptions in `material`; name code files of the checked-out branch in `files` instead of copying them. Costs one call to that model: use it when a procedure says to or the researcher asks.",
+    description: "Have a stronger model check a piece of work and give a verdict. The judge sees only what you pass: put the claim, the paper's words and numbers, and your assumptions in `material`; name code files of the checked-out branch in `files` instead of copying them. Costs one call to that model, so the researcher accepts each call on a card first: use it when a procedure says to or the researcher asks.",
     parameters: obj({ question: str(), material: str(), files: opt(arr(str())) }) as any,
     executionMode: "sequential",
     async execute(_id, params: any, signal): Promise<AgentToolResult<any>> {
@@ -53,6 +67,10 @@ export function judgeTool(getCtx: () => ResearchContext, deps: JudgeDeps): Agent
       const text = `${params.question}\n\n${params.material}${files ? `\n\n${files}` : ""}`.slice(0, MAX_MATERIAL);
       const choices = judges(await deps.candidates(), deps.current(), tokensOf(JUDGE_PROMPT, text));
       let problem = "no model is connected for it";
+      if (choices.length && !deps.takeApproval()) {
+        const out = { waiting: "approval", judge: `${choices[0].provider}/${choices[0].id}`, name: choices[0].name, message: "Not judged yet. The app is asking the researcher on a card. END YOUR TURN now and write nothing. When they accept, call ask_judge again with the same arguments." };
+        return { content: [{ type: "text", text: JSON.stringify(out) }], details: { tool: "ask_judge" } };
+      }
       for (const c of choices) {
         const model = deps.model(c.provider, c.id);
         if (!model) continue;
