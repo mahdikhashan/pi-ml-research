@@ -38,7 +38,7 @@ function tool(name: string, label: string, description: string, parameters: obje
     label,
     description,
     parameters,
-    executionMode: name.startsWith("ui_") || ["add_papers", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight", "paper_review_start", "paper_review_answer", "procedure_start", "procedure_answer", "write_code", "edit_code", "create_branch", "checkout_branch"].includes(name) ? "sequential" : "parallel",
+    executionMode: name.startsWith("ui_") || ["add_papers", "save_opportunity", "cancel_job", "add_citation", "remove_citation", "highlight_text", "remove_highlight", "paper_review_start", "paper_review_answer", "procedure_start", "procedure_answer", "write_code", "edit_code", "delete_code", "create_branch", "checkout_branch"].includes(name) ? "sequential" : "parallel",
     async execute(_id, params, signal): Promise<AgentToolResult<any>> {
       const result = await run(params ?? {}, getCtx(), signal);
       let text = typeof result === "string" ? result : JSON.stringify(result);
@@ -213,6 +213,8 @@ export function researchTools(getCtx: () => ResearchContext): AgentTool[] {
       obj({ path: str(), branch: opt(str()) }), async (a, c, s) => get(c, "/code", { path: a.path, branch: a.branch }, s)),
     t("edit_code", "edited code", "Change one passage of a code file on the checked-out branch: `old` must be in it exactly once (copy it from read_code). Returns the changed lines; show them with ui_open_file.",
       obj({ path: str(), old: str(), new: str() }), async (a, c, s) => call(c, "POST", "/code/edit", { body: a, signal: s })),
+    t("delete_code", "deleted code", "Delete a code file from the checked-out branch. The branch's history keeps it. Delete only what the researcher asked for, or what you wrote in this reply and no longer need.",
+      obj({ path: str() }), async (a, c, s) => call(c, "DELETE", "/code", { query: { path: a.path }, signal: s })),
     t("ui_open_file", "opened file", "Show a code file in the Files panel on the right, with lines start_line..end_line highlighted. Use it to point the researcher at what you wrote, changed or are talking about.",
       obj({ path: str(), branch: opt(str()), start_line: opt(int({ minimum: 1 })), end_line: opt(int({ minimum: 1 })) }),
       async (a, c, s) => {
