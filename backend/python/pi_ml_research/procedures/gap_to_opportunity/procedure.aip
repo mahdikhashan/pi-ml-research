@@ -1,0 +1,46 @@
+Procedure gap_to_opportunity
+  "Turn empty cells of the gap matrix into opportunities, after checking each is really empty."
+
+  Use_When "The researcher asks which gaps are real opportunities, in research mode."
+  Requires python 3.10
+
+Start "What to work on." {
+  topic: string "What the researcher asked about."
+  Next_Step plan
+}
+
+Task_Agent plan """Read the gap matrix (gap_matrix) and pick up to 8 empty cells that matter for this topic. Each line is `<method id> x <dataset id> | <why it matters>`. Answer `proposed_cells`: one line each. Do nothing else yet.""" {
+  Read topic
+  Produce proposed_cells: list
+  Next_Step approve
+}
+
+Task_Agent approve """This step is the researcher's, not yours: the app shows them your cells as a card with buttons to
+accept or replan. Do not list them and do not answer this step. Say in one sentence that they are ready, then END
+YOUR TURN.""" {
+  Read proposed_cells
+  Produce cells: list
+  Next_Step each_item
+}
+
+For each_item Over cells As cell, At_Most 20, Collect finding Into findings {
+  Task_Agent examine """Search to see whether this cell is really empty (search_papers, corpus_search_by_method, corpus_search_by_dataset).
+Answer `finding` as an object: {"cell": str, "searched": [the queries you ran], "evidence": [ids of the closest papers
+you found], "empty": true or false, "note": why}.""" {
+    Read topic, cell
+    Produce finding: object
+    Continue
+  }
+
+  Next_Step report
+}
+
+Task_Agent report """For each finding with `empty` true, save it with save_opportunity, naming its evidence papers. Then report every cell: empty or not, the searches run and the evidence. Answer `report` with it, in Markdown, then show the whole of it to the researcher.""" {
+  Read topic, findings
+  Produce report: string
+  Next_Step end
+}
+
+End "The accepted cells, what was found and the report." {
+  Read cells, findings, report
+}

@@ -1,0 +1,46 @@
+Procedure method_comparison
+  "Compare methods on the datasets they share, every number backed by a quote and a page."
+
+  Use_When "The researcher asks to compare methods, in research mode."
+  Requires python 3.10
+
+Start "What to work on." {
+  topic: string "What the researcher asked about."
+  Next_Step plan
+}
+
+Task_Agent plan """Find the methods to compare and the datasets they share, then the papers that report results. Each line is `<paper id> | <methods> on <datasets>`. Answer `proposed_selection`: one line each. Do nothing else yet.""" {
+  Read topic
+  Produce proposed_selection: list
+  Next_Step approve
+}
+
+Task_Agent approve """This step is the researcher's, not yours: the app shows them your selection as a card with buttons to
+accept or replan. Do not list them and do not answer this step. Say in one sentence that they are ready, then END
+YOUR TURN.""" {
+  Read proposed_selection
+  Produce selection: list
+  Next_Step each_item
+}
+
+For each_item Over selection As row, At_Most 20, Collect finding Into findings {
+  Task_Agent examine """Read this paper (read_pdf) for the results of this line. Answer `finding` as an object: {"paper_id": id, "results":
+[{"method": str, "dataset": str, "metric": str, "value": the number as the paper writes it, "page": int, "quote": words
+copied exactly from that page that contain the value}]}.""" {
+    Read topic, row
+    Produce finding: object
+    Continue
+  }
+
+  Next_Step report
+}
+
+Task_Agent report """Build one table per dataset and metric, each number with its paper and page. Mark a number whose `verified` flag is false as unverified, and say where the setups differ. Answer `report` with it, in Markdown, then show the whole of it to the researcher.""" {
+  Read topic, findings
+  Produce report: string
+  Next_Step end
+}
+
+End "The accepted selection, what was found and the report." {
+  Read selection, findings, report
+}

@@ -921,16 +921,18 @@ class ReviewStart(BaseModel):
     paper_id: str
 
 
-class LiteratureStart(BaseModel):
-    topic: str
+class ProcedureStart(BaseModel):
+    procedure: str
+    topic: str = ""
+    paper_id: str = ""
 
 
-@app.post("/api/r/{slug}/literature-review")
-def literature_start(slug: str, body: LiteratureStart) -> dict:
+@app.post("/api/r/{slug}/procedure")
+def procedure_start(slug: str, body: ProcedureStart) -> dict:
     ws = ws_or_404(slug)
     try:
-        return review.start_literature(ws, body.topic)
-    except ValueError as e:
+        return review.start_procedure(ws, body.procedure, body.topic, body.paper_id)
+    except (KeyError, ValueError) as e:
         raise _pdf_error(e)
 
 
@@ -956,17 +958,15 @@ def review_answer(slug: str, run_id: str, body: ReviewAnswer) -> dict:
         raise _pdf_error(e)
 
 
-class ReviewPlan(BaseModel):
-    checks: list[str] | None = None
-    papers: list[str] | None = None
-
-
 @app.post("/api/r/{slug}/review/{run_id}/plan")
-def review_plan(slug: str, run_id: str, body: ReviewPlan) -> dict:
+def review_plan(slug: str, run_id: str, body: dict[str, list[str]]) -> dict:
+    """The researcher's accept: {"checks": [...]}, {"papers": [...]}, and so on."""
     ws = ws_or_404(slug)
+    if len(body) != 1:
+        raise HTTPException(400, "send the one list that was accepted")
+    key, items = next(iter(body.items()))
     try:
-        key = "papers" if body.papers is not None else "checks"
-        return review.approve(ws, run_id, key, getattr(body, key) or [])
+        return review.approve(ws, run_id, key, items)
     except ValueError as e:
         raise _pdf_error(e)
 
