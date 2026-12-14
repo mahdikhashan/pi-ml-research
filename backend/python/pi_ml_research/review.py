@@ -13,14 +13,14 @@ import subprocess
 import unicodedata
 from pathlib import Path
 
-from . import citations, highlights
+from . import citations, code_files, highlights
 from .research import Workspace
 
 PROCEDURES = Path(__file__).parent / "procedures"
 ON_TOPIC = ("literature_review", "gap_to_opportunity", "disagreement_check", "method_comparison")
-ON_PAPER = ("novelty_check", "baseline_audit", "citation_accuracy")
+ON_PAPER = ("novelty_check", "baseline_audit", "citation_accuracy", "reproduce")
 # what only the researcher may answer: each procedure's `approve` step produces one of these
-APPROVALS = {"checks", "papers", "cells", "points", "selection", "claims", "experiments", "statements"}
+APPROVALS = {"checks", "papers", "cells", "points", "selection", "claims", "experiments", "statements", "targets"}
 INSTALL = "The review needs the `aip` command: run `uv tool install agent-instruction-protocol`, then try again."
 
 
@@ -160,6 +160,9 @@ def _check_finding(ws: Workspace, run_id: str, finding: dict) -> dict:
         for row in f["missing"]:
             _known(ws, row.get("used_by"))
         f["quote_verified"] = _has(ws, paper, f.get("quote"))
+    elif "files" in f:  # reproduce
+        _written(ws, f.get("branch"), f["files"])
+        f["quote_verified"] = _has(ws, paper, f.get("quote"))
     elif "cited_paper_id" in f:  # citation accuracy
         f["quote_verified"] = _has(ws, paper, f.get("quote"))
         cited = f.get("cited_paper_id")
@@ -167,6 +170,16 @@ def _check_finding(ws: Workspace, run_id: str, finding: dict) -> dict:
     else:
         raise ValueError("`finding` does not have the keys this step asks for.")
     return f
+
+
+def _written(ws: Workspace, branch, paths) -> None:
+    """The files a reproduction says it wrote are on that branch."""
+    if not isinstance(paths, list) or not paths:
+        raise ValueError("`files` lists the paths you wrote with write_code.")
+    there = code_files.files(ws, str(branch or ""))
+    missing = [str(p) for p in paths if str(p) not in there]
+    if missing:
+        raise ValueError(f"Not on branch {branch}: {', '.join(missing)}. Write them with write_code first.")
 
 
 def _result_holds(paper_id: str, result: dict) -> bool:
@@ -199,6 +212,11 @@ def answer(ws: Workspace, run_id: str, answers: dict) -> dict:
         if not isinstance(answers["finding"], dict):
             raise ValueError("`finding` is an object.")
         answers = {**answers, "finding": _check_finding(ws, run_id, answers["finding"])}
+    if "baseline" in answers:
+        base = answers["baseline"]
+        if not isinstance(base, dict) or not str(base.get("run") or "").strip():
+            raise ValueError("`baseline` is an object with `branch`, `run` (the command) and `files`.")
+        _written(ws, base.get("branch"), base.get("files"))
     if "section" in answers:
         _check_keys(ws, str(answers["section"]))
     out = _resume(ws, run_id, answers)

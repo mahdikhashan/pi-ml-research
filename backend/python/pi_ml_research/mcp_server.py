@@ -295,10 +295,10 @@ def paper_review_answer(run_id: str, answers: dict) -> dict:
 
 @mcp.tool()
 def procedure_start(procedure: Literal["literature_review", "gap_to_opportunity", "disagreement_check", "method_comparison",
-                                       "novelty_check", "baseline_audit", "citation_accuracy"],
+                                       "novelty_check", "baseline_audit", "citation_accuracy", "reproduce"],
                     topic: str = "", paper_id: str = "") -> dict:
     """Start a recorded procedure. Research mode, with `topic`: literature_review, gap_to_opportunity, disagreement_check,
-    method_comparison. Review mode, with the `paper_id` of a paper in the research: novelty_check, baseline_audit,
+    method_comparison. Review mode, with the `paper_id` of a paper in the research: novelty_check, baseline_audit, reproduce,
     citation_accuracy. Returns the first step for you to do."""
     return _send("POST", "/procedure", {"procedure": procedure, "topic": topic, "paper_id": paper_id})
 
