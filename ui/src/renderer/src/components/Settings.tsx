@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { api, type TelemetryState } from '../lib/api'
 import { reportProblem } from '../lib/telemetry'
 import { useSettings } from '../lib/settings'
-import { openExternal, restartToUpdate, updateStatusText, updatesBridge, useUpdates } from '../lib/updates'
+import { downloadUpdate, openExternal, restartToUpdate, updateStatusText, updatesBridge, useUpdates } from '../lib/updates'
 import { AgentPanel } from './settings/Agent'
 import { AppearancePanel } from './settings/Appearance'
 import { EnvironmentPanel } from './settings/Environment'
@@ -84,6 +84,7 @@ function GeneralPanel() {
             <>
               <Group gap="xs">
                 {u.status === 'ready' && <Button size="xs" onClick={restartToUpdate}>Restart</Button>}
+                {u.status === 'available' && <Button size="xs" onClick={() => void downloadUpdate()}>Download {u.latest}</Button>}
                 <Button size="xs" variant="default" loading={busy} onClick={() => bridge.check()}>Check for updates</Button>
                 <Anchor size="sm" ml={4} onClick={() => openExternal(u.releaseNotesUrl)}>Release notes</Anchor>
               </Group>
@@ -93,8 +94,8 @@ function GeneralPanel() {
                   data={[{ value: 'stable', label: 'Stable' }, { value: 'canary', label: 'Canary' }]} />
                 <Text size="xs" c="dimmed" mt={4}>{u.channel === 'canary' ? 'Early builds of what is coming next; they can break.' : 'Released versions. Coming from Canary, you stay on your build until a newer stable release.'}</Text>
               </div>
-              <Switch mt="sm" checked={u.auto} onChange={(e) => bridge.setAuto(e.currentTarget.checked)} label="Automatic updates"
-                description="Check at startup and every 24 hours. Turning this off does not stop updates already in progress or ready to install." />
+              <Switch mt="sm" checked={u.auto} onChange={(e) => bridge.setAuto(e.currentTarget.checked)} label="Check for updates automatically"
+                description="Check at startup and every 24 hours. A new version is downloaded only when you choose to." />
             </>
           )}
         </Stack>
