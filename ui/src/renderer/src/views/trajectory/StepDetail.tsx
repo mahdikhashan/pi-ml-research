@@ -9,6 +9,7 @@ import { useStore } from '../../lib/store'
 import { BASIS_COLOR, KIND_ICON, KIND_LABEL, branchColors, shortId } from '../../lib/trajectory'
 import type { Snapshot, StepDetail as Detail } from '../../lib/types'
 import { Icon } from '../../components/Icon'
+import { CodeDiff } from './CodeDiff'
 
 export function StepBody({ stepId, tab }: { stepId: string; tab: 'step' | 'changes' | 'snapshot' }) {
   const slug = useStore((s) => s.slug)
@@ -76,6 +77,7 @@ function StepTab({ d, stepId, color }: { d: Detail | null; stepId: string; color
           <span key={x}>{i > 0 && ', '}<Anchor size="xs" ff="monospace" onClick={() => selectStep(x)}>{shortId(x)}</Anchor></span>
         ))}</Text>}
       </Group>
+      {(step.kind === 'code_written' || step.kind === 'code_removed') && <CodeDiff stepId={stepId} />}
       {(p.question || p.description || p.formalization) && (
         <Stack gap={4}>
           {p.question && <Text size="sm">{p.question}</Text>}
