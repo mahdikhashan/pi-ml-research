@@ -2,6 +2,7 @@
 its branch and its history; a copy is kept under `<research>/code/<branch>/` to open. The app never runs it."""
 from __future__ import annotations
 
+import difflib
 import re
 from pathlib import PurePosixPath
 
@@ -44,6 +45,24 @@ def files(ws: Workspace, branch: str) -> dict[str, dict]:
         elif s["id"] in mine and s["kind"] == "code_removed":
             out.pop(s["payload"]["path"], None)
     return out
+
+
+def diff(ws: Workspace, step_id: str) -> dict:
+    """What a code step changed: the file before and after it, and the changed stretches with three lines around them."""
+    t = ws.traj
+    step = t.by_id.get(step_id)
+    if not step or step["kind"] not in ("code_written", "code_removed"):
+        raise KeyError(f"no code step {step_id!r}")
+    path = step["payload"]["path"]
+    earlier = t.ancestors(step_id) - {step_id}
+    before = None
+    for s in t.steps:
+        if s["id"] in earlier and s["kind"] in ("code_written", "code_removed") and s["payload"]["path"] == path:
+            before = s["payload"].get("content")  # none after a removal: the file is new again
+    after = step["payload"].get("content") if step["kind"] == "code_written" else None
+    old, new = (before or "").splitlines(), (after or "").splitlines()
+    hunks = [list(map(list, group)) for group in difflib.SequenceMatcher(None, old, new, autojunk=False).get_grouped_opcodes(3)]
+    return {"path": path, "new_file": before is None, "removed": after is None, "before": before or "", "after": after or "", "hunks": hunks}
 
 
 def write(ws: Workspace, path: str, content: str, paper_id: str = "", note: str = "") -> dict:

@@ -1002,6 +1002,15 @@ def edit_code(slug: str, body: CodeEdit) -> dict:
         raise _pdf_error(e)
 
 
+@app.get("/api/r/{slug}/code/diff")
+def code_diff(slug: str, step: str) -> dict:
+    ws = ws_or_404(slug)
+    try:
+        return code_files.diff(ws, step)
+    except KeyError as e:
+        raise _pdf_error(e)
+
+
 @app.delete("/api/r/{slug}/code")
 def delete_code(slug: str, path: str) -> dict:
     ws = ws_or_404(slug)
