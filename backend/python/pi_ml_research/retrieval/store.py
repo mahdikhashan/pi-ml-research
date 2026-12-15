@@ -11,7 +11,10 @@ stopped, or point PMR_QDRANT_URL at a Qdrant server to share it.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import json
+import os
+import shutil
 import sqlite3
 import threading
 import warnings
@@ -24,7 +27,7 @@ import polars as pl
 from qdrant_client import QdrantClient, models
 
 from ..paths import env
-from . import models as emb
+from . import models as emb, server
 from .config import COLLECTION, DENSE_FIELDS, EMBED_MODEL, SCHEMA_VERSION, SPARSE, SPARSE_MODEL, point_id, qdrant_path, retrieval_dir
 from .corpus import load as load_corpus
 from .enrich import load_enriched
@@ -45,13 +48,27 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _managed() -> bool:
+    """Whether retrieval goes to the app's own Qdrant server."""
+    return not env("QDRANT_URL") and server.installed()
+
+
+def _state_dir() -> Path:
+    """index.json and manifest.sqlite; the app's server has its own, so the embedded store's record stays true."""
+    return server.server_dir() if _managed() else retrieval_dir()
+
+
 class Store:
     def __init__(self, path: Path | None = None, url: str | None = None):
         url = url or env("QDRANT_URL")
+        self.managed = not url and path is None and server.installed()
+        if self.managed:
+            url = server.ensure_running()
         self.path = path or qdrant_path()
-        self.client = QdrantClient(url=url) if url else QdrantClient(path=str(self.path))
-        self.local = not url
-        state = path.parent if path else retrieval_dir()  # index.json and manifest.sqlite sit next to the store
+        # a server answers an upsert only once it is stored, which can take longer than the client's default
+        self.client = QdrantClient(url=url, timeout=120) if url else QdrantClient(path=str(self.path))
+        self.local, self.url = not url, url
+        state = path.parent if path else _state_dir()  # index.json and manifest.sqlite sit next to the store
         self.meta_path = state / "index.json"
         mf = state / "manifest.sqlite"
         self._db = sqlite3.connect(mf, check_same_thread=False)
@@ -74,6 +91,8 @@ class Store:
             self._db.execute("delete from indexed")
             self._db.commit()
         if not self.exists():
+            self._db.execute("delete from indexed")  # e.g. a switch to a new server: nothing there counts as done
+            self._db.commit()
             self.client.create_collection(
                 COLLECTION,
                 vectors_config={f: models.VectorParams(size=dim, distance=models.Distance.COSINE) for f in DENSE_FIELDS},
@@ -107,6 +126,38 @@ class Store:
         return {"indexed": self.count() if self.exists() else 0, "embed_model": m.get("embed_model"), "sparse_model": m.get("sparse_model"),
                 "schema_version": m.get("schema_version"), "created_at": m.get("created_at"), "updated_at": m.get("updated_at"),
                 "vectors": self.coverage() if self.exists() else {}, "storage": "server" if not self.local else str(self.path)}
+
+    def restore(self, snapshot: Path) -> None:
+        """Load a Qdrant snapshot of the collection into the app's server, replacing what is there. A manifest.sqlite
+        next to the snapshot is taken over too, so `corpus index` knows those papers are done."""
+        if not self.managed:
+            raise RuntimeError("restore loads into the app's own server: run `pi-ml-research corpus server install` "
+                               "and unset PMR_QDRANT_URL")
+        snapshot = snapshot.resolve()
+        # Qdrant only reads files inside its snapshots folder; a hard link puts it there without a second copy
+        staged = server.server_dir() / "snapshots" / f"restore-{snapshot.name}"
+        staged.parent.mkdir(parents=True, exist_ok=True)
+        staged.unlink(missing_ok=True)
+        try:
+            os.link(snapshot, staged)
+        except OSError:  # another disk
+            shutil.copy(snapshot, staged)
+        try:  # loading a full corpus takes minutes
+            QdrantClient(url=self.url, timeout=3600).recover_snapshot(COLLECTION, location=staged.as_uri(), wait=True)
+        finally:
+            staged.unlink(missing_ok=True)
+        sample, _ = self.client.scroll(COLLECTION, limit=1, with_payload=True, with_vectors=False)
+        if not sample:
+            raise RuntimeError(f"{snapshot.name} holds no papers")
+        model = sample[0].payload.get("embed_model") or EMBED_MODEL
+        self._db.execute("delete from indexed")
+        manifest = snapshot.with_name("manifest.sqlite")
+        if manifest.exists():
+            with contextlib.closing(sqlite3.connect(f"{manifest.as_uri()}?mode=ro", uri=True)) as src:
+                self._db.executemany("insert into indexed values (?, ?)", src.execute("select paper_id, hash from indexed"))
+        self._db.commit()
+        self._save_meta({"collection": COLLECTION, "embed_model": model, "dim": emb.dense_dim(model), "sparse_model": SPARSE_MODEL,
+                         "schema_version": SCHEMA_VERSION, "fields": list(DENSE_FIELDS), "updated_at": _now(), "indexed": self.count()})
 
     # ---- manifest ------------------------------------------------------------------------------------------
     def _manifest(self) -> dict[str, str]:
@@ -186,6 +237,8 @@ def get_store() -> Store:
     """The process-wide store (embedded Qdrant allows one client per path)."""
     global _store
     with _lock:
+        if _store is not None and _store.managed:
+            server.ensure_running()  # restart it if the process that started it has gone
         if _store is None:
             _store = Store()
             atexit.register(_close_at_exit, _store)  # close while imports still work (avoids a noisy shutdown traceback)
@@ -231,7 +284,7 @@ def release() -> None:
 
 def quick_status() -> dict:
     """Index state without opening Qdrant when nothing is indexed (and without taking the local-mode lock)."""
-    meta = retrieval_dir() / "index.json"
+    meta = _state_dir() / "index.json"
     if not meta.exists():
         return {"ready": False, "indexed": 0, "message": "no literature index yet; see docs/retrieval.md"}
     return {"ready": True, **get_store().status()}

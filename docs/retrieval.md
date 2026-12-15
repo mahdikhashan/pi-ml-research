@@ -31,6 +31,25 @@ uv run pi-ml-research corpus search "diffusion models for medical image segmenta
 - **index** upserts one point per paper (stable id: UUIDv5 of the paper id). A SQLite manifest stores a hash of what was embedded per paper, so a re-run only embeds new or changed papers and an interrupted run resumes. The LLM enrichment wins over rules for the same paper (`--enrich auto`). `--sample N` indexes a random subset (for trying it on a laptop), `--recreate` rebuilds after changing the embedding model.
 - **Embedded Qdrant allows one process.** While the app's backend has used the index it holds the store; call `POST /api/retrieval/release` (or restart the backend) before running `corpus index`, or set `PMR_QDRANT_URL` to a Qdrant server and both can share it.
 
+## A Qdrant server run by the app
+
+The embedded store keeps the whole index in memory, which is too much for a full corpus on a laptop. The app can run a Qdrant server itself, which keeps data on disk and lets the app and the CLI share it:
+
+```bash
+uv run pi-ml-research corpus server install    # pinned release, checksum-verified, into <data>/qdrant-server/
+uv run pi-ml-research corpus server status
+```
+
+Once installed, the app and the CLI start it on 127.0.0.1 (ports 6343 and 6344; `PMR_QDRANT_PORT` moves them) when retrieval needs it, and the process that started it stops it on exit. `PMR_QDRANT_URL` takes precedence. It starts empty, with its own indexing record: the embedded index is not migrated, so run `corpus index` again or restore a snapshot. Delete `<data>/qdrant-server/` to go back to the embedded store. macOS and Linux only.
+
+**Restore an index built elsewhere.** Take a snapshot of the collection on the machine that built it (`curl -X POST http://localhost:6333/collections/research_papers/snapshots`), copy the file over, and run:
+
+```bash
+uv run pi-ml-research corpus server restore research_papers.snapshot
+```
+
+It replaces the collection in the app's server (not one given by `PMR_QDRANT_URL`). A `manifest.sqlite` next to the snapshot is taken over, so `corpus index` skips those papers. Keep the snapshot file as your backup; Qdrant needs about its size again on disk.
+
 ## What is in the index
 
 One collection, `research_papers`:

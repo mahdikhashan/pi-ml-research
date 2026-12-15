@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from . import api_keys, citations, code_files, github_sync, highlights, library, prompting, review, trajectory, user_env, pdf_ai
 from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
 from .jobs import jobs
+from .retrieval import server as qdrant_server
 from .live import bus
 from .paths import data_dir, library_dir
 from .research import LINEAGE_KINDS, get_workspace, list_researches
@@ -28,6 +29,7 @@ from .sources import arxiv, neurips_corpus
 async def lifespan(app: FastAPI):
     bus.attach(asyncio.get_running_loop())
     yield
+    qdrant_server.stop()  # atexit does not run when the process ends on the signal that stopped uvicorn
 
 
 async def request_author(x_pmr_author: str | None = Header(default=None)) -> None:
