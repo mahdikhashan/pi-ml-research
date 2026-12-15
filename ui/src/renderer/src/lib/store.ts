@@ -28,6 +28,15 @@ export function needsAnalyse(s: Pick<State, 'trajectory' | 'papers'>): boolean {
   return steps.slice(lastAnalysis + 1).some((x) => ['paper_added', 'node_removed', 'node_restored', 'entity_linked', 'method_added'].includes(x.kind))
 }
 
+/** The step that made the analysis due: the first change since the last one. The chat shows its suggestion there, so
+ *  it stays where it was offered however the conversation goes on. */
+export function analyseSince(s: Pick<State, 'trajectory'>) {
+  const steps = s.trajectory?.steps ?? []
+  let from = 0
+  for (let i = steps.length - 1; i >= 0; i--) if (steps[i].kind === 'analysis_completed') { from = i + 1; break }
+  return steps.slice(from).find((x) => ['paper_added', 'node_removed', 'node_restored', 'entity_linked', 'method_added'].includes(x.kind))
+}
+
 /** Read-only state at a step, shown in the Papers/Questions pages instead of the live research (Snapshot tab). */
 export interface Preview {
   step: string
@@ -125,6 +134,8 @@ interface State {
   /** A part of the open paper the researcher picked (selected text, a figure, a table): it goes with the next message. */
   pdfPick: { paper: string; page: number; kind: string; label: string; text: string } | null
   highlightsRev: number
+  /** The inbox asked the chat to scroll to its analyse suggestion. */
+  suggestAsk: number | null
   /** The code file the Files page shows: of a branch (default: the checked-out one), with lines to highlight. */
   file: { path: string; branch?: string; start?: number; end?: number; n: number } | null
   /** Images and a message start handed to the chat box from elsewhere (a figure picked in the PDF). */
@@ -323,6 +334,7 @@ export const useStore = create<State>((set, get) => ({
     set({ pdfs: left, pdf: pdf?.paper === paper ? (next ? { paper: next } : null) : pdf, pdfPick: pdfPick?.paper === paper ? null : pdfPick })
   },
   highlightsRev: 0,
+  suggestAsk: null,
   file: null,
   pending: null,
   attachToChat: (images, draft) => set({ pending: { images, draft }, centerView: 'chat' }),

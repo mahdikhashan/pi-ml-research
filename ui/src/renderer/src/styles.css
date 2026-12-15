@@ -235,6 +235,8 @@ body { background: var(--pmr-bg); }
 .feed-items { display: flex; flex-direction: column; gap: 18px; padding: 18px 0 32px; }
 .feed-step, .feed-job { display: flex; align-items: center; gap: 8px; padding: 3px 8px; font-size: 12.5px; color: var(--pmr-muted); border-radius: 6px; }
 .feed-step { cursor: pointer; }
+.feed-suggest { display: flex; align-items: center; gap: 8px; padding: 3px 8px; margin: 2px 0; font-size: 12.5px; color: var(--pmr-muted); border: 1px dashed var(--pmr-border); border-radius: 6px; }
+.feed-suggest .feed-title { flex: 1; min-width: 0; }
 .feed-step:hover { background: var(--pmr-hover); color: var(--mantine-color-text); }
 .feed-step-wrap { border-top: 1px solid color-mix(in srgb, var(--pmr-border) 55%, transparent); }
 .feed-step-wrap.open { border-top-color: var(--pmr-border); }

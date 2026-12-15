@@ -1,6 +1,6 @@
 // The inbox in the top bar: things waiting for the researcher to start. Today that is the analysis of the open
 // research (it never starts by itself): a row with a trigger button, or its progress while it runs.
-import { ActionIcon, Indicator, Loader, Menu, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Group, Indicator, Loader, Menu, Text, Tooltip } from '@mantine/core'
 import { api } from '../lib/api'
 import { useShallow } from 'zustand/react/shallow'
 import { needsAnalyse, useStore } from '../lib/store'
@@ -32,11 +32,16 @@ export function AnalyseInbox() {
             <Text size="xs" c="dimmed">{running.step || running.status} · open the Jobs page</Text>
           </Menu.Item>
         ) : pending ? (
-          <Menu.Item leftSection={<Icon name="analysis" size={16} />} onClick={start}
-            rightSection={<ActionIcon component="span" size="sm" variant="light" aria-label="Start the analysis"><Icon name="play" size={12} /></ActionIcon>}>
-            <Text size="sm">Analyse {research?.name ?? 'the research'}</Text>
-            <Text size="xs" c="dimmed">New papers or changes since the last analysis</Text>
-          </Menu.Item>
+          // the row goes to where the chat offered it; the play button beside it starts it
+          <Group gap={4} wrap="nowrap" pr={6}>
+            <Menu.Item style={{ flex: 1 }} leftSection={<Icon name="analysis" size={16} />} onClick={() => useStore.setState({ centerView: 'chat', suggestAsk: Date.now() })}>
+              <Text size="sm">Analyse {research?.name ?? 'the research'}</Text>
+              <Text size="xs" c="dimmed">New papers or changes since the last analysis</Text>
+            </Menu.Item>
+            <Tooltip label="Start the analysis">
+              <ActionIcon size="sm" variant="light" aria-label="Start the analysis" onClick={() => void start()}><Icon name="play" size={12} /></ActionIcon>
+            </Tooltip>
+          </Group>
         ) : (
           <Menu.Item disabled><Text size="sm" c="dimmed">Nothing waiting. Analysis is up to date.</Text></Menu.Item>
         )}

@@ -24,7 +24,7 @@ import { AskCard } from '../../components/AskCard'
 import { proposal } from '../../lib/proposals'
 import { ChatError, explain, firstLine } from '../../components/ChatError'
 import { useShallow } from 'zustand/react/shallow'
-import { needsAnalyse, useStore } from '../../lib/store'
+import { analyseSince, needsAnalyse, useStore } from '../../lib/store'
 import { branchColors, KIND_ICON, relTime, shortId } from '../../lib/trajectory'
 import type { ChatMsg, ChatPart, Job, Step } from '../../lib/types'
 import { Icon } from '../../components/Icon'
@@ -59,7 +59,8 @@ type FeedItem =
   | { kind: 'msg'; at: number; order: number; msg: ChatMsg; mi: number }
   | { kind: 'step'; at: number; order: number; step: Step }
   | { kind: 'job'; at: number; order: number; job: Job }
-type FlowItem = Extract<FeedItem, { kind: 'step' } | { kind: 'job' }>
+  | { kind: 'suggest'; at: number; order: number }
+type FlowItem = Extract<FeedItem, { kind: 'step' } | { kind: 'job' } | { kind: 'suggest' }>
 
 // Trajectory timestamps are whole seconds; message and part timestamps are milliseconds. Compare
 // at the coarser resolution so a step that happened in the same second as a chat event does not
@@ -129,8 +130,10 @@ export function ChatFeed() {
     if (useStore.getState().chat.draft !== d) useStore.setState((st) => ({ chat: { ...st.chat, draft: d } }))
   }
   useEffect(() => () => keep(typed.current), []) // nothing typed is lost when the feed goes away
-  // The Analyse button at the end of the feed: new papers or changes since the last analysis, and none running.
+  // The analyse suggestion: new papers or changes since the last analysis, and none running. It sits after the change
+  // that made it due.
   const canAnalyse = !!s.slug && needsAnalyse(s) && !Object.values(s.jobs).some((j) => (j.status === 'running' || j.status === 'queued') && j.kind.includes('analy'))
+  const dueSince = canAnalyse ? analyseSince(s)?.id : undefined
   const setDraft = (d: string) => {
     typed.current = d
     setTyped(d)
@@ -161,6 +164,12 @@ export function ChatFeed() {
       if (j.research && j.research !== s.slug) return
       later.push({ kind: 'job', at: (j.started || 0) * 1000, order: 200000 + i, job: j })
     })
+    if (canAnalyse) {
+      // with no step to hang it on (an older research), it goes at the end
+      const i = s.trajectory?.steps.findIndex((st) => st.id === dueSince) ?? -1
+      const t = i < 0 ? NaN : Date.parse(s.trajectory!.steps[i].at || '')
+      later.push({ kind: 'suggest', at: Number.isNaN(t) ? Number.MAX_SAFE_INTEGER : t, order: i < 0 ? 300000 : 100000.5 + i })
+    }
     // A turn owns the steps/jobs between its start and its end (still running: until now).
     const windows = s.chat.messages.flatMap((m, i) => {
       if (m.role !== 'assistant') return []
@@ -178,7 +187,7 @@ export function ChatFeed() {
     }
     out.sort((a, b) => sec(a.at) - sec(b.at) || a.order - b.order)
     return { feed: out, nested }
-  }, [s.chat.messages, s.trajectory, s.jobs, s.slug])
+  }, [s.chat.messages, s.trajectory, s.jobs, s.slug, canAnalyse, dueSince])
 
   // a figure, table or formula picked in the PDF arrives here: attached, with the start of a question
   useEffect(() => {
@@ -279,6 +288,21 @@ export function ChatFeed() {
     return () => seen.disconnect()
   }, [from, items.length])
   const colors = useMemo(() => branchColors(s.trajectory), [s.trajectory])
+  // the inbox asked for the suggestion: draw back to it, then bring it into view and flash it
+  const suggestAsk = useStore((st) => st.suggestAsk)
+  useEffect(() => {
+    if (!suggestAsk) return
+    if (from) { setShown(items.length); return }
+    const t = setTimeout(() => {
+      const el = viewport.current?.querySelector<HTMLElement>('[data-suggest]')
+      el?.scrollIntoView({ block: 'center' })
+      el?.animate([{ background: 'var(--pmr-selected)' }, { background: 'transparent' }], { duration: 1200, iterations: 2 })
+      useStore.setState({ suggestAsk: null })
+    }, 150) // after the feed has followed its own end
+    return () => clearTimeout(t)
+  }, [suggestAsk, from, items.length])
+  // the suggestion after the last message does not make that message an earlier one
+  const lastAt = items.length - (items[items.length - 1]?.kind === 'suggest' ? 2 : 1)
 
   return (
     <div className="feed">
@@ -305,22 +329,17 @@ export function ChatFeed() {
             )}
             {items.slice(from).map((it, j) => {
               const i = from + j
-              const isLast = i === items.length - 1
+              const isLast = i === lastAt
               return it.kind === 'msg' ? (
                 <Message key={`m${i}`} m={it.msg} isLast={isLast && !s.chat.busy} nested={nested.get(it.mi)} colors={colors} />
               ) : it.kind === 'step' ? (
                 <StepEvent key={`s${it.step.id}`} step={it.step} color={colors[it.step.branch]} />
-              ) : (
+              ) : it.kind === 'job' ? (
                 <JobCard key={`j${it.job.id}`} job={it.job} compact />
+              ) : (
+                <AnalyseSuggestion key="suggest" />
               )
             })}
-            {canAnalyse && (
-              <Group gap={8} py="xs" wrap="wrap" align="center">
-                <Text size="sm" c="dimmed">There are new papers or changes since the last analysis.</Text>
-                <Button size="compact-xs" variant="light" leftSection={<Icon name="analysis" size={13} />}
-                  onClick={() => s.slug && api.post(`/api/r/${s.slug}/analyze`)}>Analyse</Button>
-              </Group>
-            )}
           </div>
         </div>
       </div>
@@ -396,6 +415,18 @@ export function ChatFeed() {
 }
 
 /** A trajectory step inside the feed: a commit-like row that expands inline into Step / Changes / Snapshot. */
+/** The offer to analyse, as a row among the chat's events. */
+function AnalyseSuggestion() {
+  const slug = useStore((s) => s.slug)
+  return (
+    <div className="feed-suggest" data-suggest>
+      <Icon name="analysis" size={13} />
+      <span className="feed-title">Suggested: analyse the new papers and changes</span>
+      <Button size="compact-xs" variant="light" leftSection={<Icon name="play" size={11} />} onClick={() => slug && api.post(`/api/r/${slug}/analyze`)}>Analyse</Button>
+    </div>
+  )
+}
+
 function StepEvent({ step, color }: { step: Step; color?: string }) {
   const selected = useStore((s) => s.selectedStep)
   const [open, setOpen] = useState(false)
@@ -544,7 +575,8 @@ export const Message = memo(function Message({ m, isLast = false, nested = NO_IT
         if ('item' in r && r.item) {
           return r.item.kind === 'step'
             ? <StepEvent key={`n${i}`} step={r.item.step} color={colors[r.item.step.branch]} />
-            : <JobCard key={`n${i}`} job={r.item.job} compact />
+            : r.item.kind === 'job' ? <JobCard key={`n${i}`} job={r.item.job} compact />
+              : <AnalyseSuggestion key="suggest" />
         }
         const part = r.part!
         if (part.kind === 'thinking') {
