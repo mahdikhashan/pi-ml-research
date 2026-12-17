@@ -1,6 +1,6 @@
 # Overview
 
-pi-ml-research is a desktop app for finding **research gaps and opportunities** in machine-learning papers. It reads each paper in full, turns it into a record an agent can read, and shows what the papers agree on, where they disagree and what none of them tests.
+Sakuya is a desktop app for finding **research gaps and opportunities** in machine-learning papers. It reads each paper in full, turns it into a record an agent can read, and shows what the papers agree on, where they disagree and what none of them tests.
 
 It runs on your computer. The chat uses the coding agent you already have, Claude Code by default, and other model providers can be set per task.
 

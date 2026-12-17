@@ -1,6 +1,6 @@
 # Website
 
-The home page and the docs of pi-ml-research, as static HTML. `build.py` turns `content/*.md` (the docs, in the order of `NAV`) and the templates in the script into `_site/`; `assets/` holds the styles, the script, the logo and the screenshots.
+The home page and the docs of Sakuya (called pi-ml-research until recently), as static HTML. `build.py` turns `content/*.md` (the docs, in the order of `NAV`) and the templates in the script into `_site/`; `assets/` holds the styles, the script, the logo and the screenshots.
 
 ```bash
 uv run --with markdown python website/build.py

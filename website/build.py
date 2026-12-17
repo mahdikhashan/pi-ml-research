@@ -17,7 +17,7 @@ import markdown
 HERE = Path(__file__).parent
 OUT = HERE / "_site"
 REPO = "mahdikhashan/pi-ml-research"
-NAME = "pi-ml-research"
+NAME = "Sakuya"
 
 # (group, slug, title). The first page is the docs home.
 NAV = [

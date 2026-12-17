@@ -14,6 +14,8 @@ xattr -dr com.apple.quarantine /Applications/pi-ml-research.app
 
 The macOS build is for Apple silicon.
 
+> Sakuya was called pi-ml-research. The current builds, the installed app (`pi-ml-research.app`), the `pi-ml-research` command, the data folder and the repository still carry the old name; the app itself shows the new one.
+
 ## What you need
 
 - **Claude Code**, signed in, is the default model provider for the chat and the analysis. Install it from [claude.com/claude-code](https://claude.com/claude-code) and run `claude` once to sign in. Without it, add another provider under **Settings → Providers** (an API key, or a sign-in for providers that offer one).
