@@ -189,7 +189,7 @@ export function bundleFromExe(exe: string): string | null {
   return b.endsWith('.app') ? b : null
 }
 
-export const MOVE_TO_APPLICATIONS = 'Move pi-ml-research to Applications to enable updates.'
+export const MOVE_TO_APPLICATIONS = 'Move Sakuya to Applications to enable updates.'
 
 /** Why the bundle cannot be replaced in place, or null when it can. */
 export function installBlocker(bundle: string | null): string | null {

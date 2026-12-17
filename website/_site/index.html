@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pi-ml-research: find research gaps in machine-learning papers</title>
+<meta name="description" content="A desktop app that reads machine-learning papers in full and finds the gaps and opportunities between them. Local first.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="./assets/favicon.png">
+<link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
+<link rel="stylesheet" href="./assets/style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><img src="./assets/logo.png" alt="" width="28" height="28"><span>pi-ml-research</span></a>
+  <nav aria-label="Primary">
+    <a href="./docs/">Docs</a>
+    <a href="https://github.com/mahdikhashan/pi-ml-research/releases">Releases</a>
+    <a class="gh" href="https://github.com/mahdikhashan/pi-ml-research">GitHub</a>
+    <button class="theme" type="button" aria-label="Switch between light and dark">◐</button>
+  </nav>
+</header>
+<main>
+<section class="hero">
+  <img class="mark" src="./assets/logo.png" alt="pi-ml-research logo" width="88" height="88">
+  <h1>Find the gaps between machine-learning papers</h1>
+  <p class="lede">pi-ml-research reads papers in full, links methods to the papers they come from, and shows what nobody has tried. It runs on your computer, with the coding agent you already use.</p>
+  <div class="dl">
+  <a class="btn primary" data-dl="mac" href="https://github.com/mahdikhashan/pi-ml-research/releases/latest">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.8-3-.8-1.5 0-2.9.9-3.7 2.3-1.6 2.7-.4 6.8 1.1 9 .8 1.1 1.7 2.3 2.8 2.2 1.1 0 1.6-.7 2.9-.7 1.3 0 1.7.7 2.9.7 1.2 0 2-1.1 2.7-2.2.9-1.3 1.2-2.5 1.2-2.6-.1 0-2.9-1.1-3-4.5zM14.2 5.8c.6-.8 1-1.8.9-2.8-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.7 1 .1 2-.5 2.6-1.3z"/></svg>
+    Download for macOS</a>
+  <details class="more"><summary>Other platforms</summary>
+    <a data-dl="win" href="https://github.com/mahdikhashan/pi-ml-research/releases/latest">Windows (x64)</a>
+    <a data-dl="linux" href="https://github.com/mahdikhashan/pi-ml-research/releases/latest">Linux (x64, AppImage)</a>
+    <a href="https://github.com/mahdikhashan/pi-ml-research/releases">All releases, including canary builds</a>
+  </details>
+</div>
+<p class="fine" data-dl-note>Apple silicon. The build is not signed: <a href="./docs/install/">how to open it the first time</a>.</p>
+
+  <figure class="shot"><picture><source srcset="./assets/shot-dark.jpg" media="(prefers-color-scheme: dark)"><img src="./assets/shot-light.jpg" alt="The app: a chat with a table on the left, the Files panel with code on the right" width="800" height="520"></picture></figure>
+</section>
+<section class="band"><div class="wrap">
+  <h2>What it does</h2>
+  <div class="grid"><a class="card" href="./docs/papers/"><h3>Read papers in full</h3><p>Add arXiv ids, links, PDFs or titles. Each paper becomes a record: problem, methods, datasets, results, limits.</p></a><a class="card" href="./docs/questions/"><h3>Questions with checked answers</h3><p>Papers on the same problem are grouped. Each question gets an answer where a second model checks every claim.</p></a><a class="card" href="./docs/questions/"><h3>Gaps and opportunities</h3><p>A method × dataset matrix shows what nobody tried. Opportunities are ranked and carry their evidence.</p></a><a class="card" href="./docs/lineage/"><h3>Lineage</h3><p>Trace which paper introduced a method, what builds on it, and how papers cite each other.</p></a><a class="card" href="./docs/lineage/"><h3>History like git</h3><p>Branches, forks and merges for lines of inquiry. Every change is a step you can preview, compare and check out.</p></a><a class="card" href="./docs/chat/"><h3>A chat that drives the app</h3><p>It sees what you have open, selects papers, opens lineages, highlights gaps and runs procedures like a literature review.</p></a><a class="card" href="./docs/files/"><h3>Files, PDFs and tables</h3><p>Read PDFs with highlights, browse the code the agent writes, and open or save the tables in its answers.</p></a><a class="card" href="./docs/literature/"><h3>Search 200,000 papers</h3><p>Index a conference corpus once and search it by method, problem or dataset, on your computer.</p></a></div>
+</div></section>
+<section class="wrap how">
+  <h2>How it works</h2>
+  <ol class="steps"><li><b>Install</b><span>Download the app, sign in to Claude Code or add another model provider.</span></li><li><b>Add papers</b><span>Create a research and drop in papers, or load a corpus such as NeurIPS 2026.</span></li><li><b>Analyse</b><span>One click groups the papers, answers the questions and ranks opportunities.</span></li><li><b>Ask</b><span>Chat with the workspace: compare methods, check novelty, review a paper, reproduce a result.</span></li></ol>
+  <p><a class="btn" href="./docs/">Read the docs</a></p>
+</section>
+<section class="band"><div class="wrap local">
+  <h2>Your research stays yours</h2>
+  <p>Papers, conversations and results are files on your machine. The backend listens on 127.0.0.1 only. API keys are kept in the system keychain. The code is open source under the Apache 2.0 licence.</p>
+  <p><a href="./docs/privacy/">What is stored and what is sent</a> · <a href="https://github.com/mahdikhashan/pi-ml-research">Source on GitHub</a></p>
+</div></section>
+</main>
+<footer class="foot"><span>pi-ml-research</span><span><a href="https://github.com/mahdikhashan/pi-ml-research">GitHub</a> · <a href="https://github.com/mahdikhashan/pi-ml-research/releases">Releases</a> · <a href="https://github.com/mahdikhashan/pi-ml-research/blob/dev/LICENSE">Apache 2.0</a></span></footer>
+<script src="./assets/site.js" defer></script>
+</body>
+</html>

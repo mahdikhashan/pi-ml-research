@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Command line · pi-ml-research docs</title>
+<meta name="description" content="Everything in the app is also available as a command, from a source checkout:">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../assets/style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../../"><img src="../../assets/logo.png" alt="" width="28" height="28"><span>pi-ml-research</span></a>
+  <nav aria-label="Primary">
+    <a href="../../docs/" aria-current=page>Docs</a>
+    <a href="https://github.com/mahdikhashan/pi-ml-research/releases">Releases</a>
+    <a class="gh" href="https://github.com/mahdikhashan/pi-ml-research">GitHub</a>
+    <button class="theme" type="button" aria-label="Switch between light and dark">◐</button>
+  </nav>
+</header>
+<div class="docs">
+  <aside class="side" aria-label="Documentation"><button class="side-toggle" type="button" aria-expanded="false">Menu</button><nav><p class="grp">Get started</p><a href="../../docs/">Overview</a><a href="../../docs/install/">Install</a><p class="grp">Research</p><a href="../../docs/papers/">Papers and the Explorer</a><a href="../../docs/questions/">Questions, gaps and opportunities</a><a href="../../docs/lineage/">Lineage and trajectory</a><p class="grp">Chat</p><a href="../../docs/chat/">Chat and commands</a><a href="../../docs/models/">Models and providers</a><p class="grp">Workspace</p><a href="../../docs/files/">Files, PDFs and tables</a><a href="../../docs/literature/">Literature search</a><p class="grp">Reference</p><a href="../../docs/cli/" aria-current=page>Command line</a><a href="../../docs/privacy/">Your data and privacy</a><a href="../../docs/releases/">Releases and updates</a></nav></aside>
+  <main class="doc"><h1>Command line</h1>
+<p>Everything in the app is also available as a command, from a source checkout:</p>
+<pre><code class="language-bash">cd backend/python
+uv run pi-ml-research --help
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>researches</code></td>
+<td>List researches.</td>
+</tr>
+<tr>
+<td><code>create "&lt;name&gt;"</code></td>
+<td>Create a research (<code>--origin empty</code> or <code>whole_graph</code>); prints its slug.</td>
+</tr>
+<tr>
+<td><code>add &lt;slug&gt; &lt;papers…&gt;</code></td>
+<td>Add papers by arXiv id, URL, PDF path or title.</td>
+</tr>
+<tr>
+<td><code>analyze &lt;slug&gt;</code></td>
+<td>Run the analysis: questions, maps, checked answers and opportunities.</td>
+</tr>
+<tr>
+<td><code>lineage &lt;slug&gt; &lt;paper&gt;</code></td>
+<td>Print the lineage around a paper.</td>
+</tr>
+<tr>
+<td><code>gaps &lt;slug&gt;</code></td>
+<td>Print the method × dataset coverage matrix.</td>
+</tr>
+<tr>
+<td><code>serve</code></td>
+<td>Run the backend the app talks to (127.0.0.1 only).</td>
+</tr>
+<tr>
+<td><code>mcp</code></td>
+<td>Run the app's tools as an MCP server on stdio.</td>
+</tr>
+<tr>
+<td><code>export-schema</code></td>
+<td>Write JSON Schema for every record type.</td>
+</tr>
+<tr>
+<td><code>corpus …</code></td>
+<td>Build, enrich, index, search and evaluate a literature corpus.</td>
+</tr>
+<tr>
+<td><code>corpus server …</code></td>
+<td>Install and manage the app's Qdrant server, and restore snapshots.</td>
+</tr>
+</tbody>
+</table>
+<p>Example:</p>
+<pre><code class="language-bash">uv run pi-ml-research create &quot;Transformers&quot;                  # prints the slug
+uv run pi-ml-research add transformers 1706.03762 1810.04805
+uv run pi-ml-research analyze transformers
+uv run pi-ml-research gaps transformers
+</code></pre>
+<h2 id="where-data-lives">Where data lives</h2>
+<table>
+<thead>
+<tr>
+<th>System</th>
+<th>Folder</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>macOS</td>
+<td><code>~/Library/Application Support/pi-ml-research</code></td>
+</tr>
+<tr>
+<td>Windows</td>
+<td><code>%APPDATA%\pi-ml-research</code></td>
+</tr>
+<tr>
+<td>Linux</td>
+<td><code>~/.local/share/pi-ml-research</code></td>
+</tr>
+</tbody>
+</table>
+<p>Set <code>PMR_DATA_DIR</code> to use another folder.</p>
+    <div class="pager"><a class="prev" href="../../docs/literature/"><small>Previous</small>Literature search</a><a class="next" href="../../docs/privacy/"><small>Next</small>Your data and privacy</a></div>
+  </main>
+  <aside class="toc" aria-label="On this page"><p class="grp">On this page</p><a class="l2" href="#where-data-lives">Where data lives</a></aside>
+</div>
+<script src="../../assets/site.js" defer></script>
+</body>
+</html>

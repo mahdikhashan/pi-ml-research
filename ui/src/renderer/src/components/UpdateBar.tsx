@@ -1,4 +1,4 @@
-// Full-width bar in the window's title-bar row: "pi-ml-research vX is out with …", Release notes,
+// Full-width bar in the window's title-bar row: "Sakuya vX is out with …", Release notes,
 // Download or Restart now, ×. Shown when a newer version is found or prepared ("ready"); a slim progress variant while one
 // downloads. Closing it hides it for that version only (localStorage); a newer version shows again.
 import { Button, CloseButton, Progress, Text } from '@mantine/core'
@@ -37,7 +37,7 @@ export function UpdateBar() {
     return (
       <div className="update-bar" role="status">
         <RefreshIcon />
-        <Text size="sm" className="update-bar-text">Downloading pi-ml-research v{version}… {pct}%</Text>
+        <Text size="sm" className="update-bar-text">Downloading Sakuya v{version}… {pct}%</Text>
         <Progress value={pct} size="sm" w={160} className="update-bar-progress" aria-label="Download progress" />
         <div className="update-bar-actions">
           <CloseButton size="sm" aria-label="Hide" onClick={() => useUpdates.setState({ hiddenDownload: version })} />

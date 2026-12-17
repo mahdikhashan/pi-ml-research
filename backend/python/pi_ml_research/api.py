@@ -38,7 +38,7 @@ async def request_author(x_pmr_author: str | None = Header(default=None)) -> Non
     trajectory.author_var.set((x_pmr_author or "").strip()[:64] or load_settings().user_name)
 
 
-app = FastAPI(title="pi-ml-research", lifespan=lifespan, dependencies=[Depends(request_author)])
+app = FastAPI(title="Sakuya", lifespan=lifespan, dependencies=[Depends(request_author)])
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Releases and updates · pi-ml-research docs</title>
+<meta name="description" content="The download button on this site is the latest stable release. Canary builds have the newest features and fewer checks; find them on the releases page.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../assets/style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../../"><img src="../../assets/logo.png" alt="" width="28" height="28"><span>pi-ml-research</span></a>
+  <nav aria-label="Primary">
+    <a href="../../docs/" aria-current=page>Docs</a>
+    <a href="https://github.com/mahdikhashan/pi-ml-research/releases">Releases</a>
+    <a class="gh" href="https://github.com/mahdikhashan/pi-ml-research">GitHub</a>
+    <button class="theme" type="button" aria-label="Switch between light and dark">◐</button>
+  </nav>
+</header>
+<div class="docs">
+  <aside class="side" aria-label="Documentation"><button class="side-toggle" type="button" aria-expanded="false">Menu</button><nav><p class="grp">Get started</p><a href="../../docs/">Overview</a><a href="../../docs/install/">Install</a><p class="grp">Research</p><a href="../../docs/papers/">Papers and the Explorer</a><a href="../../docs/questions/">Questions, gaps and opportunities</a><a href="../../docs/lineage/">Lineage and trajectory</a><p class="grp">Chat</p><a href="../../docs/chat/">Chat and commands</a><a href="../../docs/models/">Models and providers</a><p class="grp">Workspace</p><a href="../../docs/files/">Files, PDFs and tables</a><a href="../../docs/literature/">Literature search</a><p class="grp">Reference</p><a href="../../docs/cli/">Command line</a><a href="../../docs/privacy/">Your data and privacy</a><a href="../../docs/releases/" aria-current=page>Releases and updates</a></nav></aside>
+  <main class="doc"><h1>Releases and updates</h1>
+<h2 id="channels">Channels</h2>
+<table>
+<thead>
+<tr>
+<th>Channel</th>
+<th>Where from</th>
+<th>Versions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Stable</strong></td>
+<td>the <code>main</code> branch</td>
+<td><code>v0.31.0</code>, marked <em>latest</em> on the releases page</td>
+</tr>
+<tr>
+<td><strong>Canary</strong></td>
+<td>the <code>dev</code> branch</td>
+<td><code>v0.32.0-canary.N</code>, a GitHub pre-release for each change</td>
+</tr>
+</tbody>
+</table>
+<p>The download button on this site is the latest <strong>stable</strong> release. Canary builds have the newest features and fewer checks; find them on the <a href="https://github.com/mahdikhashan/pi-ml-research/releases">releases page</a>.</p>
+<h2 id="versions">Versions</h2>
+<p>Versions follow semantic versioning, computed from commit messages: a <code>feat</code> raises the minor version, other changes raise the patch version, and a breaking change raises the major version (the minor version while the major version is 0). The commit messages become the release notes.</p>
+<h2 id="updates-in-the-app">Updates in the app</h2>
+<p>On macOS the app checks for an update 10 seconds after it starts and then once a day. A bar at the top of the window offers <strong>Restart</strong> when one is ready; otherwise it installs when you quit. <strong>Settings → General</strong> has a switch for automatic updates and a <strong>Check for updates</strong> button, and the version you are running. After an update, a <strong>What's new</strong> note is shown once.</p>
+<p>Windows and Linux builds do not update themselves; install a newer build over the old one.</p>
+<h2 id="build-it-yourself">Build it yourself</h2>
+<pre><code class="language-bash">scripts/build-mac.sh        # release/pi-ml-research-&lt;version&gt;-arm64.dmg
+</code></pre>
+<p>See <code>docs/building.md</code> in the repository for Linux and Windows.</p>
+    <div class="pager"><a class="prev" href="../../docs/privacy/"><small>Previous</small>Your data and privacy</a><span></span></div>
+  </main>
+  <aside class="toc" aria-label="On this page"><p class="grp">On this page</p><a class="l2" href="#channels">Channels</a><a class="l2" href="#versions">Versions</a><a class="l2" href="#updates-in-the-app">Updates in the app</a><a class="l2" href="#build-it-yourself">Build it yourself</a></aside>
+</div>
+<script src="../../assets/site.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overview · pi-ml-research docs</title>
+<meta name="description" content="pi-ml-research is a desktop app for finding research gaps and opportunities in machine-learning papers. It reads each paper in full, turns it into a record an agent can read, and shows what the papers">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../assets/style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../"><img src="../assets/logo.png" alt="" width="28" height="28"><span>pi-ml-research</span></a>
+  <nav aria-label="Primary">
+    <a href="../docs/" aria-current=page>Docs</a>
+    <a href="https://github.com/mahdikhashan/pi-ml-research/releases">Releases</a>
+    <a class="gh" href="https://github.com/mahdikhashan/pi-ml-research">GitHub</a>
+    <button class="theme" type="button" aria-label="Switch between light and dark">◐</button>
+  </nav>
+</header>
+<div class="docs">
+  <aside class="side" aria-label="Documentation"><button class="side-toggle" type="button" aria-expanded="false">Menu</button><nav><p class="grp">Get started</p><a href="../docs/" aria-current=page>Overview</a><a href="../docs/install/">Install</a><p class="grp">Research</p><a href="../docs/papers/">Papers and the Explorer</a><a href="../docs/questions/">Questions, gaps and opportunities</a><a href="../docs/lineage/">Lineage and trajectory</a><p class="grp">Chat</p><a href="../docs/chat/">Chat and commands</a><a href="../docs/models/">Models and providers</a><p class="grp">Workspace</p><a href="../docs/files/">Files, PDFs and tables</a><a href="../docs/literature/">Literature search</a><p class="grp">Reference</p><a href="../docs/cli/">Command line</a><a href="../docs/privacy/">Your data and privacy</a><a href="../docs/releases/">Releases and updates</a></nav></aside>
+  <main class="doc"><h1>Overview</h1>
+<p>pi-ml-research is a desktop app for finding <strong>research gaps and opportunities</strong> in machine-learning papers. It reads each paper in full, turns it into a record an agent can read, and shows what the papers agree on, where they disagree and what none of them tests.</p>
+<p>It runs on your computer. The chat uses the coding agent you already have, Claude Code by default, and other model providers can be set per task.</p>
+<h2 id="how-it-works">How it works</h2>
+<ul>
+<li><strong>Bring papers.</strong> Add arXiv ids, links, PDFs or titles, one at a time or in groups, related or not. Or load a corpus such as NeurIPS 2026.</li>
+<li><strong>Read in full.</strong> Every paper becomes a record: type, problem, methods (with the paper each one comes from), datasets, headline results and limits.</li>
+<li><strong>Ask questions of the whole set.</strong> Papers that attack the same problem are grouped into a research question. Each gets an answer that a second model checks claim by claim.</li>
+<li><strong>See the gaps.</strong> A method × dataset matrix shows the cells nobody filled. Opportunities are ranked and carry their evidence.</li>
+<li><strong>Follow the lineage.</strong> Methods link to the papers they come from, so you can trace what a paper builds on and who builds on it.</li>
+<li><strong>Work with a chat that drives the app.</strong> It sees what you have open, selects papers, opens lineages, highlights gaps and runs procedures such as a literature review or a paper review.</li>
+<li><strong>Keep the history.</strong> Every change is a step in a git-style history, with branches, forks and merges.</li>
+<li><strong>Own your data.</strong> Everything is stored on your machine.</li>
+</ul>
+<h2 id="quick-start">Quick start</h2>
+<ol>
+<li><a href="install/">Install</a> the app.</li>
+<li>Sign in to Claude Code, or add another model provider in <strong>Settings → Providers</strong>.</li>
+<li>Choose <strong>New…</strong> → <strong>New research</strong>: empty, the whole library, or a corpus.</li>
+<li><strong>Add papers</strong> from the chat's <strong>+</strong> menu or the top bar. Each paper runs as a job you can watch.</li>
+<li>Open the <strong>Inbox</strong> and start the analysis. It never starts by itself.</li>
+<li>Ask the chat: "Which gaps here are worth a paper?"</li>
+</ol>
+<div class="dl">
+  <a class="btn primary" data-dl="mac" href="https://github.com/mahdikhashan/pi-ml-research/releases/latest">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.8-3-.8-1.5 0-2.9.9-3.7 2.3-1.6 2.7-.4 6.8 1.1 9 .8 1.1 1.7 2.3 2.8 2.2 1.1 0 1.6-.7 2.9-.7 1.3 0 1.7.7 2.9.7 1.2 0 2-1.1 2.7-2.2.9-1.3 1.2-2.5 1.2-2.6-.1 0-2.9-1.1-3-4.5zM14.2 5.8c.6-.8 1-1.8.9-2.8-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.7 1 .1 2-.5 2.6-1.3z"/></svg>
+    Download for macOS</a>
+  <details class="more"><summary>Other platforms</summary>
+    <a data-dl="win" href="https://github.com/mahdikhashan/pi-ml-research/releases/latest">Windows (x64)</a>
+    <a data-dl="linux" href="https://github.com/mahdikhashan/pi-ml-research/releases/latest">Linux (x64, AppImage)</a>
+    <a href="https://github.com/mahdikhashan/pi-ml-research/releases">All releases, including canary builds</a>
+  </details>
+</div>
+<p class="fine" data-dl-note>Apple silicon. The build is not signed: <a href="../docs/install/">how to open it the first time</a>.</p>
+
+<h2 id="where-to-go-next">Where to go next</h2>
+<table>
+<thead>
+<tr>
+<th>If you want to</th>
+<th>Read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Get the app running</td>
+<td><a href="install/">Install</a></td>
+</tr>
+<tr>
+<td>Add and explore papers</td>
+<td><a href="papers/">Papers and the Explorer</a></td>
+</tr>
+<tr>
+<td>Understand gaps and opportunities</td>
+<td><a href="questions/">Questions, gaps and opportunities</a></td>
+</tr>
+<tr>
+<td>Use the chat well</td>
+<td><a href="chat/">Chat and commands</a></td>
+</tr>
+<tr>
+<td>Search a large corpus</td>
+<td><a href="literature/">Literature search</a></td>
+</tr>
+</tbody>
+</table>
+    <div class="pager"><span></span><a class="next" href="../docs/install/"><small>Next</small>Install</a></div>
+  </main>
+  <aside class="toc" aria-label="On this page"><p class="grp">On this page</p><a class="l2" href="#how-it-works">How it works</a><a class="l2" href="#quick-start">Quick start</a><a class="l2" href="#where-to-go-next">Where to go next</a></aside>
+</div>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

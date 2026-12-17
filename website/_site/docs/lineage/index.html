@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lineage and trajectory · pi-ml-research docs</title>
+<meta name="description" content="Graph shows papers, methods, datasets and tasks as a graph. A method links to the paper it comes from, so you can trace what a paper builds on and who builds on it.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../assets/style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../../"><img src="../../assets/logo.png" alt="" width="28" height="28"><span>pi-ml-research</span></a>
+  <nav aria-label="Primary">
+    <a href="../../docs/" aria-current=page>Docs</a>
+    <a href="https://github.com/mahdikhashan/pi-ml-research/releases">Releases</a>
+    <a class="gh" href="https://github.com/mahdikhashan/pi-ml-research">GitHub</a>
+    <button class="theme" type="button" aria-label="Switch between light and dark">◐</button>
+  </nav>
+</header>
+<div class="docs">
+  <aside class="side" aria-label="Documentation"><button class="side-toggle" type="button" aria-expanded="false">Menu</button><nav><p class="grp">Get started</p><a href="../../docs/">Overview</a><a href="../../docs/install/">Install</a><p class="grp">Research</p><a href="../../docs/papers/">Papers and the Explorer</a><a href="../../docs/questions/">Questions, gaps and opportunities</a><a href="../../docs/lineage/" aria-current=page>Lineage and trajectory</a><p class="grp">Chat</p><a href="../../docs/chat/">Chat and commands</a><a href="../../docs/models/">Models and providers</a><p class="grp">Workspace</p><a href="../../docs/files/">Files, PDFs and tables</a><a href="../../docs/literature/">Literature search</a><p class="grp">Reference</p><a href="../../docs/cli/">Command line</a><a href="../../docs/privacy/">Your data and privacy</a><a href="../../docs/releases/">Releases and updates</a></nav></aside>
+  <main class="doc"><h1>Lineage and trajectory</h1>
+<h2 id="lineage-graph">Lineage graph</h2>
+<p><strong>Graph</strong> shows papers, methods, datasets and tasks as a graph. A method links to the paper it comes from, so you can trace what a paper builds on and who builds on it.</p>
+<ul>
+<li>Click a paper to highlight every path through it, ancestors and descendants. The rest dims, and the selection becomes the chat's context.</li>
+<li>Right-click a node to open it.</li>
+<li>The <strong>basis</strong> filter shows only one kind of link: citation, method, dataset, task or similarity. Similarity links are computed on demand and drawn dashed.</li>
+</ul>
+<h2 id="trajectory-a-history-like-git">Trajectory: a history like git</h2>
+<p>Every change to a research is a <strong>step</strong>: a paper added, a paper removed, an analysis finished, a question asked, a method added. Steps form a history with parents, like commits.</p>
+<table>
+<thead>
+<tr>
+<th>In git</th>
+<th>Here</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Repository</td>
+<td>A research</td>
+</tr>
+<tr>
+<td>Commit</td>
+<td>A step</td>
+</tr>
+<tr>
+<td>Branch</td>
+<td>A line of inquiry</td>
+</tr>
+<tr>
+<td>HEAD</td>
+<td>The branch you have checked out; its newest step is the <strong>tip</strong></td>
+</tr>
+<tr>
+<td>Fork</td>
+<td>A new research that starts from a step</td>
+</tr>
+</tbody>
+</table>
+<p>The centre of the window shows the history. Switch between <strong>Timeline</strong> (the step list, with a lane graph like a git client) and <strong>Conversation</strong> (the chat). Select a step to see what it changed, its links, and the comments on it. <strong>Preview in Explorer</strong> shows how the research looked at that step without changing anything.</p>
+<h2 id="branches">Branches</h2>
+<p>Use <strong>New…</strong> in the top bar, or ask the chat:</p>
+<ul>
+<li><strong>New branch</strong> for a line of inquiry;</li>
+<li><strong>Ask a question</strong> opens a branch for your own question;</li>
+<li><strong>Add a method</strong>, <strong>Add a dataset</strong> or <strong>Add an eval</strong> open a branch for it, linked to the papers it builds on;</li>
+<li><strong>Fork this research</strong> starts a new research from a step.</li>
+</ul>
+<p>Check out another branch to replace the workspace with that branch's state, and <strong>merge</strong> one into another to bring its work back. Papers and removals combine; the later step wins.</p>
+<h2 id="comments-and-likes">Comments and likes</h2>
+<p>You can comment on and like a step, branch, question or opportunity. They are stored with the research and do not change its state. Your name is a setting.</p>
+<h2 id="changes-the-agent-proposes">Changes the agent proposes</h2>
+<p>When the chat wants to create a branch, add a method, remove a paper or change anything else, it proposes it and asks you under the reply. Nothing changes until you approve.</p>
+    <div class="pager"><a class="prev" href="../../docs/questions/"><small>Previous</small>Questions, gaps and opportunities</a><a class="next" href="../../docs/chat/"><small>Next</small>Chat and commands</a></div>
+  </main>
+  <aside class="toc" aria-label="On this page"><p class="grp">On this page</p><a class="l2" href="#lineage-graph">Lineage graph</a><a class="l2" href="#trajectory-a-history-like-git">Trajectory: a history like git</a><a class="l2" href="#branches">Branches</a><a class="l2" href="#comments-and-likes">Comments and likes</a><a class="l2" href="#changes-the-agent-proposes">Changes the agent proposes</a></aside>
+</div>
+<script src="../../assets/site.js" defer></script>
+</body>
+</html>

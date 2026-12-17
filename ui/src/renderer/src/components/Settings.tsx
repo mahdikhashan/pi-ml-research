@@ -72,7 +72,7 @@ function GeneralPanel() {
     <Stack gap="lg" maw={640}>
       <PageTitle>General</PageTitle>
       <div>
-        <Text fw={600}>pi-ml-research</Text>
+        <Text fw={600}>Sakuya</Text>
         <Text size="sm" c="dimmed">Version {u?.current ?? 'dev'}</Text>
       </div>
       {bridge && u && (

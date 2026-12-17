@@ -107,7 +107,7 @@ def export(ws: Workspace, branch: str) -> tuple[dict[str, str], dict[str, str]]:
     cites = citations.load(ws)
     files = {
         "README.md": f"# {ws.meta.name}\n\nBranch `{branch}`: {t.branch_title(branch)}\n\n{len(papers)} papers. "
-                     "Written by pi-ml-research; papers are listed, their PDFs are not included.\n",
+                     "Written by Sakuya; papers are listed, their PDFs are not included.\n",
         "papers.json": _dump(papers),
         "trajectory.json": _dump(steps),
         "opportunities.json": _dump(opportunities),
@@ -171,7 +171,7 @@ def sync(ws: Workspace) -> dict:
         shutil.rmtree(clone, ignore_errors=True)  # a fresh clone: GitHub holds the history
         _git(ws.dir, "clone", "-q", url, str(clone))
         if _git(clone, "config", "user.email", check=False).returncode:
-            _git(clone, "config", "user.name", "pi-ml-research")
+            _git(clone, "config", "user.name", "Sakuya")
             _git(clone, "config", "user.email", "pi-ml-research@localhost")
         have = set(_git(clone, "tag").stdout.split())
         changed, tagged = [], []
@@ -182,7 +182,7 @@ def sync(ws: Workspace) -> dict:
             _write(clone, files)
             _git(clone, "add", "-A")
             if _git(clone, "diff", "--cached", "--quiet", check=False).returncode:
-                _git(clone, "commit", "-qm", f"Sync {branch} from pi-ml-research")
+                _git(clone, "commit", "-qm", f"Sync {branch} from Sakuya")
                 changed.append(name)
             if not _git(clone, "rev-parse", "--verify", "-q", "HEAD", check=False).returncode:
                 _git(clone, "push", "-q", "origin", f"HEAD:refs/heads/{name}")

@@ -1,4 +1,6 @@
-# pi-ml-research
+# Sakuya
+
+> Sakuya was called pi-ml-research. The repository, the `pi-ml-research` command, the data folder and the installed `.app` keep that name for now.
 
 A small desktop harness for finding **research gaps and opportunities** in machine-learning papers.
 

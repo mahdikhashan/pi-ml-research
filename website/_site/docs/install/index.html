@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Install · pi-ml-research docs</title>
+<meta name="description" content="The macOS build is for Apple silicon.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../assets/style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../../"><img src="../../assets/logo.png" alt="" width="28" height="28"><span>pi-ml-research</span></a>
+  <nav aria-label="Primary">
+    <a href="../../docs/" aria-current=page>Docs</a>
+    <a href="https://github.com/mahdikhashan/pi-ml-research/releases">Releases</a>
+    <a class="gh" href="https://github.com/mahdikhashan/pi-ml-research">GitHub</a>
+    <button class="theme" type="button" aria-label="Switch between light and dark">◐</button>
+  </nav>
+</header>
+<div class="docs">
+  <aside class="side" aria-label="Documentation"><button class="side-toggle" type="button" aria-expanded="false">Menu</button><nav><p class="grp">Get started</p><a href="../../docs/">Overview</a><a href="../../docs/install/" aria-current=page>Install</a><p class="grp">Research</p><a href="../../docs/papers/">Papers and the Explorer</a><a href="../../docs/questions/">Questions, gaps and opportunities</a><a href="../../docs/lineage/">Lineage and trajectory</a><p class="grp">Chat</p><a href="../../docs/chat/">Chat and commands</a><a href="../../docs/models/">Models and providers</a><p class="grp">Workspace</p><a href="../../docs/files/">Files, PDFs and tables</a><a href="../../docs/literature/">Literature search</a><p class="grp">Reference</p><a href="../../docs/cli/">Command line</a><a href="../../docs/privacy/">Your data and privacy</a><a href="../../docs/releases/">Releases and updates</a></nav></aside>
+  <main class="doc"><h1>Install</h1>
+<h2 id="macos">macOS</h2>
+<div class="dl">
+  <a class="btn primary" data-dl="mac" href="https://github.com/mahdikhashan/pi-ml-research/releases/latest">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M16.4 12.6c0-2.3 1.9-3.4 2-3.5-1.1-1.6-2.8-1.8-3.4-1.8-1.4-.1-2.8.9-3.5.9-.7 0-1.8-.8-3-.8-1.5 0-2.9.9-3.7 2.3-1.6 2.7-.4 6.8 1.1 9 .8 1.1 1.7 2.3 2.8 2.2 1.1 0 1.6-.7 2.9-.7 1.3 0 1.7.7 2.9.7 1.2 0 2-1.1 2.7-2.2.9-1.3 1.2-2.5 1.2-2.6-.1 0-2.9-1.1-3-4.5zM14.2 5.8c.6-.8 1-1.8.9-2.8-.9 0-2 .6-2.6 1.4-.6.7-1.1 1.7-.9 2.7 1 .1 2-.5 2.6-1.3z"/></svg>
+    Download for macOS</a>
+  <details class="more"><summary>Other platforms</summary>
+    <a data-dl="win" href="https://github.com/mahdikhashan/pi-ml-research/releases/latest">Windows (x64)</a>
+    <a data-dl="linux" href="https://github.com/mahdikhashan/pi-ml-research/releases/latest">Linux (x64, AppImage)</a>
+    <a href="https://github.com/mahdikhashan/pi-ml-research/releases">All releases, including canary builds</a>
+  </details>
+</div>
+<p class="fine" data-dl-note>Apple silicon. The build is not signed: <a href="../../docs/install/">how to open it the first time</a>.</p>
+
+<ol>
+<li>Open the downloaded <code>.dmg</code> and drag the app to <strong>Applications</strong>.</li>
+<li>The build is <strong>not signed</strong> with an Apple Developer ID, so macOS blocks the first launch. Right-click the app and choose <strong>Open</strong>, then <strong>Open</strong> again. Or go to <strong>System Settings → Privacy &amp; Security</strong> and choose <strong>Open Anyway</strong>.</li>
+<li>If macOS still refuses, remove the quarantine flag once:</li>
+</ol>
+<pre><code class="language-bash">xattr -dr com.apple.quarantine /Applications/pi-ml-research.app
+</code></pre>
+<p>The macOS build is for Apple silicon.</p>
+<h2 id="what-you-need">What you need</h2>
+<ul>
+<li><strong>Claude Code</strong>, signed in, is the default model provider for the chat and the analysis. Install it from <a href="https://claude.com/claude-code">claude.com/claude-code</a> and run <code>claude</code> once to sign in. Without it, add another provider under <strong>Settings → Providers</strong> (an API key, or a sign-in for providers that offer one).</li>
+</ul>
+<h2 id="windows-and-linux">Windows and Linux</h2>
+<p>Installers for Windows (x64) and Linux (x64, AppImage) are attached to the <a href="https://github.com/mahdikhashan/pi-ml-research/releases">releases</a>. They are less tested than the Mac build.</p>
+<ul>
+<li>Both are unsigned, so Windows SmartScreen warns on first run.</li>
+<li>The app does not update itself there; install a newer build over the old one.</li>
+<li>On Linux, saving provider API keys needs a keyring (libsecret, GNOME Keyring or KWallet).</li>
+<li>Claude Code must be on the <code>PATH</code> as a real executable. An npm <code>claude.cmd</code> shim on Windows will not start.</li>
+</ul>
+<h2 id="updates">Updates</h2>
+<p>On macOS the app checks for updates 10 seconds after it starts and then once a day. When one is ready, a bar appears at the top of the window; the update installs when you quit or choose <strong>Restart</strong>. Turn this off under <strong>Settings → General</strong>. See <a href="../releases/">Releases and updates</a>.</p>
+<h2 id="run-from-source">Run from source</h2>
+<p>You need <a href="https://docs.astral.sh/uv/">uv</a>, Node 22 and Rust (<code>brew install rustup &amp;&amp; rustup default stable</code>).</p>
+<pre><code class="language-bash">git clone https://github.com/mahdikhashan/pi-ml-research.git
+cd pi-ml-research
+./scripts/dev.sh
+</code></pre>
+<p>The script builds the Rust index into the Python environment, generates the schemas and types, and starts the app, which starts its own backend.</p>
+    <div class="pager"><a class="prev" href="../../docs/"><small>Previous</small>Overview</a><a class="next" href="../../docs/papers/"><small>Next</small>Papers and the Explorer</a></div>
+  </main>
+  <aside class="toc" aria-label="On this page"><p class="grp">On this page</p><a class="l2" href="#macos">macOS</a><a class="l2" href="#what-you-need">What you need</a><a class="l2" href="#windows-and-linux">Windows and Linux</a><a class="l2" href="#updates">Updates</a><a class="l2" href="#run-from-source">Run from source</a></aside>
+</div>
+<script src="../../assets/site.js" defer></script>
+</body>
+</html>

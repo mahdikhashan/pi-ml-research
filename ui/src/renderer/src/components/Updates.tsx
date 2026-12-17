@@ -17,7 +17,7 @@ function ExternalLink({ href, children }: { href?: string; children?: React.Reac
  * "preview": the prepared update, opened from the update bar.
  */
 export function ReleaseNotesModal({ info, onClose, mode = 'whats-new' }: { info: WhatsNew | null; onClose: () => void; mode?: 'whats-new' | 'preview' }) {
-  const title = mode === 'preview' ? `Release notes for pi-ml-research ${info?.version ?? ''}` : `What's new in pi-ml-research ${info?.version ?? ''}`
+  const title = mode === 'preview' ? `Release notes for Sakuya ${info?.version ?? ''}` : `What's new in Sakuya ${info?.version ?? ''}`
   return (
     <Modal opened={!!info} onClose={onClose} title={<Text fw={600}>{title}</Text>} size="lg">
       {info && (

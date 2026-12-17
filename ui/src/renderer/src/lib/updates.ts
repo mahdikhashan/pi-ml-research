@@ -52,9 +52,9 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 /** "a", "a and b", "a, b, and c". */
 const joinParts = (p: string[]) => (p.length < 3 ? p.join(' and ') : `${p.slice(0, -1).join(', ')}, and ${p[p.length - 1]}`)
 
-/** The update bar's sentence: "pi-ml-research v1.2.0 is out with 3 new features and 1 bug fix." */
+/** The update bar's sentence: "Sakuya v1.2.0 is out with 3 new features and 1 bug fix." */
 export function updateSentence(version: string, summary?: ReleaseSummary | null): string {
-  const v = `pi-ml-research v${version.replace(/^v/, '')}`
+  const v = `Sakuya v${version.replace(/^v/, '')}`
   const parts = summary
     ? [
         summary.features ? plural(summary.features, 'new feature', 'new features') : '',
@@ -78,7 +78,7 @@ export function updateStatusText(u: UpdateState): string {
     case 'ready':
       return `Version ${u.latest} is ready. It will install when you quit the app.`
     case 'up-to-date':
-      return 'pi-ml-research is up to date.'
+      return 'Sakuya is up to date.'
     case 'error':
       return u.error || 'The update failed.'
     default:

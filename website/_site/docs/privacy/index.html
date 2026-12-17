@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your data and privacy · pi-ml-research docs</title>
+<meta name="description" content="Everything is a file in the data folder (see Command line): your researches, their history, papers and PDFs, highlights, saved tables, settings and any literature index. Nothing is kept on a server of">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../assets/style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../../"><img src="../../assets/logo.png" alt="" width="28" height="28"><span>pi-ml-research</span></a>
+  <nav aria-label="Primary">
+    <a href="../../docs/" aria-current=page>Docs</a>
+    <a href="https://github.com/mahdikhashan/pi-ml-research/releases">Releases</a>
+    <a class="gh" href="https://github.com/mahdikhashan/pi-ml-research">GitHub</a>
+    <button class="theme" type="button" aria-label="Switch between light and dark">◐</button>
+  </nav>
+</header>
+<div class="docs">
+  <aside class="side" aria-label="Documentation"><button class="side-toggle" type="button" aria-expanded="false">Menu</button><nav><p class="grp">Get started</p><a href="../../docs/">Overview</a><a href="../../docs/install/">Install</a><p class="grp">Research</p><a href="../../docs/papers/">Papers and the Explorer</a><a href="../../docs/questions/">Questions, gaps and opportunities</a><a href="../../docs/lineage/">Lineage and trajectory</a><p class="grp">Chat</p><a href="../../docs/chat/">Chat and commands</a><a href="../../docs/models/">Models and providers</a><p class="grp">Workspace</p><a href="../../docs/files/">Files, PDFs and tables</a><a href="../../docs/literature/">Literature search</a><p class="grp">Reference</p><a href="../../docs/cli/">Command line</a><a href="../../docs/privacy/" aria-current=page>Your data and privacy</a><a href="../../docs/releases/">Releases and updates</a></nav></aside>
+  <main class="doc"><h1>Your data and privacy</h1>
+<h2 id="what-is-stored">What is stored</h2>
+<p>Everything is a file in the data folder (see <a href="../cli/">Command line</a>): your researches, their history, papers and PDFs, highlights, saved tables, settings and any literature index. Nothing is kept on a server of ours.</p>
+<h2 id="what-stays-on-your-machine">What stays on your machine</h2>
+<ul>
+<li>The backend listens on <strong>127.0.0.1 only</strong>.</li>
+<li>Search over the literature corpus, the PDF layout model and the file viewer run locally.</li>
+<li><strong>API keys</strong> are encrypted with the system keychain and never written to the settings file.</li>
+</ul>
+<h2 id="what-is-sent-out">What is sent out</h2>
+<ul>
+<li><strong>To your model provider.</strong> Reading papers, answering questions and the chat send the text they work on to the provider you chose: Claude Code, or the provider of your API key. Check that provider's terms.</li>
+<li><strong>Web and paper sources.</strong> Adding an arXiv id or a link downloads the paper. Only public addresses are fetched.</li>
+<li><strong>Diagnostics.</strong> The app can report crashes and usage events to Sentry, without research content. You can turn this off under <strong>Settings → General → Diagnostics</strong>. A separate troubleshooting mode adds logs and can include research content; it is off by default.</li>
+</ul>
+<h2 id="removing-your-data">Removing your data</h2>
+<p>Quit the app and delete the data folder. Removing a paper or a file inside the app is a step in a research's history and can be undone; deleting the folder cannot.</p>
+<h2 id="open-source">Open source</h2>
+<p>The code is under the Apache 2.0 licence: <a href="https://github.com/mahdikhashan/pi-ml-research">github.com/mahdikhashan/pi-ml-research</a>.</p>
+    <div class="pager"><a class="prev" href="../../docs/cli/"><small>Previous</small>Command line</a><a class="next" href="../../docs/releases/"><small>Next</small>Releases and updates</a></div>
+  </main>
+  <aside class="toc" aria-label="On this page"><p class="grp">On this page</p><a class="l2" href="#what-is-stored">What is stored</a><a class="l2" href="#what-stays-on-your-machine">What stays on your machine</a><a class="l2" href="#what-is-sent-out">What is sent out</a><a class="l2" href="#removing-your-data">Removing your data</a><a class="l2" href="#open-source">Open source</a></aside>
+</div>
+<script src="../../assets/site.js" defer></script>
+</body>
+</html>
