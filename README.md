@@ -23,6 +23,6 @@ You need [uv](https://docs.astral.sh/uv/), Node 22 and Rust.
 
 More in [`docs/`](docs/): [architecture](docs/architecture.md), [building](docs/building.md), [releasing](docs/releasing.md).
 
-> Sakuya was called pi-ml-research. The repository's older names, the `pi-ml-research` command, the data folder and the installed `.app` keep that name for now.
+> Sakuya was called pi-ml-research. The `pi-ml-research` command, the data folder and the installed `.app` keep that name for now.
 
 Apache-2.0
