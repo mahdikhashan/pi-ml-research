@@ -17,3 +17,5 @@ ui/dist/
 *.log
 .claude/settings.local.json
 .claude/worktrees/
+# Website
+website/_site/

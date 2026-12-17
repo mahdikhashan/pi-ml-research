@@ -21,6 +21,7 @@ on:
       - "docs/**"
       - "*.md" # README.md, AGENTS.md, CLAUDE.md at the repository root
       - ".github/ISSUE_TEMPLATE/**"
+      - "website/**" # the website has its own workflow (pages.yml)
   workflow_dispatch:
     inputs:
       release_as:
