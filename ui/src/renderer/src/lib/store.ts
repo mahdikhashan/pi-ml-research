@@ -9,8 +9,11 @@ import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow,
 
 export type Direction = 'up' | 'down' | 'both'
 /** The right-side panel's pages: the Explorer subpages, the remaining Lineage subpages and Jobs. */
-export type PageId = 'papers' | 'questions' | 'categories' | 'opportunities' | 'graph' | 'gaps' | 'citations' | 'sidechat' | 'pdf' | 'files' | 'jobs'
-export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportunities', 'graph', 'gaps', 'citations', 'sidechat', 'pdf', 'files', 'jobs']
+export type PageId = 'papers' | 'questions' | 'categories' | 'opportunities' | 'graph' | 'gaps' | 'citations' | 'sidechat' | 'files' | 'jobs'
+export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportunities', 'graph', 'gaps', 'citations', 'sidechat', 'files', 'jobs']
+/** A page id as it was saved: the PDF page is part of Files now. */
+export const pageOf = (id: string): PageId | null => { const x = id === 'pdf' ? 'files' : id; return PAGE_IDS.includes(x as PageId) ? (x as PageId) : null }
+const savedPages = (): PageId[] => { try { return [...new Set((JSON.parse(localStorage.getItem('pmr.pages') || '[]') as string[]).map(pageOf).filter((p): p is PageId => !!p))] } catch { return [] } }
 /** The center shows either the timeline (step list) or the PR-style chat feed, never both. */
 export type CenterView = 'chat' | 'timeline'
 /** Toolbar/branch dialogs of the trajectory views (New branch, Ask question, Add method, Fork, Merge, Checkout). */
@@ -138,6 +141,14 @@ interface State {
   suggestAsk: number | null
   /** The code file the Files page shows: of a branch (default: the checked-out one), with lines to highlight. */
   file: { path: string; branch?: string; start?: number; end?: number; n: number } | null
+  /** The code files open as tabs in the Files page (next to the PDFs in `pdfs`), and which kind the page shows. */
+  codeTabs: { path: string; branch?: string }[]
+  viewing: 'pdf' | 'code'
+  /** Opens a code file in the Files page (with lines to highlight); closeCode closes its tab. */
+  openFile: (path: string, branch?: string, start?: number, end?: number) => void
+  closeCode: (path: string, branch?: string) => void
+  /** The file tree beside the viewer. */
+  fileTree: boolean
   /** Images and a message start handed to the chat box from elsewhere (a figure picked in the PDF). */
   pending: { images: { path: string; url: string }[]; draft: string } | null
   attachToChat: (images: { path: string; url: string }[], draft: string) => void
@@ -211,10 +222,10 @@ export const useStore = create<State>((set, get) => ({
   railWidth: Math.max(220, Math.min(600, Number(localStorage.getItem('pmr.railWidth')) || 300)),
   pagesPinned: localStorage.getItem('pmr.pagesPinned') === '1', // closed on a first start; opens when the user asks
   pagesWidth: Math.max(340, Math.min(960, Number(localStorage.getItem('pmr.pagesWidth')) || 480)),
-  pages: (() => { try { return (JSON.parse(localStorage.getItem('pmr.pages') || '[]') as PageId[]).filter((p) => PAGE_IDS.includes(p)) } catch { return [] } })(),
+  pages: savedPages(),
   activePage: (() => {
-    const pages = (() => { try { return (JSON.parse(localStorage.getItem('pmr.pages') || '[]') as PageId[]).filter((p) => PAGE_IDS.includes(p)) } catch { return [] } })()
-    const a = localStorage.getItem('pmr.activePage') as PageId
+    const pages = savedPages()
+    const a = pageOf(localStorage.getItem('pmr.activePage') ?? '') as PageId
     return pages.includes(a) ? a : pages[0] ?? null
   })(),
   trajectory: null,
@@ -249,6 +260,7 @@ export const useStore = create<State>((set, get) => ({
     // A reload of the same research (records {reload: true}, e.g. after a checkout) keeps the selected step.
     const sameResearch = get().slug === slug && get().trajectory?.research === slug
     set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null, side: null, pdfPick: null, pdfFlash: null, pdfContexts: {}, file: null,
+      codeTabs: JSON.parse(localStorage.getItem(`pmr.codeTabs.${slug}`) || '[]'), viewing: localStorage.getItem(`pmr.pdfs.${slug}`) && localStorage.getItem(`pmr.pdfs.${slug}`) !== '[]' ? 'pdf' : 'code',
       pdfs: JSON.parse(localStorage.getItem(`pmr.pdfs.${slug}`) || '[]'), pdf: (() => { const open: string[] = JSON.parse(localStorage.getItem(`pmr.pdfs.${slug}`) || '[]'); return open.length ? { paper: open[open.length - 1] } : null })(),
       focusedQuestion: null, chat: { ...get().chat, id: null, messages: [], busy: false }, preview: null, selectedStep: sameResearch ? get().selectedStep : null })
     if (get().trajectory?.research !== slug) set({ trajectory: null, trajectoryError: null })
@@ -331,11 +343,33 @@ export const useStore = create<State>((set, get) => ({
     const left = pdfs.filter((p) => p !== paper)
     localStorage.setItem(`pmr.pdfs.${slug}`, JSON.stringify(left))
     const next = pdf?.paper === paper ? left[Math.min(pdfs.indexOf(paper), left.length - 1)] : undefined
-    set({ pdfs: left, pdf: pdf?.paper === paper ? (next ? { paper: next } : null) : pdf, pdfPick: pdfPick?.paper === paper ? null : pdfPick })
+    // closing the last PDF while it is on show moves to the code files that are open, if any
+    const last = pdf?.paper === paper && !next && get().codeTabs.length > 0
+    set({ pdfs: left, pdf: pdf?.paper === paper ? (next ? { paper: next } : null) : pdf, pdfPick: pdfPick?.paper === paper ? null : pdfPick, ...(last ? { viewing: 'code' as const } : {}) })
   },
   highlightsRev: 0,
   suggestAsk: null,
   file: null,
+  codeTabs: [],
+  viewing: 'pdf',
+  fileTree: localStorage.getItem('pmr.fileTree') !== '0',
+  openFile: (path, branch, start, end) => {
+    set((st) => {
+      const has = st.codeTabs.some((t) => t.path === path && t.branch === branch)
+      const codeTabs = has ? st.codeTabs : [...st.codeTabs, { path, branch }]
+      localStorage.setItem(`pmr.codeTabs.${st.slug}`, JSON.stringify(codeTabs))
+      return { codeTabs, viewing: 'code', file: { path, branch, start, end: end ?? start, n: Date.now() } }
+    })
+    get().openPage('files')
+  },
+  closeCode: (path, branch) => {
+    const { slug, codeTabs, file, pdf } = get()
+    const left = codeTabs.filter((t) => !(t.path === path && t.branch === branch))
+    localStorage.setItem(`pmr.codeTabs.${slug}`, JSON.stringify(left))
+    if (file?.path !== path || file.branch !== branch) return set({ codeTabs: left })
+    const next = left[Math.min(codeTabs.findIndex((t) => t.path === path && t.branch === branch), left.length - 1)]
+    set({ codeTabs: left, file: next ? { ...next, n: Date.now() } : null, viewing: next || !pdf ? 'code' : 'pdf' })
+  },
   pending: null,
   attachToChat: (images, draft) => set({ pending: { images, draft }, centerView: 'chat' }),
   openPdf: (paper, page, highlight, inModal) => {
@@ -343,10 +377,10 @@ export const useStore = create<State>((set, get) => ({
       const pdfs = st.pdfs.includes(paper) ? st.pdfs : [...st.pdfs, paper]
       localStorage.setItem(`pmr.pdfs.${st.slug}`, JSON.stringify(pdfs))
       // opening a paper is choosing it: what was selected elsewhere no longer speaks for the chat
-      return { pdf: { paper, page, highlight }, pdfs, highlightsRev: st.highlightsRev + 1, focused: null, selection: [] }
+      return { pdf: { paper, page, highlight }, pdfs, viewing: 'pdf' as const, highlightsRev: st.highlightsRev + 1, focused: null, selection: [] }
     })
     if (inModal) set({ workbench: 'pdf' })
-    else get().openPage('pdf')
+    else get().openPage('files')
   },
   handleEvent: (e) => {
     const s = get()
@@ -488,7 +522,7 @@ export const useStore = create<State>((set, get) => ({
     const s = get()
     const label = (id: string) => s.papers[id]?.title || s.nodes[id]?.label || id
     // the paper on screen, when the PDF page is the one being looked at
-    const reading = (s.activePage === 'pdf' || s.popped.includes('pdf') || s.workbench === 'pdf') && s.pdf ? { id: s.pdf.paper, title: s.pdfContexts[s.pdf.paper]?.title ?? label(s.pdf.paper) } : undefined
+    const reading = (((s.activePage === 'files' || s.popped.includes('files')) && s.viewing === 'pdf') || s.workbench === 'pdf') && s.pdf ? { id: s.pdf.paper, title: s.pdfContexts[s.pdf.paper]?.title ?? label(s.pdf.paper) } : undefined
     const picked = reading && s.pdfPick?.paper === reading.id ? { kind: s.pdfPick.kind, page: s.pdfPick.page, label: s.pdfPick.label, text: s.pdfPick.text } : undefined
     const explorerPage = ['papers', 'questions', 'categories', 'opportunities'].includes(s.activePage ?? '') ? s.activePage : undefined
     return {
@@ -575,7 +609,7 @@ function runUiCommand(c: any): void {
     case 'set_view':
       // From the chat's ui_set_view tool: {view: 'explorer' | 'lineage', tab?, map?}. The shell has
       // no views anymore: explorer tabs open their page, lineage opens the graph page.
-      if (PAGE_IDS.includes(c.tab)) s.openPage(c.tab)
+      if (pageOf(String(c.tab))) s.openPage(pageOf(String(c.tab))!)
       else if (c.view === 'lineage') s.openPage('graph')
       if (c.map) s.set({ mapMode: c.map })
       break
@@ -584,8 +618,7 @@ function runUiCommand(c: any): void {
       if (c.read) s.set({ magicAsk: { paper: String(c.id), modal: !!c.modal, n: Date.now() } })
       break
     case 'open_file':
-      s.set({ file: { path: String(c.path), branch: c.branch ?? undefined, start: c.start_line ?? undefined, end: c.end_line ?? c.start_line ?? undefined, n: Date.now() } })
-      s.openPage('files')
+      s.openFile(String(c.path), c.branch ?? undefined, c.start_line ?? undefined, c.end_line ?? c.start_line ?? undefined)
       break
     case 'show_map': {
       // the map, not the list, whichever was last used
