@@ -38,6 +38,7 @@ import { GithubAsk, syncOf } from './GithubAsk'
 import { commandsIn, Marked, mentionsIn, useSlash } from './slash'
 import { loadPdfAi, paperAi, usePdfAiStore } from '../../lib/pdfAi'
 import { StepBody } from './StepDetail'
+import { ChatTable } from './ChatTable'
 
 const TOOL_LABEL: Record<string, string> = {
   ui_select: 'selected on map', ui_focus: 'opened', ui_show_lineage: 'opened lineage', ui_set_view: 'switched view',
@@ -479,7 +480,8 @@ function markdownComponents(onOpen: () => void, mentions: MentionIndex, target: 
           </button>
         </Tooltip>
       ) : <a href={href} {...rest}>{children}</a>
-    }
+    },
+    table: ChatTable
   }
 }
 

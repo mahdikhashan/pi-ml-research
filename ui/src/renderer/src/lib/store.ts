@@ -4,10 +4,18 @@ import { create } from 'zustand'
 import { api, enc } from './api'
 import { setCategoryOrder } from './colors'
 import { focusPopout } from './popout'
+import type { TableDoc } from './tables'
 import type { PdfContext } from './pdfContext'
 import type { ChatMsg, Delta, GEdge, GNode, Job, MapName, Opportunity, PaperRow, QuestionRow, Research, Snapshot, Trajectory } from './types'
 
 export type Direction = 'up' | 'down' | 'both'
+
+/** After a tab closes: keep showing the kind that is on show if it still has a tab, else another kind that has one. */
+function viewAfter<T extends { viewing: 'pdf' | 'code' | 'table'; pdf: unknown; codeTabs: unknown[]; tables: unknown[] }>(st: T): Pick<T, 'viewing'> & Partial<T> {
+  const has = { pdf: !!st.pdf, code: st.codeTabs.length > 0, table: st.tables.length > 0 }
+  const viewing = has[st.viewing] ? st.viewing : (['pdf', 'code', 'table'] as const).find((k) => has[k]) ?? st.viewing
+  return { ...st, viewing }
+}
 /** The right-side panel's pages: the Explorer subpages, the remaining Lineage subpages and Jobs. */
 export type PageId = 'papers' | 'questions' | 'categories' | 'opportunities' | 'graph' | 'gaps' | 'citations' | 'sidechat' | 'files' | 'jobs'
 export const PAGE_IDS: PageId[] = ['papers', 'questions', 'categories', 'opportunities', 'graph', 'gaps', 'citations', 'sidechat', 'files', 'jobs']
@@ -143,7 +151,16 @@ interface State {
   file: { path: string; branch?: string; start?: number; end?: number; n: number } | null
   /** The code files open as tabs in the Files page (next to the PDFs in `pdfs`), and which kind the page shows. */
   codeTabs: { path: string; branch?: string }[]
-  viewing: 'pdf' | 'code'
+  viewing: 'pdf' | 'code' | 'table'
+  /** Tables from the chat open as tabs (`tables`, `tableActive`), and the ones saved with the research (`savedTables`). */
+  tables: TableDoc[]
+  tableActive: string | null
+  savedTables: TableDoc[]
+  openTable: (t: TableDoc) => void
+  closeTable: (id: string) => void
+  refreshTables: () => Promise<void>
+  saveTable: (id: string) => Promise<void>
+  deleteTable: (id: string) => Promise<void>
   /** Opens a code file in the Files page (with lines to highlight); closeCode closes its tab. */
   openFile: (path: string, branch?: string, start?: number, end?: number) => void
   closeCode: (path: string, branch?: string) => void
@@ -259,7 +276,7 @@ export const useStore = create<State>((set, get) => ({
     localStorage.setItem('pmr.slug', slug)
     // A reload of the same research (records {reload: true}, e.g. after a checkout) keeps the selected step.
     const sameResearch = get().slug === slug && get().trajectory?.research === slug
-    set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null, side: null, pdfPick: null, pdfFlash: null, pdfContexts: {}, file: null,
+    set({ slug, papers: {}, nodes: {}, edges: [], questions: [], opportunities: [], selection: [], focused: null, side: null, pdfPick: null, pdfFlash: null, pdfContexts: {}, file: null, tables: [], tableActive: null, savedTables: [],
       codeTabs: JSON.parse(localStorage.getItem(`pmr.codeTabs.${slug}`) || '[]'), viewing: localStorage.getItem(`pmr.pdfs.${slug}`) && localStorage.getItem(`pmr.pdfs.${slug}`) !== '[]' ? 'pdf' : 'code',
       pdfs: JSON.parse(localStorage.getItem(`pmr.pdfs.${slug}`) || '[]'), pdf: (() => { const open: string[] = JSON.parse(localStorage.getItem(`pmr.pdfs.${slug}`) || '[]'); return open.length ? { paper: open[open.length - 1] } : null })(),
       focusedQuestion: null, chat: { ...get().chat, id: null, messages: [], busy: false }, preview: null, selectedStep: sameResearch ? get().selectedStep : null })
@@ -267,7 +284,7 @@ export const useStore = create<State>((set, get) => ({
     snapshots.clear()
     const [g] = await Promise.all([
       api.get<{ rev: number; nodes: GNode[]; edges: GEdge[] }>(`/api/r/${slug}/graph`),
-      get().refreshPapers(), get().refreshQuestions(), get().refreshOpportunities(), get().refreshTrajectory()
+      get().refreshPapers(), get().refreshQuestions(), get().refreshOpportunities(), get().refreshTrajectory(), get().refreshTables()
     ])
     if (get().slug !== slug) return
     const nodes: Record<string, GNode> = {}
@@ -343,15 +360,48 @@ export const useStore = create<State>((set, get) => ({
     const left = pdfs.filter((p) => p !== paper)
     localStorage.setItem(`pmr.pdfs.${slug}`, JSON.stringify(left))
     const next = pdf?.paper === paper ? left[Math.min(pdfs.indexOf(paper), left.length - 1)] : undefined
-    // closing the last PDF while it is on show moves to the code files that are open, if any
-    const last = pdf?.paper === paper && !next && get().codeTabs.length > 0
-    set({ pdfs: left, pdf: pdf?.paper === paper ? (next ? { paper: next } : null) : pdf, pdfPick: pdfPick?.paper === paper ? null : pdfPick, ...(last ? { viewing: 'code' as const } : {}) })
+    set((st) => viewAfter({ ...st, pdfs: left, pdf: pdf?.paper === paper ? (next ? { paper: next } : null) : pdf, pdfPick: pdfPick?.paper === paper ? null : pdfPick }))
   },
   highlightsRev: 0,
   suggestAsk: null,
   file: null,
   codeTabs: [],
   viewing: 'pdf',
+  tables: [],
+  tableActive: null,
+  savedTables: [],
+  openTable: (t) => {
+    set((st) => ({ tables: st.tables.some((x) => x.id === t.id) ? st.tables : [...st.tables, t], tableActive: t.id, viewing: 'table' }))
+    get().openPage('files')
+  },
+  closeTable: (id) => {
+    const { tables, tableActive } = get()
+    const left = tables.filter((t) => t.id !== id)
+    const next = tableActive === id ? left[Math.min(tables.findIndex((t) => t.id === id), left.length - 1)] : undefined
+    set((st) => viewAfter({ ...st, tables: left, tableActive: tableActive === id ? next?.id ?? null : tableActive }))
+  },
+  refreshTables: async () => {
+    const slug = get().slug
+    if (!slug) return
+    const r = await api.get<{ tables: Omit<TableDoc, 'saved'>[] }>(`/api/r/${slug}/tables`).catch(() => null)
+    if (r && get().slug === slug) set({ savedTables: r.tables.map((t) => ({ ...t, saved: true })) })
+  },
+  saveTable: async (id) => {
+    const { slug, tables } = get()
+    const t = tables.find((x) => x.id === id)
+    if (!slug || !t || t.saved) return
+    const saved = await api.post<Omit<TableDoc, 'saved'>>(`/api/r/${slug}/tables`, { title: t.title, columns: t.columns, rows: t.rows })
+    // the open tab becomes the saved table
+    set((st) => ({ tables: st.tables.map((x) => (x.id === id ? { ...saved, saved: true } : x)), tableActive: st.tableActive === id ? saved.id : st.tableActive }))
+    await get().refreshTables()
+  },
+  deleteTable: async (id) => {
+    const slug = get().slug
+    if (!slug) return
+    await api.del(`/api/r/${slug}/tables/${id}`)
+    get().closeTable(id)
+    await get().refreshTables()
+  },
   fileTree: localStorage.getItem('pmr.fileTree') !== '0',
   openFile: (path, branch, start, end) => {
     set((st) => {
@@ -363,12 +413,12 @@ export const useStore = create<State>((set, get) => ({
     get().openPage('files')
   },
   closeCode: (path, branch) => {
-    const { slug, codeTabs, file, pdf } = get()
+    const { slug, codeTabs, file } = get()
     const left = codeTabs.filter((t) => !(t.path === path && t.branch === branch))
     localStorage.setItem(`pmr.codeTabs.${slug}`, JSON.stringify(left))
     if (file?.path !== path || file.branch !== branch) return set({ codeTabs: left })
     const next = left[Math.min(codeTabs.findIndex((t) => t.path === path && t.branch === branch), left.length - 1)]
-    set({ codeTabs: left, file: next ? { ...next, n: Date.now() } : null, viewing: next || !pdf ? 'code' : 'pdf' })
+    set((st) => viewAfter({ ...st, codeTabs: left, file: next ? { ...next, n: Date.now() } : null }))
   },
   pending: null,
   attachToChat: (images, draft) => set({ pending: { images, draft }, centerView: 'chat' }),

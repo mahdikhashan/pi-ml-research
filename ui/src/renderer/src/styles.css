@@ -45,6 +45,9 @@ body { background: var(--pmr-bg); }
 .chat-msg.assistant { padding-left: 10px; }
 .chat-msg p { margin: 0 0 8px; }
 .chat-msg pre { white-space: pre-wrap; background: var(--pmr-code-bg); padding: 6px; border-radius: 4px; font-size: 12px; }
+.chat-table { position: relative; width: fit-content; max-width: 100%; overflow-x: auto; }
+.chat-table-bar { justify-content: flex-end; height: 24px; opacity: 0; transition: opacity .12s; }
+.chat-table:hover .chat-table-bar, .chat-table:focus-within .chat-table-bar { opacity: 1; }
 .chat-msg table { border-collapse: collapse; font-size: 12px; margin: 6px 0; }
 .chat-msg td, .chat-msg th { border: 1px solid var(--pmr-border); padding: 2px 6px; }
 .chat-text > :last-child { margin-bottom: 0; }
@@ -477,3 +480,13 @@ code, pre { font-variant-ligatures: var(--pmr-ligatures, none); }
 .slash-mirror { position: absolute; left: 13px; right: 13px; top: 14.5px; bottom: 6.5px; overflow: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: break-word; line-height: 20px; font-size: var(--mantine-font-size-sm); font-family: var(--mantine-font-family); color: transparent; }
 .slash-mark { border-radius: 4px; color: var(--mantine-primary-color-filled); background: var(--mantine-primary-color-light); box-shadow: 0 0 0 2px var(--mantine-primary-color-light); }
 .slash-command { color: var(--mantine-primary-color-filled); background: var(--mantine-primary-color-light); border-radius: 4px; padding: 1px 4px; font-weight: 600; }
+
+.table-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.table-scroll { flex: 1; min-height: 0; overflow: auto; border-top: 1px solid var(--pmr-border); }
+.table-grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; }
+.table-grid th { position: sticky; top: 0; z-index: 1; background: var(--pmr-surface); text-align: left; border-bottom: 1px solid var(--pmr-border); padding: 0; font-weight: 600; white-space: nowrap; }
+.table-grid th button { display: inline-flex; align-items: center; gap: 4px; width: 100%; padding: 7px 10px; font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; text-align: left; }
+.table-grid th button:hover { background: var(--pmr-hover); }
+.table-grid td { vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--pmr-border); white-space: pre-wrap; min-width: 90px; max-width: 360px; }
+.table-grid td:first-child { font-weight: 600; }
+.table-grid tbody tr:hover td { background: var(--pmr-hover); }

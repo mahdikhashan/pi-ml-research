@@ -1,7 +1,7 @@
 // The Files page: one viewer for what the research holds as files. A tree on the left lists the code the agent
-// wrote into a branch (the chat's write_code) and the papers that have a PDF; both open as tabs on the right, the
-// code with highlighted syntax (the agent can open a file here, mark lines in it and edit it; the view follows each
-// new version), the PDF in its reader.
+// wrote into a branch (the chat's write_code), the papers that have a PDF and the tables saved from the chat; each
+// opens as a tab on the right, the code with highlighted syntax (the agent can open a file here, mark lines in it and
+// edit it; the view follows each new version), the PDF in its reader, a table with search and sorting.
 import { ActionIcon, Group, Loader, ScrollArea, Select, Text, TextInput, Tooltip } from '@mantine/core'
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import { Icon } from '../components/Icon'
@@ -9,6 +9,8 @@ import { api, enc } from '../lib/api'
 import { highlightLines } from '../lib/highlight'
 import { useStore } from '../lib/store'
 import { PdfTab, PdfViews } from './PdfPage'
+import { TableView } from './TableView'
+import type { TableDoc } from '../lib/tables'
 
 interface CodeFile { path: string; content: string; note?: string; paper_id?: string }
 
@@ -57,6 +59,7 @@ function treeOf(paths: string[]): TNode[] {
 }
 
 const PAPERS = '\u0001papers'
+const TABLES = '\u0001tables'
 
 export function FilesPage() {
   const slug = useStore((s) => s.slug)
@@ -65,6 +68,9 @@ export function FilesPage() {
   const viewing = useStore((s) => s.viewing)
   const pdfs = useStore((s) => s.pdfs)
   const pdf = useStore((s) => s.pdf?.paper)
+  const tables = useStore((s) => s.tables)
+  const tableActive = useStore((s) => s.tableActive)
+  const savedTables = useStore((s) => s.savedTables)
   const showTree = useStore((s) => s.fileTree)
   const branches = useStore((s) => s.trajectory?.branches)
   const current = useStore((s) => s.trajectory?.checked_out)
@@ -77,8 +83,9 @@ export function FilesPage() {
   useEffect(() => { setChosen(undefined); setFilter('') }, [slug])
 
   const active = file ? codeTabs.find((t) => t.path === file.path && t.branch === file.branch) ?? { path: file.path, branch: file.branch } : codeTabs[codeTabs.length - 1]
+  const table = viewing === 'table' ? tables.find((t) => t.id === tableActive) : undefined
   const showPdf = viewing === 'pdf' && !!pdf
-  const showCode = !showPdf && !!active
+  const showCode = !showPdf && !table && !!active
   const open = (path: string) => useStore.getState().openFile(path, treeBranch === current ? undefined : treeBranch)
   const toggleTree = () => { localStorage.setItem('pmr.fileTree', showTree ? '0' : '1'); useStore.setState({ fileTree: !showTree }) }
 
@@ -97,6 +104,15 @@ export function FilesPage() {
             </div>
           )
         })}
+        {tables.map((t) => {
+          const on = t.id === table?.id
+          return (
+            <div key={t.id} className={`pdf-tab${on ? ' on' : ''}`}>
+              <button type="button" role="tab" aria-selected={on} className="pdf-tab-name" title={t.title} onClick={() => useStore.getState().openTable(t)}>{t.title}</button>
+              <button type="button" className="pdf-tab-close" aria-label={`Close ${t.title}`} onClick={() => useStore.getState().closeTable(t.id)}><Icon name="close" size={11} /></button>
+            </div>
+          )
+        })}
         <Tooltip label={showTree ? 'Hide the file list' : 'Show the file list'}>
           <ActionIcon size="sm" variant="subtle" color="gray" ml="auto" style={{ flexShrink: 0 }} onClick={toggleTree} aria-label={showTree ? 'Hide the file list' : 'Show the file list'}><Icon name="panelLeft" size={14} /></ActionIcon>
         </Tooltip>
@@ -105,28 +121,31 @@ export function FilesPage() {
         {showTree && (
           <Tree files={files} branches={(branches ?? []).map((b) => b.name)} branch={treeBranch} onBranch={(b) => setChosen(b === current ? undefined : b)}
             filter={filter} onFilter={setFilter} closed={closed} onClosed={setClosed} onOpen={open}
+            tables={savedTables} activeTable={table?.id}
             activePath={showCode && active && (active.branch ?? current) === treeBranch ? active.path : undefined} activePdf={showPdf ? pdf : undefined} />
         )}
         <div className="files-main">
           <PdfViews visible={showPdf} />
+          {table && <TableView key={table.id} doc={table} />}
           {showCode && active && <CodeView key={`${active.branch}|${active.path}`} path={active.path} branch={active.branch} />}
-          {!showPdf && !showCode && <Text size="sm" c="dimmed" p="md">Choose a file or a paper from the list. Code appears here once the chat writes some (/implement, /reproduce).</Text>}
+          {!showPdf && !showCode && !table && <Text size="sm" c="dimmed" p="md">Choose a file or a paper from the list. Code appears here once the chat writes some (/implement, /reproduce).</Text>}
         </div>
       </div>
     </div>
   )
 }
 
-function Tree({ files, branches, branch, onBranch, filter, onFilter, closed, onClosed, onOpen, activePath, activePdf }: {
+function Tree({ files, branches, branch, onBranch, filter, onFilter, closed, onClosed, onOpen, activePath, activePdf, tables, activeTable }: {
   files: CodeFile[] | null; branches: string[]; branch: string | undefined; onBranch: (b: string) => void
   filter: string; onFilter: (q: string) => void; closed: Set<string>; onClosed: (c: Set<string>) => void; onOpen: (path: string) => void
-  activePath?: string; activePdf?: string
+  activePath?: string; activePdf?: string; tables: TableDoc[]; activeTable?: string
 }) {
   const papers = useStore((s) => s.papers)
   const q = filter.trim().toLowerCase()
   const nodes = useMemo(() => treeOf((files ?? []).map((f) => f.path).filter((p) => !q || p.toLowerCase().includes(q))), [files, q])
   // papers read from a PDF (the literature corpus has none)
   const own = useMemo(() => Object.values(papers).filter((p) => p.origin !== 'corpus' && (!q || p.title.toLowerCase().includes(q))).sort((a, b) => a.title.localeCompare(b.title)), [papers, q])
+  const mine = useMemo(() => tables.filter((t) => !q || t.title.toLowerCase().includes(q)), [tables, q])
   const fold = (key: string) => { const n = new Set(closed); if (!n.delete(key)) n.add(key); onClosed(n) }
   const isOpen = (key: string) => !!q || !closed.has(key)
   const row = (n: TNode, depth: number): ReactElement => n.children ? (
@@ -163,6 +182,19 @@ function Tree({ files, branches, branch, onBranch, filter, onFilter, closed, onC
               <button key={p.id} type="button" className={`files-row${activePdf === p.id ? ' on' : ''}`} style={{ paddingLeft: 24 }} title={p.title} aria-current={activePdf === p.id}
                 onClick={() => useStore.getState().openPdf(p.id)}>
                 <Icon name="papers" size={13} /><span>{p.title}</span>
+              </button>
+            ))}
+          </div>
+        )}
+        {mine.length > 0 && (
+          <div>
+            <button type="button" className="files-row" onClick={() => fold(TABLES)} aria-expanded={isOpen(TABLES)}>
+              <Icon name={isOpen(TABLES) ? 'chevronDown' : 'chevronRight'} size={12} /><span>Tables ({mine.length})</span>
+            </button>
+            {isOpen(TABLES) && mine.map((t) => (
+              <button key={t.id} type="button" className={`files-row${activeTable === t.id ? ' on' : ''}`} style={{ paddingLeft: 24 }} title={t.title} aria-current={activeTable === t.id}
+                onClick={() => useStore.getState().openTable(t)}>
+                <Icon name="gaps" size={13} /><span>{t.title}</span>
               </button>
             ))}
           </div>
