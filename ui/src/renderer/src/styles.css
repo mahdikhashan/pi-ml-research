@@ -129,8 +129,12 @@ body { background: var(--pmr-bg); }
 .lineage-graph { flex: 1 1 60%; min-width: 0; min-height: 0; position: relative; background: var(--pmr-bg); }
 .lineage-graph .react-flow { --xy-background-color: var(--pmr-bg); }
 .files-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.files-list { flex-shrink: 0; border-block: 1px solid var(--pmr-border); }
-.files-row { display: flex; width: 100%; align-items: center; gap: 6px; padding: 3px 12px; font-size: 12.5px; }
+.files-body { flex: 1; min-height: 0; display: flex; }
+.files-tree { width: 190px; flex-shrink: 0; display: flex; flex-direction: column; border-right: 1px solid var(--pmr-border); min-height: 0; }
+.files-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.files-row { display: flex; width: 100%; align-items: center; gap: 6px; padding: 3px 8px; font: inherit; font-size: 12.5px; color: inherit; background: transparent; border: 0; cursor: pointer; text-align: left; }
+.files-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-row svg { flex-shrink: 0; color: var(--pmr-muted); }
 .files-row:hover, .files-row.on { background: var(--mantine-color-default-hover); }
 .files-code { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 8px 0; font-size: 12px; line-height: 1.55; counter-reset: line; }
 .files-code code { display: block; width: max-content; min-width: 100%; }

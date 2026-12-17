@@ -1,5 +1,6 @@
 // The PDF viewer: the paper's pages (rendered by the backend) with highlighted passages drawn over them. The
-// chat agent highlights with highlight_text, which opens this page at the passage.
+// chat agent highlights with highlight_text, which opens the Files page at the passage. The Files page shows these
+// views next to code; the paper drawer's window uses PdfPage.
 import { ActionIcon, Group, Loader, Stack, Text, Tooltip, UnstyledButton } from '@mantine/core'
 import { notifications } from '@mantine/notifications'
 import { useEffect, useRef, useState } from 'react'
@@ -13,14 +14,10 @@ import { useStore } from '../lib/store'
 interface Highlight { id: string; paper_id: string; page: number; quote: string; rects: number[][]; note?: string | null; author: string }
 interface Doc { pages: { width: number; height: number }[]; highlights: Highlight[] }
 
-/** The open PDFs: a tab each, all kept loaded so switching keeps the place and what was found. */
-export function PdfPage({ inModal = false }: { inModal?: boolean }) {
+/** What the chat is told about each open paper (GET …/pdf/context); also the tab titles. */
+function usePdfContexts() {
   const slug = useStore((s) => s.slug)
   const open = useStore((s) => s.pdfs)
-  const active = useStore((s) => s.pdf?.paper)
-  const contexts = useStore((s) => s.pdfContexts)
-  const papers = useStore((s) => s.papers)
-  // each open paper's facts, for its tab title and as chat context
   useEffect(() => {
     if (!slug) return
     for (const paper of open) {
@@ -31,21 +28,47 @@ export function PdfPage({ inModal = false }: { inModal?: boolean }) {
       )
     }
   }, [slug, open])
+}
+
+/** The open PDFs, all kept loaded (the one on show, and the others hidden) so switching keeps the place and what
+ * was found. `visible` false hides them all, e.g. while a code file is shown in the Files page. */
+export function PdfViews({ visible = true, inModal = false }: { visible?: boolean; inModal?: boolean }) {
+  const slug = useStore((s) => s.slug)
+  const open = useStore((s) => s.pdfs)
+  const active = useStore((s) => s.pdf?.paper)
+  usePdfContexts()
+  return <>{open.map((p) => <PdfView key={`${slug}:${p}`} paper={p} shown={visible && p === active} inModal={inModal} />)}</>
+}
+
+/** The tab title of an open paper. */
+export function usePdfTitle(paper: string): string {
+  return useStore((s) => s.pdfContexts[paper]?.title ?? s.papers[paper]?.title ?? paper)
+}
+
+/** The PDF viewer of the paper drawer's window: a tab each, then the pages. */
+export function PdfPage({ inModal = false }: { inModal?: boolean }) {
+  const open = useStore((s) => s.pdfs)
+  const active = useStore((s) => s.pdf?.paper)
+  usePdfContexts()
   if (!open.length || !active) return <Text size="sm" c="dimmed" p="md">Open a paper and choose “PDF”, or ask the chat to highlight a passage.</Text>
   return (
     <div className="pdf-tabs-page">
       <div className="pdf-tabs" role="tablist" aria-label="Open PDFs">
-        {open.map((p) => {
-          const title = contexts[p]?.title ?? papers[p]?.title ?? p
-          return (
-            <div key={p} className={`pdf-tab${p === active ? ' on' : ''}`}>
-              <button type="button" role="tab" aria-selected={p === active} className="pdf-tab-name" title={title} onClick={() => useStore.setState({ pdf: { paper: p }, pdfPick: null, focused: null, selection: [] })}>{title}</button>
-              <button type="button" className="pdf-tab-close" aria-label={`Close ${title}`} onClick={() => useStore.getState().closePdf(p)}><Icon name="close" size={11} /></button>
-            </div>
-          )
-        })}
+        {open.map((p) => <PdfTab key={p} paper={p} on={p === active} />)}
       </div>
-      {open.map((p) => <PdfView key={`${slug}:${p}`} paper={p} shown={p === active} inModal={inModal} />)}
+      <PdfViews inModal={inModal} />
+    </div>
+  )
+}
+
+/** A PDF's tab: choosing it shows the paper; the cross closes it. */
+export function PdfTab({ paper, on }: { paper: string; on: boolean }) {
+  const title = usePdfTitle(paper)
+  return (
+    <div className={`pdf-tab${on ? ' on' : ''}`}>
+      <button type="button" role="tab" aria-selected={on} className="pdf-tab-name" title={title}
+        onClick={() => useStore.setState({ pdf: { paper }, viewing: 'pdf', pdfPick: null, focused: null, selection: [] })}>{title}</button>
+      <button type="button" className="pdf-tab-close" aria-label={`Close ${title}`} onClick={() => useStore.getState().closePdf(paper)}><Icon name="close" size={11} /></button>
     </div>
   )
 }
