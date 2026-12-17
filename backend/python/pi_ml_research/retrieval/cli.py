@@ -13,6 +13,48 @@ def _say(msg: str) -> None:
     typer.echo(msg, err=True)
 
 
+def _fail(e: Exception) -> None:
+    _say(str(e))
+    raise typer.Exit(1)
+
+
+server_app = typer.Typer(add_completion=False, help="A Qdrant server the app runs itself, for large indexes.")
+corpus_app.add_typer(server_app, name="server")
+
+
+@server_app.command()
+def install() -> None:
+    """Download Qdrant into <data>/qdrant-server/. From then on retrieval uses it instead of the embedded store."""
+    from . import server
+
+    try:
+        typer.echo(str(server.install(_say)))
+    except RuntimeError as e:
+        _fail(e)
+
+
+@server_app.command("status")
+def server_status() -> None:
+    """Whether the server is installed and answering."""
+    from . import server
+
+    typer.echo(json.dumps({"installed": server.installed(), "version": server.VERSION, "running": server.running(),
+                           "url": server.url(), "data": str(server.server_dir())}, indent=1))
+
+
+@server_app.command()
+def restore(snapshot: Path = typer.Argument(..., exists=True, dir_okay=False, help="a .snapshot of the research_papers collection")) -> None:
+    """Load an index built elsewhere (for example on a GPU machine) from a Qdrant snapshot."""
+    from .store import get_store
+
+    try:
+        store = get_store()
+        store.restore(snapshot)
+        typer.echo(json.dumps(store.status(), indent=1))
+    except Exception as e:  # noqa: BLE001 - Qdrant's refusals are its own types; show the reason, not a traceback
+        _fail(e)
+
+
 @corpus_app.command()
 def build(source: Path = typer.Argument(..., help="JSON lines with title, abstract (and id, authors, venue, year)")) -> None:
     """Normalise and deduplicate a paper file into <data>/retrieval/processed/papers.parquet."""

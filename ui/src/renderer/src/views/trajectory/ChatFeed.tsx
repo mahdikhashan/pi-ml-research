@@ -39,6 +39,7 @@ import { commandsIn, Marked, mentionsIn, useSlash } from './slash'
 import { loadPdfAi, paperAi, usePdfAiStore } from '../../lib/pdfAi'
 import { StepBody } from './StepDetail'
 import { ChatWelcome } from './ChatWelcome'
+import { ChatTable } from './ChatTable'
 
 const TOOL_LABEL: Record<string, string> = {
   ui_select: 'selected on map', ui_focus: 'opened', ui_show_lineage: 'opened lineage', ui_set_view: 'switched view',
@@ -392,10 +393,7 @@ export function ChatFeed() {
               </Tooltip>
               <ModelPickerButton />
             </Group>
-            {s.chat.busy && !!draft.trim() && (
-              <ActionIcon size="lg" radius="md" variant="filled" onClick={send} aria-label="Add to the running reply" title="Add to the running reply"><Icon name="send" size={16} /></ActionIcon>
-            )}
-            {s.chat.busy ? (
+            {s.chat.busy ? ( // only Stop while a reply runs; Enter still adds to it (the placeholder says so)
               <ActionIcon size="lg" radius="md" variant="filled" color="red" className={`stop-btn${holding ? ' holding' : ''}`} title="Click to stop, hold to force stop"
                 onPointerDown={startHold} onPointerUp={endHold} onPointerLeave={endHold} onPointerCancel={endHold}
                 onClick={() => { if (heldFired.current) { heldFired.current = false; return } void stop() }} aria-label="Stop (hold to force stop)"><Icon name="stop" size={14} fill="currentColor" /></ActionIcon>
@@ -475,7 +473,8 @@ function markdownComponents(onOpen: () => void, mentions: MentionIndex, target: 
           </button>
         </Tooltip>
       ) : <a href={href} {...rest}>{children}</a>
-    }
+    },
+    table: ChatTable
   }
 }
 

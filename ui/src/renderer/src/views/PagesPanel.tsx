@@ -7,7 +7,6 @@ import { useState } from 'react'
 import { GapMatrix } from '../components/GapMatrix'
 import { CitationsPage } from './CitationsPage'
 import { SideChatPage } from './SideChatPage'
-import { PdfPage } from './PdfPage'
 import { FilesPage } from './FilesPage'
 import { Popout } from '../components/Popout'
 import { Icon, type IconName } from '../components/Icon'
@@ -26,8 +25,7 @@ export const PAGES: { id: PageId; label: string; icon: IconName; desc: string }[
   { id: 'gaps', label: 'Gaps', icon: 'gaps', desc: 'The method × dataset coverage matrix' },
   { id: 'citations', label: 'Citations', icon: 'cite', desc: 'What you will cite, as BibTeX, APA or Markdown' },
   { id: 'sidechat', label: 'Side chat', icon: 'comment', desc: 'Ask about selected text, apart from the main chat' },
-  { id: 'pdf', label: 'PDF', icon: 'corpus', desc: 'A paper’s PDF with highlighted passages' },
-  { id: 'files', label: 'Files', icon: 'files', desc: 'Code written into the research’s branches' },
+  { id: 'files', label: 'Files', icon: 'files', desc: 'Code the agent wrote, and the papers’ PDFs' },
   { id: 'jobs', label: 'Jobs', icon: 'analysis', desc: 'Ingest and analysis runs and their output' },
 ]
 
@@ -40,7 +38,6 @@ function PageBody({ page }: { page: PageId }) {
   if (page === 'gaps') return <div className="gaps-page"><GapMatrix paperIds={null} /></div>
   if (page === 'citations') return <CitationsPage />
   if (page === 'sidechat') return <SideChatPage />
-  if (page === 'pdf') return <PdfPage />
   if (page === 'files') return <FilesPage />
   return <JobsPage />
 }
