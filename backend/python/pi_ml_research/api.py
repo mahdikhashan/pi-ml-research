@@ -13,7 +13,7 @@ from fastapi import Depends, FastAPI, File, Response, Header, HTTPException, Upl
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from . import api_keys, citations, code_files, github_sync, highlights, library, prompting, review, trajectory, user_env, pdf_ai
+from . import api_keys, citations, code_files, github_sync, highlights, library, prompting, review, tables, trajectory, user_env, pdf_ai
 from .chat import list_chats, load_chat, new_chat_id, runner, save_attachment
 from .jobs import jobs
 from .retrieval import server as qdrant_server
@@ -849,7 +849,7 @@ def list_citations(slug: str) -> dict:
 @app.post("/api/r/{slug}/citations")
 def add_citation(slug: str, body: CitationIn) -> dict:
     try:
-        entry, added = citations.add(ws_or_404(slug), body.model_dump(exclude_none=True), trajectory.author_var.get())
+        entry, added = citations.add(ws_or_404(slug), body.model_dump(exclude_none=True), trajectory.author_var.get() or "you")
     except ValueError as e:
         raise HTTPException(400, str(e))
     if added:
@@ -1037,6 +1037,42 @@ def list_code(slug: str, branch: str | None = None, path: str | None = None) -> 
         raise _pdf_error(e)
 
 
+class TableIn(BaseModel):
+    title: str = ""
+    columns: list[str]
+    rows: list[list[str]]
+
+
+@app.get("/api/r/{slug}/tables")
+def list_tables(slug: str) -> dict:
+    return {"tables": tables.load(ws_or_404(slug))}
+
+
+@app.post("/api/r/{slug}/tables")
+def save_table(slug: str, body: TableIn) -> dict:
+    ws = ws_or_404(slug)
+    try:
+        return tables.add(ws, body.title, body.columns, body.rows, trajectory.author_var.get() or "you")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.patch("/api/r/{slug}/tables/{table_id}")
+def rename_table(slug: str, table_id: str, body: dict) -> dict:
+    try:
+        return tables.rename(ws_or_404(slug), table_id, str(body.get("title", "")))
+    except KeyError as e:
+        raise HTTPException(404, str(e).strip("'\""))
+
+
+@app.delete("/api/r/{slug}/tables/{table_id}")
+def delete_table(slug: str, table_id: str) -> dict:
+    try:
+        return tables.remove(ws_or_404(slug), table_id)
+    except KeyError as e:
+        raise HTTPException(404, str(e).strip("'\""))
+
+
 @app.get("/api/r/{slug}/github")
 def github_preview(slug: str) -> dict:
     try:
@@ -1063,7 +1099,7 @@ def list_highlights(slug: str, paper: str | None = None) -> dict:
 def add_highlight(slug: str, body: HighlightIn) -> dict:
     ws = ws_or_404(slug)
     try:
-        row = highlights.add(ws, body.paper_id, body.quote, body.note, body.page, trajectory.author_var.get())
+        row = highlights.add(ws, body.paper_id, body.quote, body.note, body.page, trajectory.author_var.get() or "you")
     except (KeyError, ValueError) as e:
         raise _pdf_error(e)
     bus.publish({"type": "highlights", "research": slug})
