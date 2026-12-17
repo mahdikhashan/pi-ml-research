@@ -396,10 +396,7 @@ export function ChatFeed() {
               </Tooltip>
               <ModelPickerButton />
             </Group>
-            {s.chat.busy && !!draft.trim() && (
-              <ActionIcon size="lg" radius="md" variant="filled" onClick={send} aria-label="Add to the running reply" title="Add to the running reply"><Icon name="send" size={16} /></ActionIcon>
-            )}
-            {s.chat.busy ? (
+            {s.chat.busy ? ( // only Stop while a reply runs; Enter still adds to it (the placeholder says so)
               <ActionIcon size="lg" radius="md" variant="filled" color="red" className={`stop-btn${holding ? ' holding' : ''}`} title="Click to stop, hold to force stop"
                 onPointerDown={startHold} onPointerUp={endHold} onPointerLeave={endHold} onPointerCancel={endHold}
                 onClick={() => { if (heldFired.current) { heldFired.current = false; return } void stop() }} aria-label="Stop (hold to force stop)"><Icon name="stop" size={14} fill="currentColor" /></ActionIcon>
