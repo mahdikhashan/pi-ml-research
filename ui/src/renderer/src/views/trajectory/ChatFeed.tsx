@@ -38,6 +38,7 @@ import { GithubAsk, syncOf } from './GithubAsk'
 import { commandsIn, Marked, mentionsIn, useSlash } from './slash'
 import { loadPdfAi, paperAi, usePdfAiStore } from '../../lib/pdfAi'
 import { StepBody } from './StepDetail'
+import { ChatWelcome } from './ChatWelcome'
 import { ChatTable } from './ChatTable'
 
 const TOOL_LABEL: Record<string, string> = {
@@ -115,6 +116,7 @@ export function ChatFeed() {
   const [drag, setDrag] = useState(false)
   const [addPapers, setAddPapers] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const bottom = useFollowBottom(s.chat.id, s.chat.messages.filter((m) => m.role === 'user').length, [s.chat.messages, s.chat.busy, s.trajectory, s.jobs])
   const viewport = bottom.ref
   // What is typed stays in this component and reaches the store after a pause (or on send): a store update
@@ -318,13 +320,7 @@ export function ChatFeed() {
       <div className="feed-scroll" ref={viewport} onMouseUp={() => setTimeout(pickSelection, 0)} onScroll={(e) => { bottom.onScroll(e); setPick(null) }} onWheel={bottom.onWheel} onMouseDown={() => setPick(null)}>
         <div className="feed-col">
           <div className="feed-items">
-            {s.chat.messages.length === 0 && (
-              <Text size="sm" c="dimmed" py="md">
-                Ask about the papers in this research. The chat sees what you have open (pages, selection, focused paper) and can drive it:
-                select papers, open a lineage, highlight a gap. Paste or drop figures and tables as images.
-                <br /><br />Try: <i>“Which gaps here are worth a paper?”</i>, <i>“Show me the lineage of the selected paper”</i>, <i>“Which of these methods were never tested on ImageNet?”</i>
-              </Text>
-            )}
+            {s.chat.messages.length === 0 && <ChatWelcome onPick={(t) => { setDraft(t); keep(t); inputRef.current?.focus() }} onAddPapers={() => setAddPapers(true)} />}
             {from > 0 && (
               <div ref={top}><Button size="compact-xs" variant="subtle" color="gray" onClick={earlier}>Show earlier</Button></div>
             )}
@@ -367,7 +363,7 @@ export function ChatFeed() {
           )}
           {slash.menu}
           <div style={{ position: 'relative' }}>
-          <Textarea variant="unstyled" autosize minRows={2} maxRows={8} placeholder={s.chat.busy ? 'Add to the reply being written…' : 'Ask, / for commands, @ for papers, # for figures and formulas, or paste an image (⌘V)…'} value={draft}
+          <Textarea ref={inputRef} variant="unstyled" autosize minRows={2} maxRows={8} placeholder={s.chat.busy ? 'Add to the reply being written…' : 'Ask, / for commands, @ for papers, # for figures and formulas, or paste an image (⌘V)…'} value={draft}
             style={{ padding: '8px 12px 0' }} className="composer-input" onScroll={slash.onScroll} onSelect={slash.onSelect}
             onChange={(e) => { slash.onSelect(e); setDraft(e.currentTarget.value) }}
             onPaste={(e) => {
