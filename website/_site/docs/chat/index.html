@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chat and commands · pi-ml-research docs</title>
+<meta name="description" content="The chat is in the centre of the window. It sees what you have open (the page, your selection, the paper or PDF on screen) and can drive the workspace: select papers, open a lineage, highlight a gap, ">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../assets/style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../../"><img src="../../assets/logo.png" alt="" width="28" height="28"><span>pi-ml-research</span></a>
+  <nav aria-label="Primary">
+    <a href="../../docs/" aria-current=page>Docs</a>
+    <a href="https://github.com/mahdikhashan/pi-ml-research/releases">Releases</a>
+    <a class="gh" href="https://github.com/mahdikhashan/pi-ml-research">GitHub</a>
+    <button class="theme" type="button" aria-label="Switch between light and dark">◐</button>
+  </nav>
+</header>
+<div class="docs">
+  <aside class="side" aria-label="Documentation"><button class="side-toggle" type="button" aria-expanded="false">Menu</button><nav><p class="grp">Get started</p><a href="../../docs/">Overview</a><a href="../../docs/install/">Install</a><p class="grp">Research</p><a href="../../docs/papers/">Papers and the Explorer</a><a href="../../docs/questions/">Questions, gaps and opportunities</a><a href="../../docs/lineage/">Lineage and trajectory</a><p class="grp">Chat</p><a href="../../docs/chat/" aria-current=page>Chat and commands</a><a href="../../docs/models/">Models and providers</a><p class="grp">Workspace</p><a href="../../docs/files/">Files, PDFs and tables</a><a href="../../docs/literature/">Literature search</a><p class="grp">Reference</p><a href="../../docs/cli/">Command line</a><a href="../../docs/privacy/">Your data and privacy</a><a href="../../docs/releases/">Releases and updates</a></nav></aside>
+  <main class="doc"><h1>Chat and commands</h1>
+<p>The chat is in the centre of the window. It sees what you have open (the page, your selection, the paper or PDF on screen) and can drive the workspace: select papers, open a lineage, highlight a gap, add or remove papers, and show files. Changes that matter are proposed first and happen only when you approve.</p>
+<h2 id="the-message-box">The message box</h2>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/</code></td>
+<td>Opens the list of commands (below).</td>
+</tr>
+<tr>
+<td><code>@</code></td>
+<td>Mentions a paper by a short name; the chat gets its facts.</td>
+</tr>
+<tr>
+<td><code>#</code></td>
+<td>Mentions a figure, table, formula or algorithm of the paper on screen, such as <code>#figure2</code> or <code>#formula1</code>.</td>
+</tr>
+<tr>
+<td>paste or drop an image</td>
+<td>Attaches it, for example a figure or a table.</td>
+</tr>
+<tr>
+<td><strong>+</strong></td>
+<td>Add papers or images.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Research</strong> and <strong>Review</strong> (the selector under the box) change how the chat works: Research explores and looks for connections, Review is precise and checks claims.</p>
+<p>While a reply is being written, <strong>Enter adds your text to it</strong> (steering). The red <strong>Stop</strong> button stops the reply; hold it for a second and a half to force-stop.</p>
+<h2 id="commands">Commands</h2>
+<p>A command runs a <strong>procedure</strong>: a step-by-step runbook where the chat plans the work, asks you to agree where it matters, and checks each result with a quote and a page.</p>
+<table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Mode</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/literature-review</code></td>
+<td>Research</td>
+<td>Agree on the papers, read each, write the related-work section.</td>
+</tr>
+<tr>
+<td><code>/gap-to-opportunity</code></td>
+<td>Research</td>
+<td>Check that empty gap cells are really empty and turn them into opportunities.</td>
+</tr>
+<tr>
+<td><code>/disagreement-check</code></td>
+<td>Research</td>
+<td>Read both sides of contested points.</td>
+</tr>
+<tr>
+<td><code>/method-comparison</code></td>
+<td>Research</td>
+<td>Compare methods on shared datasets, every number with a quote and page.</td>
+</tr>
+<tr>
+<td><code>/review</code></td>
+<td>Review</td>
+<td>Plan the checks for a paper, verify each with a quote, write the review.</td>
+</tr>
+<tr>
+<td><code>/novelty-check</code></td>
+<td>Review</td>
+<td>Closest prior work for each claimed contribution.</td>
+</tr>
+<tr>
+<td><code>/baseline-audit</code></td>
+<td>Review</td>
+<td>Baselines and datasets that similar papers use.</td>
+</tr>
+<tr>
+<td><code>/citation-accuracy</code></td>
+<td>Review</td>
+<td>Do the cited works say what the paper says they do?</td>
+</tr>
+<tr>
+<td><code>/reproduce</code></td>
+<td></td>
+<td>Set up the reproduction of a paper's results: targets, a baseline with one run command, code and a report.</td>
+</tr>
+<tr>
+<td><code>/implement</code></td>
+<td></td>
+<td>Write a formula or method as Python and NumPy on a new branch.</td>
+</tr>
+<tr>
+<td><code>/analyse</code></td>
+<td></td>
+<td>Recompute questions, answers, maps and opportunities.</td>
+</tr>
+<tr>
+<td><code>/gap-analyse</code></td>
+<td></td>
+<td>Show the gap matrix and check the gaps that matter.</td>
+</tr>
+<tr>
+<td><code>/github-sync</code></td>
+<td></td>
+<td>Preview, then push this research to a private GitHub repository.</td>
+</tr>
+</tbody>
+</table>
+<p>Steps that need you, such as agreeing a plan, appear as a card under the reply with buttons. When a procedure wants a stronger model to judge code, it asks you first.</p>
+<h2 id="replies">Replies</h2>
+<ul>
+<li><strong>Maths</strong> renders with KaTeX.</li>
+<li><strong>References</strong> such as "Figure 1", "Table 2", "Eq. 13", "§2.1" and "page 3", and quoted passages, are links. A click opens the paper at that place and makes it blink.</li>
+<li><strong>Paper names</strong> in a reply are buttons. A paper in your research opens its drawer; any other offers <strong>Add to research</strong>, <strong>Find related papers</strong> and <strong>Open on arXiv</strong>.</li>
+<li><strong>Tables</strong> get a bar on hover to open, save or download them. See <a href="../files/">Files, PDFs and tables</a>.</li>
+<li><strong>Thinking</strong> and tool calls appear as collapsible rows in the order they happened.</li>
+</ul>
+<h2 id="side-chat">Side chat</h2>
+<p>Select text in a message and choose <strong>Ask in side chat</strong>. It opens a separate conversation about that text, so the main chat stays on topic.</p>
+<h2 id="models">Models</h2>
+<p>The chat model is a setting; see <a href="../models/">Models and providers</a>. With <strong>Auto</strong>, the app picks a model for each message and shows which one and why under the reply.</p>
+    <div class="pager"><a class="prev" href="../../docs/lineage/"><small>Previous</small>Lineage and trajectory</a><a class="next" href="../../docs/models/"><small>Next</small>Models and providers</a></div>
+  </main>
+  <aside class="toc" aria-label="On this page"><p class="grp">On this page</p><a class="l2" href="#the-message-box">The message box</a><a class="l2" href="#commands">Commands</a><a class="l2" href="#replies">Replies</a><a class="l2" href="#side-chat">Side chat</a><a class="l2" href="#models">Models</a></aside>
+</div>
+<script src="../../assets/site.js" defer></script>
+</body>
+</html>

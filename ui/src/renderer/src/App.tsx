@@ -61,7 +61,7 @@ export function App() {
       ) : !boot.ready ? (
         // Boot screen: the app icon, larger than its title-bar/dock size, with the same horizontal
         // shimmer as the chat's "Working" line instead of a rotating spinner.
-        <Center h="100%"><div className="boot-logo"><img src="./icon-256.png" alt="pi-ml-research is starting" /></div></Center>
+        <Center h="100%"><div className="boot-logo"><img src="./icon-256.png" alt="Sakuya is starting" /></div></Center>
       ) : (
         <Shell />
       )}

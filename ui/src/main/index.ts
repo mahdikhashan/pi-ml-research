@@ -115,7 +115,7 @@ function createWindow(): void {
     height: 900,
     minWidth: 640,
     minHeight: 480,
-    title: 'pi-ml-research',
+    title: 'Sakuya',
     // macOS draws its traffic lights into our top bar; elsewhere the system's own title bar is kept
     ...(process.platform === 'darwin' ? { titleBarStyle: 'hiddenInset' as const } : {}),
     backgroundColor: windowBackground(),

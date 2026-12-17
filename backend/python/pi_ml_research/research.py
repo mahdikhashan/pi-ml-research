@@ -932,7 +932,7 @@ class Workspace:
             (self.dir / "llms.txt").write_text(self.llms_txt(extracted, qs))
 
     def llms_txt(self, pids: list[str], qs: list[Question]) -> str:
-        L = [f"# {self.meta.name}", "", f"> Research workspace `{self.slug}` in the pi-ml-research. "
+        L = [f"# {self.meta.name}", "", f"> Research workspace `{self.slug}` in Sakuya. "
              f"{len(pids)} extracted papers, {len(qs)} research questions, {len(self.opportunities)} opportunities.",
              "", "Files: views/papers.jsonl (paper records with added_at/updated_at), views/questions.jsonl, views/answers.jsonl, "
              "views/entities.jsonl (methods, datasets, tasks, with ledger timestamps in attrs), views/edges.jsonl (graph), "

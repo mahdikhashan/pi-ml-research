@@ -23,7 +23,7 @@ mcp = MCPServer(
     "pi-ml-research",
     version="0.1.0",
     instructions=(
-        "Tools over the researcher's current research workspace in the pi-ml-research: papers with "
+        "Tools over the researcher's current research workspace in Sakuya: papers with "
         "extracted methods, datasets and lineage; research questions with checked answers (convergence, contested, "
         "gaps); a method x dataset coverage matrix; saved opportunities. ui_* tools drive the workspace the "
         "researcher is looking at. Paper ids look like 'arxiv:1706.03762' or 'p156764'; method nodes 'm:<key>', "

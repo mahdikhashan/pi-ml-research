@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Models and providers · pi-ml-research docs</title>
+<meta name="description" content="Open Settings with ⌘, or the button at the bottom of the left panel.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="../../assets/favicon.png">
+<link rel="apple-touch-icon" href="../../assets/apple-touch-icon.png">
+<link rel="stylesheet" href="../../assets/style.css">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../../"><img src="../../assets/logo.png" alt="" width="28" height="28"><span>pi-ml-research</span></a>
+  <nav aria-label="Primary">
+    <a href="../../docs/" aria-current=page>Docs</a>
+    <a href="https://github.com/mahdikhashan/pi-ml-research/releases">Releases</a>
+    <a class="gh" href="https://github.com/mahdikhashan/pi-ml-research">GitHub</a>
+    <button class="theme" type="button" aria-label="Switch between light and dark">◐</button>
+  </nav>
+</header>
+<div class="docs">
+  <aside class="side" aria-label="Documentation"><button class="side-toggle" type="button" aria-expanded="false">Menu</button><nav><p class="grp">Get started</p><a href="../../docs/">Overview</a><a href="../../docs/install/">Install</a><p class="grp">Research</p><a href="../../docs/papers/">Papers and the Explorer</a><a href="../../docs/questions/">Questions, gaps and opportunities</a><a href="../../docs/lineage/">Lineage and trajectory</a><p class="grp">Chat</p><a href="../../docs/chat/">Chat and commands</a><a href="../../docs/models/" aria-current=page>Models and providers</a><p class="grp">Workspace</p><a href="../../docs/files/">Files, PDFs and tables</a><a href="../../docs/literature/">Literature search</a><p class="grp">Reference</p><a href="../../docs/cli/">Command line</a><a href="../../docs/privacy/">Your data and privacy</a><a href="../../docs/releases/">Releases and updates</a></nav></aside>
+  <main class="doc"><h1>Models and providers</h1>
+<p>Open <strong>Settings</strong> with ⌘, or the button at the bottom of the left panel.</p>
+<h2 id="providers">Providers</h2>
+<p>The chat and each step of the analysis can use a different model.</p>
+<ul>
+<li><strong>Claude Code</strong> is the default. It uses your own Claude Code sign-in, so there is no separate key. Pick <code>sonnet</code>, <code>opus</code> or <code>haiku</code>.</li>
+<li><strong>API keys</strong> for other providers are added under <strong>Settings → Providers</strong>. Keys are encrypted with the system keychain and never written to the settings file.</li>
+<li>Some providers offer a <strong>sign-in</strong> instead of a key; the card walks you through it.</li>
+<li><strong>OpenCode</strong> can run its models, including free ones, through the local OpenCode CLI, without a login or key.</li>
+</ul>
+<p><strong>Settings → Agent</strong> picks a provider and model for the chat and for each analysis role (reading papers, answering questions, verifying answers, and so on). Free models are marked.</p>
+<h2 id="auto">Auto</h2>
+<p>Choose <strong>Auto</strong> as the model and the app picks one for every message and analysis call. It takes the models that are strong enough for the task and have room for the request and its images, and orders them cheapest first: free models, then ones covered by a plan, then paid ones by price. If a model fails, the next one is tried, and the failed one rests for ten minutes. The chat shows the model and the reason under each reply.</p>
+<h2 id="tools-and-mcp-servers">Tools and MCP servers</h2>
+<ul>
+<li><strong>Settings → Tools</strong> has a switch for every tool the chat can use.</li>
+<li><strong>Settings → MCP servers</strong> lists servers whose tools are added to the chat. Some are included, such as a NeurIPS 2026 server and today's arXiv papers, and some are there but switched off, such as OpenReview, potentialpaper and the OpenPapers venues. Add your own with a command and arguments.</li>
+<li>The left panel's <strong>Others</strong> group has the same switches.</li>
+</ul>
+<h2 id="packages">Packages</h2>
+<p><strong>Settings → Packages</strong> turns optional packages on or off, for example context compression for long chats, web search and page fetching, and image support for text-only models. Packages that send data to an outside service, such as tracing, are off by default.</p>
+<h2 id="environment-variables">Environment variables</h2>
+<p><strong>Settings → Environment</strong> stores variables, encrypted, for the tools and servers the chat starts. Names that change what code runs, such as <code>PATH</code>, are refused.</p>
+<h2 id="appearance">Appearance</h2>
+<p>Choose <strong>Black</strong>, <strong>White</strong> or <strong>System</strong>, and a colour theme.</p>
+    <div class="pager"><a class="prev" href="../../docs/chat/"><small>Previous</small>Chat and commands</a><a class="next" href="../../docs/files/"><small>Next</small>Files, PDFs and tables</a></div>
+  </main>
+  <aside class="toc" aria-label="On this page"><p class="grp">On this page</p><a class="l2" href="#providers">Providers</a><a class="l2" href="#auto">Auto</a><a class="l2" href="#tools-and-mcp-servers">Tools and MCP servers</a><a class="l2" href="#packages">Packages</a><a class="l2" href="#environment-variables">Environment variables</a><a class="l2" href="#appearance">Appearance</a></aside>
+</div>
+<script src="../../assets/site.js" defer></script>
+</body>
+</html>

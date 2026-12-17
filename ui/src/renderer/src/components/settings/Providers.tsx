@@ -187,7 +187,7 @@ function ClaudeCodeCard({ enabled, onToggle }: { enabled: boolean; onToggle: (on
         {c?.path && <Text size="xs" c="dimmed">Path: <Code fz={11}>{c.path}</Code></Text>}
         {needsLogin && <Text size="xs">Sign in from a terminal: <Code fz={11}>claude auth login</Code>, then check again.</Text>}
         <Text size="xs" c="dimmed">
-          Install and sign in to Claude Code in your terminal. pi-ml-research starts it when needed, with your own login and billing.
+          Install and sign in to Claude Code in your terminal. Sakuya starts it when needed, with your own login and billing.
           The pipelines (extraction, analysis) always use it; this switch decides whether the chat can use it too.
           {c?.auth === null ? ' This version cannot report its sign-in, so only installation and version are checked.' : ''}
           {' '}Requires v{c?.min_version ?? '2.0.0'}+. <Anchor size="xs" onClick={() => openExternal('https://claude.com/claude-code')}>Setup <Icon name="external" size={11} style={{ verticalAlign: -1 }} /></Anchor>

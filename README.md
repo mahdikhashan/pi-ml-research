@@ -1,95 +1,28 @@
-# pi-ml-research
+# Sakuya
 
-A small desktop harness for finding **research gaps and opportunities** in machine-learning papers.
+A desktop app for finding **research gaps and opportunities** in machine-learning papers. It reads each paper in full, groups papers by the question they ask, and shows what nobody has tried. It runs on your computer.
 
-You feed it papers — one at a time or as a group, related or not. It reads each one in full with Claude Code and turns it into an agent-readable record: type, problem, methods (with the paper each method comes from), datasets, headline results, limitations and future work, every item backed by a quote. On top of those records:
+<p>
+  <a href="https://github.com/sakuya-app/sakuya/releases/latest"><b>Download for macOS</b></a> (Apple silicon) ·
+  <a href="https://sakuya-app.github.io/">Website and docs</a>
+</p>
 
-- **Research questions** — papers that attack the same problem are grouped, and each question gets a **checked answer**: where the papers agree, where they disagree and why, and what none of them tests (gaps). A second model verifies every claim against the evidence.
-- **Lineage** — methods are linked to the papers they originate in, so you can trace what a paper builds on and who builds on it.
-- **Gap matrix** — method × dataset (or × task) coverage; empty cells between well-used rows and columns are candidate gaps.
-- **Opportunities** — ranked, evidence-backed openings (combine, transfer, fix a limitation, new benchmark, formalize, resolve a conflict).
-- **Chat** on the left that sees and drives the workspace on the right: it selects papers, opens lineages, highlights gaps, adds or removes papers, and accepts pasted images (figures, tables, diagrams). The chat's agent loop runs on [pi](https://github.com/earendil-works/pi) (`pi-agent-core`), with Claude Code doing the model work in the background — or any other pi-ai provider (Anthropic API, OpenAI, Gemini, Ollama, …).
+## Use it
 
-It builds on the [NeurIPS 2026 explorer](https://jalammar.github.io/neurips_2026/) (its per-paper fields, research questions and checked-answer format; data via [neurips-2026-mcp-server](https://github.com/mahdikhashan/neurips-2026-mcp-server)), runs its chat agent on [pi](https://github.com/earendil-works/pi) (MIT: `pi-agent-core`, `pi-ai`, `pi-mcp`), and borrows ideas — not code — from [learnharness](https://github.com/amosblomqvist/learnharness) (prompt composition from fragments; extractor → auditor → merger; Claude Code as a pi provider).
+1. Install the app and sign in to [Claude Code](https://claude.com/claude-code), or add another model provider in Settings.
+2. Create a research, add papers (arXiv ids, links, PDFs or titles) and run the analysis.
+3. Ask the chat: "Which gaps here are worth a paper?"
 
-## Layout of the app
+## Run from source
 
-| Left | Right |
-|---|---|
-| **Chat** (drag the edge to resize, × to close, 💬 to reopen; a drawer on narrow windows) | **Explorer** — map + list (papers by topic / problem / method), Questions, Categories, Opportunities · **Lineage** — DAG of papers, methods, datasets around a selection, with the gap matrix |
-
-Top bar: research switcher, **New research** (empty / the whole graph / data such as NeurIPS 2026), **Add papers**, Explorer | Lineage, **Analyse**, Jobs, Prompts.
-
-Every change (a paper finishing extraction, a removal, an analysis) arrives as a live delta from the Rust index: the map, list, graph and matrix update without a reload. Removing a node is undoable.
-
-## Requirements
-
-- macOS (the build script targets Apple Silicon; dev works wherever Electron runs)
-- [Claude Code](https://claude.com/claude-code) CLI, signed in — the default model provider for the pipelines and the chat, through pi. Other providers (API keys, or a Kimi Code sign-in) can be set per role in Settings.
-- [uv](https://docs.astral.sh/uv/), Node 20+, Rust (`brew install rustup && rustup default stable`)
-
-## Run
+You need [uv](https://docs.astral.sh/uv/), Node 22 and Rust.
 
 ```bash
-scripts/dev.sh
+./scripts/dev.sh
 ```
 
-builds the Rust index into the Python env, generates schemas/types, and starts Electron (which starts the backend).
+More in [`docs/`](docs/): [architecture](docs/architecture.md), [building](docs/building.md), [releasing](docs/releasing.md).
 
-Headless / CLI:
+> Sakuya was called pi-ml-research. The `pi-ml-research` command, the data folder and the installed `.app` keep that name for now.
 
-```bash
-cd backend/python
-uv run pi-ml-research create "Transformers"                 # prints the slug
-uv run pi-ml-research add transformers 1706.03762 1810.04805 # arXiv ids, URLs, PDF paths or titles
-uv run pi-ml-research analyze transformers
-uv run pi-ml-research lineage transformers arxiv:1810.04805
-uv run pi-ml-research gaps transformers
-```
-
-Data lives in `~/Library/Application Support/pi-ml-research` (an older `MRH` folder is moved there on first start) (override with `PMR_DATA_DIR`).
-
-## Chat model
-
-The chat runs on pi, so its model is a setting (`settings.json` in the data folder):
-
-```json
-{ "chat_provider": "claude-code", "models": { "chat": "sonnet" } }
-```
-
-`claude-code` (default) uses your Claude Code login (`sonnet`, `opus`, `haiku`). Any pi-ai provider works instead, e.g. `"chat_provider": "anthropic"` with `"chat": "claude-sonnet-4-5"` and `ANTHROPIC_API_KEY` set; the tools and the UI stay the same.
-
-## App icon
-
-`ui/build/icon-source.png` (1024 px) is the source. `node ui/scripts/make-icons.mjs` regenerates `ui/build/icon.png`, the macOS `ui/build/icon.icns` and `ui/src/renderer/public/icon-256.png`; the app uses the 256 px PNG in its top bar, welcome screen, boot screen and as favicon.
-
-## Build a Mac app
-
-```bash
-scripts/build-mac.sh   # -> release/pi-ml-research-<version>-arm64.dmg (unsigned) + update zip, latest-mac.yml, notes
-```
-
-## Releases
-
-Every merge to `main` builds the Mac app on GitHub Actions and publishes a [GitHub Release](https://github.com/mahdikhashan/pi-ml-research/releases) with the `.dmg`. Versions follow [semver](https://semver.org/) and are computed from [Conventional Commit](https://www.conventionalcommits.org/) messages since the last release (`feat:` → minor, `fix:` and others → patch, `!` / `BREAKING CHANGE:` → major). Builds are unsigned: on first launch, right-click the app → **Open**, or run `xattr -dr com.apple.quarantine /Applications/pi-ml-research.app`. Details: [docs/releasing.md](docs/releasing.md).
-
-## Repository
-
-```
-agent/                 TypeScript: the chat agent — a pi Agent with a Claude Code provider, research tools, MCP tools
-backend/python/pi_ml_research     Python: schema, pipelines (LangGraph), Claude Code backend, prompts, API, MCP server, chat
-backend/rust/pi-ml-research-index Rust (PyO3): incremental graph + vector + BM25 + coverage index with deltas
-ui/                    Electron + React + Mantine; deck.gl map, React Flow lineage
-schema/                JSON Schema generated from the Pydantic models (source of truth: pi_ml_research/schema.py)
-docs/                  architecture, data format, pipeline, prompts
-```
-
-Start with [docs/architecture.md](docs/architecture.md). Features are developed from spec issues (see `.github/ISSUE_TEMPLATE/feature-spec.yml`).
-
-## Status
-
-Proof of concept. No test suite yet. No licence has been chosen yet.
-
-## License
-
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Third-party components keep their own licenses.
+Apache-2.0

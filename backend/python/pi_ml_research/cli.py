@@ -8,7 +8,7 @@ from pathlib import Path
 
 import typer
 
-app = typer.Typer(add_completion=False, help="pi-ml-research")
+app = typer.Typer(add_completion=False, help="Sakuya: find research gaps in machine-learning papers")
 
 from .retrieval.cli import corpus_app  # noqa: E402
 
